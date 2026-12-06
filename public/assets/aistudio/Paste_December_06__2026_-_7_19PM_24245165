@@ -1,0 +1,613 @@
+<button type="button" onclick="openCustomModal()" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="w-full inline-flex items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-lg rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant">  
+  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">edit_note</span>  
+  <span class="font-headline text-label-lg" data-design-text-token="label-lg">+ కొత్త ఐటమ్ చేర్చండి (+ Add Custom Item)</span>  
+</button>  
+
+<div class="flex flex-col gap-gutter-sm">  
+  <label class="font-headline text-label-md text-light-on-surface dark:text-dark-on-surface">తెలుగు పేరు (Telugu Name)  
+    <input id="c-te" type="text" required placeholder="ఉదా: పల్లీలు" class="mt-1 w-full rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant px-gutter-md py-gutter-sm font-headline text-body-md">  
+  </label>  
+  <label class="font-headline text-label-md text-light-on-surface dark:text-dark-on-surface">ఇంగ్లీష్ పేరు (English Name)  
+    <input id="c-en" type="text" required placeholder="e.g. Groundnuts" class="mt-1 w-full rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md">  
+  </label>  
+  <div class="flex flex-col gap-gutter-xs">  
+    <span class="font-headline text-label-md text-light-on-surface dark:text-dark-on-surface">పరిమాణం ఎంచుకోండి (Select Quantity)</span>  
+    <input id="c-selected-qty" type="hidden" value="1 kg">  
+    <div id="custom-qty-chips" class="flex flex-wrap gap-gutter-xs pt-gutter-xs">  
+      <button type="button" onclick="pickCustomQty(this, &#39;250 gm&#39;)" class="c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-label-md">250 gm</button>  
+      <button type="button" onclick="pickCustomQty(this, &#39;500 gm&#39;)" class="c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-label-md">500 gm</button>  
+      <button type="button" onclick="pickCustomQty(this, &#39;1 kg&#39;)" class="c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-primary text-light-on-primary font-mono text-label-md">1 kg</button>  
+      <button type="button" onclick="pickCustomQty(this, &#39;2 kg&#39;)" class="c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-label-md">2 kg</button>  
+      <button type="button" onclick="pickCustomQty(this, &#39;5 kg&#39;)" class="c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-label-md">5 kg</button>  
+      <button type="button" onclick="pickCustomQty(this, &#39;500 ml&#39;)" class="c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-label-md">500 ml</button>  
+      <button type="button" onclick="pickCustomQty(this, &#39;1 litre&#39;)" class="c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-label-md">1 litre</button>  
+      <button type="button" onclick="pickCustomQty(this, &#39;1 Packet&#39;)" class="c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-label-md">1 Packet</button>  
+      <button type="button" onclick="pickCustomQty(this, &#39;1 Piece&#39;)" class="c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-label-md">1 Piece</button>  
+    </div>  
+  </div>  
+  <label class="font-headline text-label-md text-light-on-surface dark:text-dark-on-surface">అంచనా ధర ₹ (Optional Price)  
+    <input id="c-price" type="number" min="0" placeholder="₹ 100" class="mt-1 w-full rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant px-gutter-md py-gutter-sm font-mono text-body-md">  
+  </label>  
+</div>  
+
+<button type="submit" class="w-full min-h-[52px] rounded-full bg-light-primary text-light-on-primary font-headline text-label-lg">  
+  లిస్ట్‌కు జోడించు (Add Item)  
+</button>  
+
+const UNIT_MAP = {  
+  weight: ['50 gm','100 gm','250 gm','500 gm','1 kg','2 kg','3 kg','5 kg','10 kg'],  
+  liquid: ['100 ml','200 ml','250 ml','500 ml','1 litre','2 litres','3 litres','5 litres'],  
+  piece: ['1 Piece','2 Pieces','3 Pieces','5 Pieces','1 Packet','2 Packets','1 Box','500 gm','1 kg','2 kg']  
+};  
+
+let selectedCat = 'all';  
+
+function renderPills() {  
+  const pills = document.getElementById('cat-pills');  
+  const allBtn = `<button type="button" onclick="selectCat('all')" class="inline-flex items-center min-h-[40px] px-gutter-lg rounded-full font-headline text-label-md shrink-0 ${selectedCat === 'all' ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant text-light-on-surface dark:text-dark-on-surface'}">అన్నీ (All)</button>`;  
+  pills.innerHTML = allBtn + CATALOG.map(c => `  
+    <button type="button" onclick="selectCat('${c.id}')" class="inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-lg rounded-full font-headline text-label-md shrink-0 ${selectedCat === c.id ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant text-light-on-surface dark:text-dark-on-surface'}">  
+      <span>${c.te}</span>  
+    </button>  
+  `).join('');  
+}  
+
+function selectCat(id) {  
+  selectedCat = id;  
+  renderPills();  
+  renderCatalog();  
+}  
+
+function renderCatalog() {  
+  const q = (document.getElementById('cat-search').value || '').toLowerCase().trim();  
+  const cats = CATALOG.filter(c => selectedCat === 'all' || c.id === selectedCat);  
+  const container = document.getElementById('catalog-container');  
+
+  container.innerHTML = cats.map(c => {  
+    const filteredItems = c.items.filter(([te, en]) => !q || te.toLowerCase().includes(q) || en.toLowerCase().includes(q));  
+    if (!filteredItems.length) return '';  
+    const unitOpts = UNIT_MAP[c.unitType];  
+    return `  
+      <div class="flex flex-col gap-gutter-sm">  
+        <div class="flex items-center gap-gutter-sm">  
+          <span class="material-symbols-outlined text-[22px] text-light-primary dark:text-dark-primary">${c.icon}</span>  
+          <h2 class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">${c.te} – ${c.en}</h2>  
+        </div>  
+        <div class="flex flex-col gap-gutter-sm">  
+          ${filteredItems.map(([te, en, defQty], idx) => {  
+            const selectId = `qty-${c.id}-${idx}`;  
+            const opts = unitOpts.includes(defQty) ? unitOpts : [defQty, ...unitOpts];  
+            return `  
+              <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-gutter-md flex items-center justify-between gap-gutter-sm">  
+                <div class="min-w-0">  
+                  <p class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">${te}</p>  
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${en}</p>  
+                </div>  
+                <div class="flex items-center gap-gutter-xs shrink-0">  
+                  <select id="${selectId}" aria-label="Quantity for ${en}" class="min-h-[40px] rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-body-sm text-light-on-surface dark:text-dark-on-surface px-gutter-sm py-gutter-xs">  
+                    ${opts.map(o => `<option value="${o}" ${o === defQty ? 'selected' : ''}>${o}</option>`).join('')}  
+                  </select>  
+                  <button type="button" onclick="addFromCatalog('${te.replace(/'/g, "\\'")}', '${en.replace(/'/g, "\\'")}', '${selectId}', '${c.en}')" class="min-h-[40px] px-gutter-md rounded-full bg-light-primary text-light-on-primary font-headline text-label-md">  
+                    + యాడ్  
+                  </button>  
+                </div>  
+              </div>  
+            `;  
+          }).join('')}  
+        </div>  
+      </div>  
+    `;  
+  }).join('');  
+}  
+
+function addFromCatalog(te, en, selectId, cat) {  
+  const qty = document.getElementById(selectId).value;  
+  addItemToStorage(te, en, qty, 0, cat);  
+}  
+
+function addItemToStorage(te, en, qty, price, cat) {  
+  try {  
+    const raw = localStorage.getItem('manaGrocery_dec2026');  
+    const items = raw ? JSON.parse(raw) : [];  
+    items.unshift({ id: String(Date.now()), te, en, qty, price: Number(price) || 0, purchased: false, cat });  
+    localStorage.setItem('manaGrocery_dec2026', JSON.stringify(items));  
+  } catch (e) {}  
+  showToast(`${te} (${qty}) లిస్ట్‌లో చేర్చబడింది!`);  
+}  
+
+function pickCustomQty(btn, val) {  
+  document.getElementById('c-selected-qty').value = val;  
+  document.querySelectorAll('.c-qty-chip').forEach(el => {  
+    el.className = 'c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-label-md';  
+  });  
+  btn.className = 'c-qty-chip min-h-[40px] px-gutter-md rounded-full bg-light-primary text-light-on-primary font-mono text-label-md';  
+}  
+
+function openCustomModal() { document.getElementById('custom-modal').classList.remove('hidden'); }  
+function closeCustomModal() { document.getElementById('custom-modal').classList.add('hidden'); }  
+function saveCustomItem(e) {  
+  e.preventDefault();  
+  const te = document.getElementById('c-te').value.trim();  
+  const en = document.getElementById('c-en').value.trim();  
+  const qty = document.getElementById('c-selected-qty').value;  
+  const price = document.getElementById('c-price').value;  
+  addItemToStorage(te, en, qty, price, 'Custom');  
+  closeCustomModal();  
+  e.target.reset();  
+}  
+
+function toggleLanguage() {  
+  const lbl = document.getElementById('lang-toggle-label');  
+  lbl.textContent = lbl.textContent.startsWith('తెలుగు') ? 'EN / తెలుగు' : 'తెలుగు / EN';  
+}  
+function showToast(msg) {  
+  const t = document.getElementById('toast');  
+  t.textContent = msg;  
+  t.classList.remove('hidden');  
+  setTimeout(() => t.classList.add('hidden'), 2200);  
+}  
+
+try {  
+  if (localStorage.getItem('manaGrocery_dark') === 'true') document.documentElement.classList.add('dark');  
+} catch (e) {}  
+renderPills();  
+renderCatalog();  
+
+Use this code
+
+Once the code above updated use the blwo code change Yes. I'll update your
+existing code while keeping your current Mana Grocery green theme,
+Telugu-English layout, category design and mobile navigation.
+
+To make it easy to paste, I'll provide a replacement for the JavaScript section
+rather than asking you to rebuild the entire HTML page.
+
+What this updated version fixes:
+
+  - Dynamic monthly grocery storage.
+
+  - Duplicate item detection and quantity updating.
+
+  - Safer rendering to prevent XSS.
+
+  - Better quantity selection.
+
+  - Telugu and English search.
+
+  - Working language toggle for catalog labels.
+
+  - Custom grocery item validation.
+
+  - Proper storage error messages.
+
+  - Improved modal keyboard handling.
+
+  - No unnecessary changes to your existing design.
+
+Updated JavaScript – Ready to paste
+
+Instructions: In your existing Categories.html, find the second <script> block
+at the bottom.
+
+Keep your existing CATALOG and UNIT_MAP data. Delete everything starting from:
+
+let selectedCat = 'all';
+
+until the end of that JavaScript block, and replace it with this code.
+
+let selectedCat = 'all'; let currentLanguage = 'te'; let toastTimer = null;
+
+const modal = document.getElementById('custom-modal'); const searchInput =
+document.getElementById('cat-search'); const catalogContainer =
+document.getElementById('catalog-container'); const categoryPills =
+document.getElementById('cat-pills');
+
+// ------------------------------------ // 1. MONTHLY STORAGE MANAGEMENT //
+------------------------------------
+
+function getCurrentMonth() { const now = new Date(); return
+${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}; }
+
+function getMonthlyStorageKey() { return manaGrocery_${getCurrentMonth()}; }
+
+function getStoredItems() { try { const raw =
+localStorage.getItem(getMonthlyStorageKey()); if (!raw) return [];
+
+const parsed = JSON.parse(raw);
+
+if (!Array.isArray(parsed)) {
+  throw new Error('Invalid grocery data');
+}
+
+return parsed;
+
+} catch (error) { console.error('Unable to read grocery list:', error);
+showToast('లిస్ట్ లోడ్ చేయలేకపోయాము. / Unable to load list.'); return []; } }
+
+function saveStoredItems(items) { try { localStorage.setItem(
+getMonthlyStorageKey(), JSON.stringify(items) ); return true; } catch (error) {
+console.error('Unable to save grocery list:', error); showToast('సేవ్
+చేయలేకపోయాము! / Unable to save. Check storage.'); return false; } }
+
+// ------------------------------------ // 2. SAFE DOM HELPERS //
+------------------------------------
+
+function createElement(tag, className, text) { const element =
+document.createElement(tag);
+
+if (className) element.className = className; if (text !== undefined)
+element.textContent = text;
+
+return element; }
+
+// ------------------------------------ // 3. CATEGORY FILTERS //
+------------------------------------
+
+function renderPills() { categoryPills.replaceChildren();
+
+const allButton = createElement( 'button', getPillClass('all'), currentLanguage
+=== 'te' ? 'అన్నీ (All)' : 'All (అన్నీ)' );
+
+allButton.type = 'button'; allButton.addEventListener('click', () =>
+selectCat('all'));
+
+categoryPills.appendChild(allButton);
+
+CATALOG.forEach(category => { const button = createElement( 'button',
+getPillClass(category.id), currentLanguage === 'te' ? category.te : category.en
+);
+
+button.type = 'button';
+button.addEventListener('click', () => selectCat(category.id));
+
+categoryPills.appendChild(button);
+
+}); }
+
+function getPillClass(id) { const active = selectedCat === id;
+
+return inline-flex items-center min-h-[40px] px-gutter-lg rounded-full
+font-headline text-label-md shrink-0 ${ active ? 'bg-light-primary
+text-light-on-primary' : 'bg-light-surface-container-lowest
+dark:bg-dark-surface-container-low border border-light-outline-variant
+text-light-on-surface dark:text-dark-on-surface' }; }
+
+function selectCat(id) { selectedCat = id; renderPills(); renderCatalog(); }
+
+// ------------------------------------ // 4. QUANTITY OPTIONS //
+------------------------------------
+
+function getQuantityOptions(category, defaultQuantity) { const commonOptions = {
+weight: [ '50 gm', '100 gm', '150 gm', '200 gm', '250 gm', '300 gm', '400 gm',
+'500 gm', '750 gm', '1 kg', '1.5 kg', '2 kg', '3 kg', '5 kg', '10 kg', '25 kg'
+], liquid: [ '100 ml', '200 ml', '250 ml', '500 ml', '750 ml', '1 litre', '2
+litres', '3 litres', '5 litres', '10 litres' ], piece: [ '1 Piece', '2 Pieces',
+'3 Pieces', '5 Pieces', '10 Pieces', '12 Pieces', '1 Packet', '2 Packets', '5
+Packets', '1 Box' ] };
+
+const options = commonOptions[category.unitType] || commonOptions.weight;
+
+return [...new Set([defaultQuantity, ...options])]; }
+
+// ------------------------------------ // 5. RENDER GROCERY CATALOG //
+------------------------------------
+
+function renderCatalog() { catalogContainer.replaceChildren();
+
+const query = (searchInput.value || '').trim().toLocaleLowerCase();
+
+const categories = CATALOG.filter(category => selectedCat === 'all' ||
+category.id === selectedCat );
+
+let totalMatches = 0;
+
+categories.forEach(category => { const filteredItems =
+category.items.filter(([te, en]) => te.toLocaleLowerCase().includes(query) ||
+en.toLocaleLowerCase().includes(query) );
+
+if (!filteredItems.length) return;
+
+totalMatches += filteredItems.length;
+
+const section = createElement('section', 'flex flex-col gap-gutter-sm');
+
+const headingRow = createElement(
+  'div',
+  'flex items-center justify-between gap-gutter-sm'
+);
+
+const heading = createElement(
+  'h2',
+  'font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface',
+  currentLanguage === 'te'
+    ? `${category.te} – ${category.en}`
+    : `${category.en} – ${category.te}`
+);
+
+const count = createElement(
+  'span',
+  'text-body-sm text-light-on-surface-variant',
+  `${filteredItems.length} items`
+);
+
+headingRow.append(heading, count);
+section.appendChild(headingRow);
+
+const itemList = createElement('div', 'flex flex-col gap-gutter-sm');
+
+filteredItems.forEach(([te, en, defaultQty]) => {
+  const itemCard = createElement(
+    'div',
+    'bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-gutter-md flex items-center justify-between gap-gutter-sm'
+  );
+
+  const names = createElement('div', 'min-w-0 flex-1');
+
+  const primaryName = createElement(
+    'p',
+    'font-headline text-title-md text-light-on-surface dark:text-dark-on-surface',
+    currentLanguage === 'te' ? te : en
+  );
+
+  const secondaryName = createElement(
+    'p',
+    'font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant',
+    currentLanguage === 'te' ? en : te
+  );
+
+  names.append(primaryName, secondaryName);
+
+  const controls = createElement(
+    'div',
+    'flex items-center gap-gutter-xs shrink-0'
+  );
+
+  const select = createElement(
+    'select',
+    'min-h-[40px] max-w-[110px] rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant font-mono text-body-sm text-light-on-surface dark:text-dark-on-surface px-gutter-sm'
+  );
+
+  select.setAttribute('aria-label', `Quantity for ${en}`);
+
+  const options = getQuantityOptions(category, defaultQty);
+
+  options.forEach(quantity => {
+    const option = createElement('option', '', quantity);
+    option.value = quantity;
+    option.selected = quantity === defaultQty;
+    select.appendChild(option);
+  });
+
+  const addButton = createElement(
+    'button',
+    'min-h-[40px] px-gutter-md rounded-full bg-light-primary text-light-on-primary font-headline text-label-md',
+    currentLanguage === 'te' ? '+ యాడ్' : '+ Add'
+  );
+
+  addButton.type = 'button';
+
+  addButton.addEventListener('click', () => {
+    addItemToStorage(
+      te,
+      en,
+      select.value,
+      0,
+      category.en
+    );
+  });
+
+  controls.append(select, addButton);
+  itemCard.append(names, controls);
+  itemList.appendChild(itemCard);
+});
+
+section.appendChild(itemList);
+catalogContainer.appendChild(section);
+
+});
+
+if (totalMatches === 0) { const empty = createElement( 'div', 'text-center
+py-gutter-xl text-light-on-surface-variant', currentLanguage === 'te' ? 'సరుకులు
+కనుగొనబడలేదు. / No items found.' : 'No items found. / సరుకులు కనుగొనబడలేదు.' );
+
+catalogContainer.appendChild(empty);
+
+} }
+
+// ------------------------------------ // 6. ADD OR UPDATE GROCERY ITEMS //
+------------------------------------
+
+function addItemToStorage(te, en, qty, price, category) { const items =
+getStoredItems();
+
+const existingIndex = items.findIndex(item => item.en &&
+item.en.toLocaleLowerCase() === en.toLocaleLowerCase() && item.cat === category
+&& !item.purchased );
+
+if (existingIndex !== -1) { const existing = items[existingIndex];
+
+const updated = {
+  ...existing,
+  qty,
+  price: Number(price) || existing.price || 0
+};
+
+items[existingIndex] = updated;
+
+if (saveStoredItems(items)) {
+  showToast(
+    currentLanguage === 'te'
+      ? `${te} పరిమాణం నవీకరించబడింది!`
+      : `${en} quantity updated!`
+  );
+}
+
+return;
+
+}
+
+const newItem = { id: createUniqueId(), te, en, qty, price: Number(price) || 0,
+purchased: false, cat: category, createdAt: new Date().toISOString() };
+
+items.unshift(newItem);
+
+if (saveStoredItems(items)) { showToast( currentLanguage === 'te' ? ${te}
+(${qty}) లిస్ట్‌లో చేర్చబడింది! : ${en} (${qty}) added to list! ); } }
+
+function createUniqueId() { if (window.crypto && typeof window.crypto.randomUUID
+=== 'function') { return window.crypto.randomUUID(); }
+
+return ${Date.now()}-${Math.random().toString(36).slice(2)}; }
+
+// ------------------------------------ // 7. CUSTOM GROCERY MODAL //
+------------------------------------
+
+let previousFocus = null;
+
+function openCustomModal() { previousFocus = document.activeElement;
+
+modal.classList.remove('hidden'); modal.setAttribute('role', 'presentation');
+
+const firstInput = document.getElementById('c-te');
+
+if (firstInput) { setTimeout(() => firstInput.focus(), 50); } }
+
+function closeCustomModal() { modal.classList.add('hidden');
+
+if (previousFocus && typeof previousFocus.focus === 'function') {
+previousFocus.focus(); } }
+
+function pickCustomQty(button, value) {
+document.getElementById('c-selected-qty').value = value;
+
+document.querySelectorAll('.c-qty-chip').forEach(chip => { chip.className =
+'c-qty-chip min-h-[40px] px-gutter-md rounded-full
+bg-light-surface-container-low dark:bg-dark-surface-container border
+border-light-outline-variant font-mono text-label-md';
+chip.setAttribute('aria-pressed', 'false'); });
+
+button.className = 'c-qty-chip min-h-[40px] px-gutter-md rounded-full
+bg-light-primary text-light-on-primary font-mono text-label-md';
+
+button.setAttribute('aria-pressed', 'true'); }
+
+function saveCustomItem(event) { event.preventDefault();
+
+const te = document.getElementById('c-te').value.trim(); const en =
+document.getElementById('c-en').value.trim(); const qty =
+document.getElementById('c-selected-qty').value; const priceInput =
+document.getElementById('c-price').value;
+
+if (!te || !en || !qty) { showToast('దయచేసి వివరాలు నమోదు చేయండి / Enter
+required details.'); return; }
+
+if (te.length > 100 || en.length > 100) { showToast('పేరు చాలా పెద్దది / Item
+name is too long.'); return; }
+
+const price = priceInput === '' ? 0 : Number(priceInput);
+
+if (!Number.isFinite(price) || price < 0 || price > 10000000) { showToast('ధర
+సరిగ్గా నమోదు చేయండి / Enter a valid price.'); return; }
+
+addItemToStorage(te, en, qty, price, 'Custom');
+
+closeCustomModal(); event.target.reset();
+
+const defaultChip = document.querySelector('.c-qty-chip:nth-child(3)');
+
+if (defaultChip) { pickCustomQty(defaultChip, '1 kg'); } else {
+document.getElementById('c-selected-qty').value = '1 kg'; } }
+
+// ------------------------------------ // 8. LANGUAGE SWITCH //
+------------------------------------
+
+function toggleLanguage() { currentLanguage = currentLanguage === 'te' ? 'en' :
+'te';
+
+document.documentElement.lang = currentLanguage === 'te' ? 'te' : 'en';
+
+const label = document.getElementById('lang-toggle-label');
+
+label.textContent = currentLanguage === 'te' ? 'తెలుగు / EN' : 'EN / తెలుగు';
+
+searchInput.placeholder = currentLanguage === 'te' ? 'వెతకండి... (Rice,
+కందిపప్పు, నూనె)' : 'Search... (Rice, కందిపప్పు, నూనె)';
+
+renderPills(); renderCatalog(); }
+
+// ------------------------------------ // 9. TOAST NOTIFICATIONS //
+------------------------------------
+
+function showToast(message) { const toast = document.getElementById('toast');
+
+toast.textContent = message; toast.classList.remove('hidden');
+
+if (toastTimer) clearTimeout(toastTimer);
+
+toastTimer = setTimeout(() => { toast.classList.add('hidden'); }, 2500); }
+
+// ------------------------------------ // 10. KEYBOARD AND MODAL ACCESSIBILITY
+// ------------------------------------
+
+document.addEventListener('keydown', event => { if (event.key === 'Escape' &&
+!modal.classList.contains('hidden')) { closeCustomModal(); } });
+
+modal.addEventListener('click', event => { if (event.target === modal) {
+closeCustomModal(); } });
+
+// ------------------------------------ // 11. INITIALIZATION //
+------------------------------------
+
+try { if (localStorage.getItem('manaGrocery_dark') === 'true') {
+document.documentElement.classList.add('dark'); } } catch (error) {
+console.error('Unable to load theme preference:', error); }
+
+searchInput.addEventListener('input', renderCatalog);
+
+renderPills(); renderCatalog();
+
+7. Important: One change needed in MyList.html
+
+Your Categories page now saves items using a dynamic month key, such as:
+
+manaGrocery_2026-12
+
+Your MyList page must read from the same key:
+
+const currentMonth = new Date();
+const monthKey = `manaGrocery_${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, '0')}`;
+
+const items = JSON.parse(
+  localStorage.getItem(monthKey) || '[]'
+);
+
+Otherwise, items added in Categories may not appear in MyList if that page still
+uses the old December 2026 key.
+
+Before publishing
+
+  - Add a grocery item and verify it saves.
+
+  - Add the same item again and verify quantity updates.
+
+  - Search using Telugu.
+
+  - Search using English.
+
+  - Test language switching.
+
+  - Test custom grocery entry.
+
+  - Refresh the page and verify saved data.
+
+  - Check MyList.html integration.
+
+  - Test dark mode.
+
+One limitation: This replacement improves the Categories page, but localStorage
+is still browser-specific and is not secure multi-user storage. For family
+sharing and synchronization between phones, you will eventually need a properly
+secured backend.
+
+Next, share your MyList.html code. I'll update it to work with this Categories
+page so both screens use exactly the same monthly grocery data.

@@ -1,0 +1,676 @@
+import { useState } from 'react';
+import { User } from 'firebase/auth';
+import {
+  CheckCircle2,
+  ClipboardCopy,
+  FileDown,
+  Link2,
+  LogIn,
+  MessageCircle,
+  Printer,
+  Share2,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  GroceryItem,
+  LanguageCode,
+  SharedListDoc,
+  SharedListMemberDoc,
+} from '../types/grocery';
+import {
+  generateGroceryPdf,
+  PdfExportMode,
+  triggerBlobDownload,
+} from '../utils/pdfExport';
+import {
+  buildWhatsAppShareUrl,
+  formatShareableGroceryText,
+} from '../utils/shareFormatters';
+import { formatMonthLabel, parseImportedGroceryText } from '../utils/storage';
+
+interface ShareListModalProps {
+  isOpen: boolean;
+  lang: LanguageCode;
+  monthKey: string;
+  monthlyBudget: number;
+  items: GroceryItem[];
+  user: User | null;
+  activeSharedList: SharedListDoc | null;
+  sharedMembers: SharedListMemberDoc[];
+  isBusySync: boolean;
+  onClose: () => void;
+  onNotify: (message: string) => void;
+  onImportItems: (imported: GroceryItem[]) => void;
+  onSignInGoogle: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onCreateLiveList: (expiresInDays: number | null) => Promise<void>;
+  onToggleLiveShare: (enabled: boolean) => Promise<void>;
+  onUpdateLiveExpiry: (expiresInDays: number) => Promise<void>;
+  onRegenerateInvite: () => Promise<void>;
+  onRemoveMember: (uid: string) => Promise<void>;
+  onJoinByLinkInput: (rawUrlOrId: string, inviteCode?: string) => Promise<void>;
+}
+
+type ModalTab = 'share' | 'live' | 'import';
+
+export function ShareListModal({
+  isOpen,
+  lang,
+  monthKey,
+  monthlyBudget,
+  items,
+  user,
+  activeSharedList,
+  sharedMembers,
+  isBusySync,
+  onClose,
+  onNotify,
+  onImportItems,
+  onSignInGoogle,
+  onSignOut,
+  onCreateLiveList,
+  onToggleLiveShare,
+  onUpdateLiveExpiry,
+  onRegenerateInvite,
+  onRemoveMember,
+  onJoinByLinkInput,
+}: ShareListModalProps) {
+  const [tab, setTab] = useState<ModalTab>('share');
+  const [shareLang, setShareLang] = useState<LanguageCode>(lang);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState<PdfExportMode | null>(null);
+  const [importText, setImportText] = useState('');
+  const [expiresDays, setExpiresDays] = useState<string>('7');
+  const [joinLinkInput, setJoinLinkInput] = useState('');
+
+  if (!isOpen) return null;
+
+  const isOwner = Boolean(user && activeSharedList && activeSharedList.ownerId === user.uid);
+  const shareUrl =
+    activeSharedList && activeSharedList.shareEnabled
+      ? `${window.location.origin}?shareList=${activeSharedList.id}&code=${activeSharedList.inviteCode}`
+      : undefined;
+
+  const shareText = formatShareableGroceryText(
+    items,
+    monthKey,
+    shareLang,
+    monthlyBudget,
+    shareUrl
+  );
+
+  const handleDownloadPdf = async (mode: PdfExportMode) => {
+    setIsGeneratingPdf(mode);
+    try {
+      const result = await generateGroceryPdf({
+        mode,
+        items,
+        monthKey,
+        monthlyBudget,
+        lang: shareLang,
+        listTitle: activeSharedList?.title,
+      });
+      triggerBlobDownload(result.blob, result.fileName);
+      onNotify(
+        lang === 'te'
+          ? `PDF డౌన్‌లోడ్ అయింది: ${result.fileName}`
+          : `Downloaded ${result.fileName}`
+      );
+    } catch (error) {
+      console.error('PDF generation failed:', error);
+      onNotify(lang === 'te' ? 'PDF రూపొందించలేకపోయాము' : 'Failed to generate PDF');
+    } finally {
+      setIsGeneratingPdf(null);
+    }
+  };
+
+  const whatsappHref = buildWhatsAppShareUrl(shareText);
+
+  const handleNativeShare = async () => {
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+      try {
+        await navigator.clipboard.writeText(shareText);
+        onNotify(
+          lang === 'te'
+            ? 'ఈ బ్రౌజర్‌లో నేటివ్ షేర్ లేదు — టెక్స్ట్ కాపీ చేయబడింది!'
+            : 'Native share unavailable — list text copied to clipboard!'
+        );
+      } catch {
+        onNotify(lang === 'te' ? 'షేర్ చేయడం సాధ్యం కాలేదు' : 'Unable to share');
+      }
+      return;
+    }
+
+    try {
+      const pdfResult = await generateGroceryPdf({
+        mode: 'checklist',
+        items,
+        monthKey,
+        monthlyBudget,
+        lang: shareLang,
+        listTitle: activeSharedList?.title,
+      });
+
+      if (
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [pdfResult.file] })
+      ) {
+        await navigator.share({
+          title: `Mana Grocery — ${formatMonthLabel(monthKey, shareLang)}`,
+          text: shareText,
+          files: [pdfResult.file],
+        });
+      } else {
+        await navigator.share({
+          title: `Mana Grocery — ${formatMonthLabel(monthKey, shareLang)}`,
+          text: shareText,
+          url: shareUrl,
+        });
+      }
+    } catch (error) {
+      // User cancelled share sheet or share failed
+      if (error instanceof Error && error.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(shareText);
+        onNotify(lang === 'te' ? 'జాబితా కాపీ చేయబడింది!' : 'List copied to clipboard!');
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleCopyText = async () => {
+    try {
+      await navigator.clipboard.writeText(shareText);
+      onNotify(
+        lang === 'te'
+          ? 'జాబితా క్లిప్‌బోర్డ్‌కు కాపీ చేయబడింది!'
+          : 'Grocery list copied to clipboard!'
+      );
+    } catch {
+      onNotify(lang === 'te' ? 'కాపీ చేయలేకపోయాము' : 'Unable to copy');
+    }
+  };
+
+  const handlePrint = () => {
+    onClose();
+    setTimeout(() => {
+      window.print();
+    }, 150);
+  };
+
+  const handleImportSubmit = () => {
+    const parsed = parseImportedGroceryText(importText);
+    if (parsed.length === 0) {
+      onNotify(
+        lang === 'te'
+          ? 'సరైన సరుకుల జాబితా టెక్స్ట్ పేస్ట్ చేయండి'
+          : 'No recognizable grocery items found in pasted text.'
+      );
+      return;
+    }
+    onImportItems(parsed);
+    setImportText('');
+    onClose();
+  };
+
+  const handleCopyLiveLink = async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      onNotify(
+        lang === 'te'
+          ? 'లైవ్ ఫ్యామిలీ లింక్ కాపీ చేయబడింది!'
+          : 'Live family invite link copied!'
+      );
+    } catch {
+      onNotify(lang === 'te' ? 'లింక్ కాపీ కాలేదు' : 'Unable to copy link');
+    }
+  };
+
+  return (
+    <div
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-modal-title"
+        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#23352a] shadow-2xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto"
+      >
+        <div className="w-10 h-1 rounded-full bg-[#cdd8cf] dark:bg-[#2d4436] mx-auto mb-3 sm:hidden" />
+
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <h2
+            id="share-modal-title"
+            className="text-lg font-bold text-[#142018] dark:text-[#e7efe9]"
+          >
+            {lang === 'te'
+              ? 'జాబితా షేర్ & ఎగుమతి (Share List)'
+              : 'Share, PDF & Family Sync'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close'}
+            className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#526658] dark:text-[#96ab9c] hover:bg-[#edf3ee] dark:hover:bg-[#1b2c22]"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Modal Section Tabs */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#eff4f0] dark:bg-[#192820] mb-5">
+          {(
+            [
+              { id: 'share', en: 'PDF & Share', te: 'షేర్ & PDF' },
+              { id: 'live', en: 'Live Family Sync', te: 'లైవ్ ఫ్యామిలీ' },
+              { id: 'import', en: 'Import Text', te: 'దిగుమతి' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                tab === t.id
+                  ? 'bg-white dark:bg-[#24392c] text-[#146c43] dark:text-[#44c783] shadow-xs'
+                  : 'text-[#4b5e51] dark:text-[#96ab9c]'
+              }`}
+            >
+              {lang === 'te' ? t.te : t.en}
+            </button>
+          ))}
+        </div>
+
+        {/* TAB 1: PDF, WHATSAPP, NATIVE SHARE, COPY, PRINT */}
+        {tab === 'share' && (
+          <div className="flex flex-col gap-4">
+            {/* Message language selector */}
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f5faf6] dark:bg-[#17261e] border border-[#dce5dd] dark:border-[#24372c] px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
+                {lang === 'te' ? 'షేర్ భాష (Message Language):' : 'Message & PDF Language:'}
+              </span>
+              <div className="inline-flex rounded-lg bg-white dark:bg-[#101c16] border border-[#dce5dd] dark:border-[#24372c] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShareLang('te')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold ${
+                    shareLang === 'te'
+                      ? 'bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e]'
+                      : 'text-[#526658] dark:text-[#96ab9c]'
+                  }`}
+                >
+                  తెలుగు + EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShareLang('en')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold ${
+                    shareLang === 'en'
+                      ? 'bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e]'
+                      : 'text-[#526658] dark:text-[#96ab9c]'
+                  }`}
+                >
+                  English
+                </button>
+              </div>
+            </div>
+
+            {/* Two PDF Options */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isGeneratingPdf !== null}
+                onClick={() => void handleDownloadPdf('checklist')}
+                className="min-h-[54px] p-3.5 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-left flex items-center gap-3 hover:opacity-95 disabled:opacity-60"
+              >
+                <FileDown className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <span className="block text-sm font-bold leading-tight">
+                    {isGeneratingPdf === 'checklist'
+                      ? 'Generating...'
+                      : lang === 'te'
+                      ? 'చెక్‌లిస్ట్ PDF'
+                      : 'Shopping Checklist PDF'}
+                  </span>
+                  <span className="block text-[11px] opacity-85">
+                    {lang === 'te' ? 'ఖాళీ బాక్సులతో A4 PDF' : 'Empty checkboxes for ticking'}
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={isGeneratingPdf !== null}
+                onClick={() => void handleDownloadPdf('status')}
+                className="min-h-[54px] p-3.5 rounded-xl bg-[#e8f5ed] dark:bg-[#193827] text-[#146c43] dark:text-[#5ad694] border border-[#b9d9c6] dark:border-[#2a593f] text-left flex items-center gap-3 hover:bg-[#dcefe3] dark:hover:bg-[#1f4430] disabled:opacity-60"
+              >
+                <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <span className="block text-sm font-bold leading-tight">
+                    {isGeneratingPdf === 'status'
+                      ? 'Generating...'
+                      : lang === 'te'
+                      ? 'కొనుగోలు స్థితి PDF'
+                      : 'Purchase Status PDF'}
+                  </span>
+                  <span className="block text-[11px] opacity-85">
+                    {lang === 'te' ? 'కొన్నవి & మిగిలినవి చూపుతుంది' : 'Includes Done & Pending status'}
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            {/* WhatsApp, Native Share, Copy, Print */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(shareText).catch(() => {});
+                }}
+                className="min-h-[46px] px-4 rounded-xl bg-[#1f8b4d] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 hover:opacity-95"
+              >
+                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                <span>WhatsApp</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => void handleNativeShare()}
+                className="min-h-[46px] px-4 rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] text-[#142018] dark:text-[#e7efe9] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#e8f0ea]"
+              >
+                <Share2 className="w-4 h-4" aria-hidden="true" />
+                <span>{lang === 'te' ? 'మొబైల్ షేర్' : 'Mobile Share'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyText()}
+                className="min-h-[46px] px-4 rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] text-[#142018] dark:text-[#e7efe9] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#e8f0ea]"
+              >
+                <ClipboardCopy className="w-4 h-4" aria-hidden="true" />
+                <span>{lang === 'te' ? 'టెక్స్ట్ కాపీ' : 'Copy as Text'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="min-h-[46px] px-4 rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] text-[#142018] dark:text-[#e7efe9] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#e8f0ea]"
+              >
+                <Printer className="w-4 h-4" aria-hidden="true" />
+                <span>{lang === 'te' ? 'ప్రింట్ చేయండి' : 'Print List'}</span>
+              </button>
+            </div>
+
+            {/* Preview Box */}
+            <div className="rounded-xl bg-[#f7faf7] dark:bg-[#0f1914] border border-[#dce5dd] dark:border-[#22352a] p-3">
+              <p className="text-[11px] font-semibold text-[#526658] dark:text-[#96ab9c] mb-1.5">
+                {lang === 'te' ? 'మెసేజ్ ప్రివ్యూ (Message Preview):' : 'Message Preview:'}
+              </p>
+              <pre className="text-xs font-sans whitespace-pre-wrap text-[#142018] dark:text-[#d5e3d9] max-h-40 overflow-y-auto leading-relaxed">
+                {shareText}
+              </pre>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: LIVE FAMILY CHECKLIST (FIREBASE FIRESTORE) */}
+        {tab === 'live' && (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-xl bg-[#f5faf6] dark:bg-[#17261e] border border-[#dce5dd] dark:border-[#24372c] p-3.5 text-xs text-[#425749] dark:text-[#b2c7b9] leading-relaxed">
+              {lang === 'te'
+                ? 'గమనిక: బ్రౌజర్ LocalStorage కేవలం ఈ ఫోన్‌లో మాత్రమే ఆఫ్‌లైన్‌లో సేవ్ అవుతుంది. ఇతర కుటుంబ సభ్యుల ఫోన్లతో రియల్-టైమ్‌లో సింక్ అవ్వడానికి Firebase క్లౌడ్ బ్యాకెండ్ ఉపయోగించబడుతుంది.'
+                : 'Note: LocalStorage stays offline on this device only. Real-time multi-phone family syncing uses secure Firebase Firestore cloud storage with owner/editor access rules.'}
+            </div>
+
+            {!user ? (
+              <div className="rounded-2xl border border-[#dce5dd] dark:border-[#23352a] p-5 text-center flex flex-col items-center gap-3">
+                <Users className="w-8 h-8 text-[#146c43] dark:text-[#44c783]" aria-hidden="true" />
+                <p className="text-sm font-semibold text-[#142018] dark:text-[#e7efe9]">
+                  {lang === 'te'
+                    ? 'లైవ్ ఫ్యామిలీ చెక్‌లిస్ట్ కోసం Google తో సైన్ ఇన్ చేయండి'
+                    : 'Sign in with Google to create or join a live family checklist'}
+                </p>
+                <button
+                  type="button"
+                  disabled={isBusySync}
+                  onClick={() => void onSignInGoogle()}
+                  className="min-h-[46px] px-5 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-semibold inline-flex items-center gap-2 hover:opacity-95 disabled:opacity-60"
+                >
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  <span>{lang === 'te' ? 'Google తో సైన్ ఇన్' : 'Sign in with Google'}</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2 text-xs text-[#526658] dark:text-[#96ab9c] px-1">
+                  <span className="truncate">
+                    {lang === 'te' ? 'ఖాతా:' : 'Signed in as:'}{' '}
+                    <strong className="text-[#142018] dark:text-[#e7efe9]">
+                      {user.displayName || user.email}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void onSignOut()}
+                    className="font-semibold text-[#146c43] dark:text-[#44c783] hover:underline shrink-0"
+                  >
+                    {lang === 'te' ? 'సైన్ అవుట్' : 'Sign out'}
+                  </button>
+                </div>
+
+                {/* Create live list if currently viewing local list */}
+                {!activeSharedList ? (
+                  <div className="rounded-2xl border border-[#dce5dd] dark:border-[#23352a] p-4 flex flex-col gap-3">
+                    <h3 className="text-sm font-bold text-[#142018] dark:text-[#e7efe9]">
+                      {lang === 'te'
+                        ? 'ఈ నెల జాబితాను లైవ్ ఫ్యామిలీ లిస్ట్‌గా మార్చండి'
+                        : 'Publish Current Month as Live Family List'}
+                    </h3>
+                    <label className="flex items-center justify-between gap-3 text-xs font-medium text-[#526658] dark:text-[#96ab9c]">
+                      <span>{lang === 'te' ? 'లింక్ గడువు (Expiration):' : 'Link Expiration:'}</span>
+                      <select
+                        value={expiresDays}
+                        onChange={(e) => setExpiresDays(e.target.value)}
+                        className="min-h-[40px] rounded-lg bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] px-3 text-xs font-semibold text-[#142018] dark:text-[#e7efe9]"
+                      >
+                        <option value="1">24 Hours</option>
+                        <option value="7">7 Days</option>
+                        <option value="30">30 Days</option>
+                        <option value="0">No Expiration</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={isBusySync}
+                      onClick={() =>
+                        void onCreateLiveList(Number(expiresDays) > 0 ? Number(expiresDays) : null)
+                      }
+                      className="min-h-[46px] px-4 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-semibold hover:opacity-95 disabled:opacity-60"
+                    >
+                      {isBusySync
+                        ? 'Creating...'
+                        : lang === 'te'
+                        ? 'లైవ్ షేరింగ్ లింక్ సృష్టించండి'
+                        : 'Create Live Share Link'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-[#b9d9c6] dark:border-[#2a593f] bg-[#f4fbf6] dark:bg-[#14281d] p-4 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#146c43] dark:text-[#44c783]">
+                          {isOwner ? 'Owner Access' : 'Family Editor Access'}
+                        </p>
+                        <p className="text-sm font-bold text-[#142018] dark:text-[#e7efe9] truncate">
+                          {activeSharedList.title}
+                        </p>
+                      </div>
+                      {isOwner && (
+                        <button
+                          type="button"
+                          disabled={isBusySync}
+                          onClick={() => void onToggleLiveShare(!activeSharedList.shareEnabled)}
+                          className={`min-h-[36px] px-3 rounded-lg text-xs font-bold ${
+                            activeSharedList.shareEnabled
+                              ? 'bg-[#146c43] text-white'
+                              : 'bg-[#e2e8e3] text-[#4b5e51]'
+                          }`}
+                        >
+                          {activeSharedList.shareEnabled ? 'Link Active' : 'Link Paused'}
+                        </button>
+                      )}
+                    </div>
+
+                    {shareUrl && (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          readOnly
+                          value={shareUrl}
+                          aria-label="Live family share URL"
+                          className="flex-1 min-h-[42px] rounded-lg bg-white dark:bg-[#101c16] border border-[#dce5dd] dark:border-[#24372c] px-3 font-mono text-xs text-[#142018] dark:text-[#e7efe9]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyLiveLink()}
+                          className="min-h-[42px] px-3.5 rounded-lg bg-[#146c43] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                        >
+                          <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Copy</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {activeSharedList.expiresAt && (
+                      <p className="text-[11px] text-[#526658] dark:text-[#96ab9c]">
+                        Expires: {activeSharedList.expiresAt.toLocaleDateString('en-IN')}
+                      </p>
+                    )}
+
+                    {isOwner && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isBusySync}
+                          onClick={() => void onRegenerateInvite()}
+                          className="min-h-[36px] px-3 rounded-lg border border-[#b9d9c6] dark:border-[#2a593f] text-xs font-semibold text-[#146c43] dark:text-[#44c783]"
+                        >
+                          Reset Invite Code
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusySync}
+                          onClick={() => void onUpdateLiveExpiry(7)}
+                          className="min-h-[36px] px-3 rounded-lg border border-[#b9d9c6] dark:border-[#2a593f] text-xs font-semibold text-[#146c43] dark:text-[#44c783]"
+                        >
+                          Extend 7 Days
+                        </button>
+                      </div>
+                    )}
+
+                    {isOwner && sharedMembers.length > 0 && (
+                      <div className="pt-2 border-t border-[#d8eadf] dark:border-[#244231] flex flex-col gap-1.5">
+                        <p className="text-xs font-semibold text-[#526658] dark:text-[#96ab9c]">
+                          Members ({sharedMembers.length}):
+                        </p>
+                        {sharedMembers.map((m) => (
+                          <div
+                            key={m.uid}
+                            className="flex items-center justify-between text-xs py-1"
+                          >
+                            <span className="font-medium text-[#142018] dark:text-[#e7efe9]">
+                              {m.displayName} ({m.role})
+                            </span>
+                            {m.role !== 'owner' && (
+                              <button
+                                type="button"
+                                onClick={() => void onRemoveMember(m.uid)}
+                                className="text-[#b42318] dark:text-[#f08b8b] hover:underline inline-flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3 h-3" aria-hidden="true" />
+                                <span>Remove</span>
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Join via pasted share link */}
+                <div className="rounded-2xl border border-[#dce5dd] dark:border-[#23352a] p-4 flex flex-col gap-2.5">
+                  <label className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
+                    {lang === 'te'
+                      ? 'కుటుంబ సభ్యుల లింక్‌తో చేరండి (Join via Invite Link):'
+                      : 'Join a Family Checklist via Invite Link:'}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={joinLinkInput}
+                      onChange={(e) => setJoinLinkInput(e.target.value)}
+                      placeholder="https://...?shareList=...&code=..."
+                      className="flex-1 min-h-[42px] rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] px-3 text-xs text-[#142018] dark:text-[#e7efe9]"
+                    />
+                    <button
+                      type="button"
+                      disabled={isBusySync || !joinLinkInput.trim()}
+                      onClick={() => {
+                        void onJoinByLinkInput(joinLinkInput.trim());
+                        setJoinLinkInput('');
+                      }}
+                      className="min-h-[42px] px-4 rounded-xl bg-[#146c43] text-white text-xs font-semibold disabled:opacity-50"
+                    >
+                      Join
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: IMPORT SHARED TEXT LIST (METHOD A) */}
+        {tab === 'import' && (
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-[#526658] dark:text-[#96ab9c] leading-relaxed">
+              {lang === 'te'
+                ? 'WhatsApp లేదా టెక్స్ట్ ద్వారా వచ్చిన మన సరుకుల జాబితాను ఇక్కడ పేస్ట్ చేసి మీ జాబితాలో చేర్చుకోండి.'
+                : 'Paste a shared WhatsApp/text grocery list received from a family member to import all items into your list.'}
+            </p>
+            <textarea
+              rows={6}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              placeholder={'☐ Tomatoes – 1 kg\n☐ Toor Dal – 2 kg\n☑ Sugar – 1 kg'}
+              className="w-full rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] p-3 text-xs font-mono text-[#142018] dark:text-[#e7efe9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43]"
+            />
+            <button
+              type="button"
+              disabled={!importText.trim()}
+              onClick={handleImportSubmit}
+              className="min-h-[46px] px-4 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Upload className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {lang === 'te' ? 'జాబితాను దిగుమతి చేయండి' : 'Import Items to My List'}
+              </span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

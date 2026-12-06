@@ -1,0 +1,6 @@
+{
+  "name": "Mana Grocery",
+  "description": "Bilingual Telugu and English monthly grocery planner and catalog with smart quantity tracking and offline storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

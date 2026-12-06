@@ -1,0 +1,247 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isListOwnerData(listData) {
+      return listData.ownerId == request.auth.uid;
+    }
+
+    function isLinkActiveData(listData) {
+      return listData.shareEnabled == true &&
+        (!('expiresAt' in listData) || request.time < listData.expiresAt);
+    }
+
+    function getParentList(listId) {
+      return get(/databases/$(database)/documents/sharedLists/$(listId)).data;
+    }
+
+    function isMember(listId) {
+      return exists(/databases/$(database)/documents/sharedLists/$(listId)/members/$(request.auth.uid));
+    }
+
+    function isListOwner(listId) {
+      return isListOwnerData(getParentList(listId));
+    }
+
+    function canAccessSharedList(listId) {
+      let parent = getParentList(listId);
+      return isListOwnerData(parent) || (isMember(listId) && isLinkActiveData(parent));
+    }
+
+    function isValidSharedList(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'monthKey',
+          'monthlyBudget',
+          'shareEnabled',
+          'inviteCode',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'monthKey',
+          'monthlyBudget',
+          'shareEnabled',
+          'inviteCode',
+          'expiresAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^20\\d{2}-(0[1-9]|1[0-2])$') &&
+        data.monthlyBudget is number && data.monthlyBudget >= 0 && data.monthlyBudget <= 10000000 &&
+        data.shareEnabled is bool &&
+        data.inviteCode is string && data.inviteCode.size() >= 8 && data.inviteCode.size() <= 64 && data.inviteCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+        (!('expiresAt' in data) || data.expiresAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, memberId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'inviteCode', 'joinedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'inviteCode', 'joinedAt']) &&
+        data.uid is string && data.uid == memberId && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.role in ['owner', 'editor'] &&
+        data.inviteCode is string && data.inviteCode.size() >= 8 && data.inviteCode.size() <= 64 && data.inviteCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidSharedItem(data) {
+      return data.keys().hasAll([
+          'te',
+          'en',
+          'qty',
+          'price',
+          'purchased',
+          'cat',
+          'updatedByUid',
+          'updatedByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'te',
+          'en',
+          'qty',
+          'price',
+          'purchased',
+          'cat',
+          'updatedByUid',
+          'updatedByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.te is string && data.te.size() <= 120 &&
+        data.en is string && data.en.size() <= 120 &&
+        (data.te.size() > 0 || data.en.size() > 0) &&
+        data.qty is string && data.qty.size() >= 1 && data.qty.size() <= 40 &&
+        data.price is number && data.price >= 0 && data.price <= 10000000 &&
+        data.purchased is bool &&
+        data.cat is string && data.cat.size() >= 1 && data.cat.size() <= 80 &&
+        data.updatedByUid is string && data.updatedByUid == request.auth.uid && isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidJoinedList(data, listId) {
+      return data.keys().hasAll(['listId', 'title', 'joinedAt']) &&
+        data.keys().hasOnly(['listId', 'title', 'joinedAt']) &&
+        data.listId is string && data.listId == listId && isValidId(data.listId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.joinedAt is timestamp;
+    }
+
+    match /sharedLists/{listId} {
+      allow get: if isVerifiedUser() && isValidId(listId) && (
+        isListOwnerData(existing()) ||
+        (isMember(listId) && isLinkActiveData(existing()))
+      );
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(listId) &&
+        isValidSharedList(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(listId) &&
+        isValidSharedList(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'monthKey',
+          'monthlyBudget',
+          'shareEnabled',
+          'inviteCode',
+          'expiresAt',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(listId) && existing().ownerId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow get: if isVerifiedUser() && isValidId(listId) && isValidId(memberId) && (
+          request.auth.uid == memberId || isListOwner(listId)
+        );
+        allow list: if isVerifiedUser() && isListOwner(listId);
+        allow create: if isVerifiedUser() &&
+          isValidId(listId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming(), memberId) &&
+          incoming().joinedAt == request.time &&
+          exists(/databases/$(database)/documents/sharedLists/$(listId)) && (
+            (
+              incoming().role == 'owner' &&
+              request.auth.uid == memberId &&
+              isListOwner(listId)
+            ) ||
+            (
+              incoming().role == 'editor' &&
+              request.auth.uid == memberId &&
+              isLinkActiveData(getParentList(listId)) &&
+              incoming().inviteCode == getParentList(listId).inviteCode
+            )
+          );
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(listId) && isValidId(memberId) && (
+          isListOwner(listId) || request.auth.uid == memberId
+        );
+      }
+
+      match /items/{itemId} {
+        allow get: if isVerifiedUser() && isValidId(listId) && isValidId(itemId) && canAccessSharedList(listId);
+        allow list: if isVerifiedUser() && canAccessSharedList(listId);
+        allow create: if isVerifiedUser() &&
+          isValidId(listId) &&
+          isValidId(itemId) &&
+          isValidSharedItem(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          canAccessSharedList(listId);
+        allow update: if isVerifiedUser() &&
+          isValidId(listId) &&
+          isValidId(itemId) &&
+          isValidSharedItem(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          canAccessSharedList(listId) && (
+            (
+              isListOwner(listId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'te', 'en', 'qty', 'price', 'purchased', 'cat', 'updatedByUid', 'updatedByName', 'updatedAt'
+              ])
+            ) ||
+            (
+              !isListOwner(listId) &&
+              isMember(listId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'qty', 'price', 'purchased', 'updatedByUid', 'updatedByName', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerifiedUser() && isValidId(listId) && isValidId(itemId) && isListOwner(listId);
+      }
+    }
+
+    match /users/{userId}/joinedLists/{listId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && isValidId(listId) && request.auth.uid == userId;
+      allow list: if isVerifiedUser() && request.auth.uid == userId;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(listId) &&
+        request.auth.uid == userId &&
+        isValidJoinedList(incoming(), listId) &&
+        incoming().joinedAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(listId) && request.auth.uid == userId;
+    }
+  }
+}

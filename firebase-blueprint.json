@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "SharedList": {
+      "title": "SharedList",
+      "description": "A monthly family grocery list enabled for real-time sharing across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the list owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the shared grocery list.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "monthKey": {
+          "type": "string",
+          "description": "Target month in YYYY-MM format.",
+          "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$"
+        },
+        "monthlyBudget": {
+          "type": "number",
+          "description": "Optional monthly grocery budget in INR."
+        },
+        "shareEnabled": {
+          "type": "boolean",
+          "description": "Whether family members with the invite link can access and sync this list."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "Secret token embedded in the family invite URL.",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp after which the invite link expires for non-owners."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the shared list was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last settings update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "monthKey",
+        "monthlyBudget",
+        "shareEnabled",
+        "inviteCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedListMember": {
+      "title": "SharedListMember",
+      "description": "An authorized owner or invited family editor of a shared grocery list.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the member.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown alongside item updates.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "editor"],
+          "description": "Permission tier on the shared list."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "Invite token presented when joining the list.",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member joined."
+        }
+      },
+      "required": ["uid", "displayName", "role", "inviteCode", "joinedAt"]
+    },
+    "SharedGroceryItem": {
+      "title": "SharedGroceryItem",
+      "description": "An individual grocery item inside a live shared family list.",
+      "type": "object",
+      "properties": {
+        "te": {
+          "type": "string",
+          "description": "Telugu grocery item name.",
+          "maxLength": 120
+        },
+        "en": {
+          "type": "string",
+          "description": "English grocery item name.",
+          "maxLength": 120
+        },
+        "qty": {
+          "type": "string",
+          "description": "Quantity and unit string (e.g., 500 gm, 1 kg).",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "price": {
+          "type": "number",
+          "description": "Optional estimated price in INR."
+        },
+        "purchased": {
+          "type": "boolean",
+          "description": "Whether the item has been ticked as purchased."
+        },
+        "cat": {
+          "type": "string",
+          "description": "Grocery category label.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "UID of the user who last created or updated this item.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "description": "Display name of the user who last updated this item.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the item was added."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest item update."
+        }
+      },
+      "required": [
+        "te",
+        "en",
+        "qty",
+        "price",
+        "purchased",
+        "cat",
+        "updatedByUid",
+        "updatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserJoinedList": {
+      "title": "UserJoinedList",
+      "description": "Private index of shared lists joined by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "listId": {
+          "type": "string",
+          "description": "Referenced shared list ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the joined list.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the reference was saved."
+        }
+      },
+      "required": ["listId", "title", "joinedAt"]
+    }
+  },
+  "firestore": {
+    "/sharedLists/{listId}": {
+      "schema": { "$ref": "#/entities/SharedList" },
+      "description": "Shared monthly family grocery list metadata and sharing controls."
+    },
+    "/sharedLists/{listId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/SharedListMember" },
+      "description": "Owner and invited family editors authorized to sync a shared list."
+    },
+    "/sharedLists/{listId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/SharedGroceryItem" },
+      "description": "Individual grocery checklist items synced in real time."
+    },
+    "/users/{userId}/joinedLists/{listId}": {
+      "schema": { "$ref": "#/entities/UserJoinedList" },
+      "description": "User-private bookmarks of joined shared family lists."
+    }
+  }
+}
