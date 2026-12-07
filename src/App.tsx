@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { useRegisterSW } from 'virtual:pwa-register/react';
 import {
   Home,
   Languages,
@@ -7,15 +8,43 @@ import {
   Moon,
   Plus,
   Search,
+  ShieldCheck,
   Sun,
+  WifiOff,
 } from 'lucide-react';
 import { CustomItemModal } from './components/CustomItemModal';
 import { HomeView } from './components/HomeView';
 import { MyListView } from './components/MyListView';
 import { PrintableSheet } from './components/PrintableSheet';
+import { SecurityAccountModal } from './components/SecurityAccountModal';
 import { ShareListModal } from './components/ShareListModal';
 import { ShoppingModeView } from './components/ShoppingModeView';
+import { UpdateSystemModal } from './components/UpdateSystemModal';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { auth, googleProvider } from './firebase';
+import {
+  checkApplicationVersion,
+  fetchCurrentSession,
+  fetchUserCloudList,
+  logoutCurrentSession,
+  registerInactivityHandler,
+  reportDeviceVersion,
+  saveUserCloudList,
+  sendSessionHeartbeat,
+} from './services/apiClient';
+import {
+  dispatchAppNotification,
+  getLocalNotificationPrefs,
+  hasAlreadyNotified,
+  markEventNotified,
+  saveLocalNotificationPrefs,
+} from './services/pushNotifications';
+import {
+  CLIENT_APP_VERSION,
+  NotificationPrefs,
+  SecurityUser,
+  VersionCheckResult,
+} from './types/appSecurity';
 import {
   addSharedItem,
   createInviteToken,
@@ -66,8 +95,36 @@ export default function App() {
   const [localItems, setLocalItems] = useState<GroceryItem[]>([]);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState<boolean>(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
+  const [isSecurityModalOpen, setIsSecurityModalOpen] = useState<boolean>(false);
   const [isShoppingMode, setIsShoppingMode] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // PWA Service Worker, Version Check & Push Notification state
+  const [versionInfo, setVersionInfo] = useState<VersionCheckResult | null>(null);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null);
+  const [isUpdatingApp, setIsUpdatingApp] = useState<boolean>(false);
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(() =>
+    getLocalNotificationPrefs()
+  );
+
+  // Backend Security Account & Inactivity state
+  const [securityUser, setSecurityUser] = useState<SecurityUser | null>(null);
+  const [activeDevicesCount, setActiveDevicesCount] = useState<number>(1);
+  const lastActivityRef = useRef<number>(Date.now());
+  const lastHeartbeatRef = useRef<number>(0);
+
+  const {
+    needRefresh: [swNeedRefresh],
+    updateServiceWorker,
+  } = useRegisterSW({
+    onRegistered(registration) {
+      if (registration) {
+        setInterval(() => {
+          void registration.update();
+        }, 60 * 60 * 1000);
+      }
+    },
+  });
 
   // Firebase Auth & Live Family Sync state
   const [authReady, setAuthReady] = useState<boolean>(false);
@@ -137,6 +194,178 @@ export default function App() {
       }
     };
   }, []);
+
+  const handleCheckUpdatesNow = useCallback(async () => {
+    try {
+      const info = await checkApplicationVersion(CLIENT_APP_VERSION);
+      setVersionInfo(info);
+
+      // Dispatch push notifications for new version / mandatory / announcements
+      if (info.isMandatory) {
+        const key = `mandatory:${info.latestVersion}`;
+        if (!hasAlreadyNotified(key)) {
+          markEventNotified(key);
+          void dispatchAppNotification(
+            `Security Update Required (v${info.latestVersion})`,
+            info.mandatoryReason || 'Please update Mana Grocery immediately.'
+          );
+        }
+      } else if (info.updateAvailable && notificationPrefs.updates) {
+        const key = `optional:${info.latestVersion}`;
+        if (!hasAlreadyNotified(key)) {
+          markEventNotified(key);
+          void dispatchAppNotification(
+            `New Mana Grocery Update (v${info.latestVersion})`,
+            info.releaseNotesEn || 'Tap to update for new features and security fixes.'
+          );
+        }
+      }
+
+      if (info.announcementTitle && info.announcementBody && notificationPrefs.announcements) {
+        const key = `announce:${info.announcementTitle}:${info.publishedAt}`;
+        if (!hasAlreadyNotified(key)) {
+          markEventNotified(key);
+          void dispatchAppNotification(info.announcementTitle, info.announcementBody);
+        }
+      }
+    } catch {
+      // Offline or unreachable; handled gracefully
+    }
+  }, [notificationPrefs.announcements, notificationPrefs.updates]);
+
+  const isOnline = useOnlineStatus(() => {
+    void handleCheckUpdatesNow();
+  });
+
+  // Startup: report anonymous device version, check successful update, check server version & session
+  useEffect(() => {
+    try {
+      let deviceId = localStorage.getItem('manaGrocery_device_id');
+      if (!deviceId) {
+        deviceId = createUniqueId();
+        localStorage.setItem('manaGrocery_device_id', deviceId);
+      }
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+      const platform = isStandalone ? 'pwa-standalone' : 'web';
+      void reportDeviceVersion(deviceId, CLIENT_APP_VERSION, platform).catch(() => {});
+
+      const prevVer = localStorage.getItem('manaGrocery_last_version');
+      if (prevVer && prevVer !== CLIENT_APP_VERSION) {
+        showToast(
+          lang === 'te'
+            ? `యాప్ v${CLIENT_APP_VERSION} కి విజయవంతంగా అప్‌డేట్ అయింది!`
+            : `Mana Grocery updated to v${CLIENT_APP_VERSION}!`
+        );
+        void dispatchAppNotification(
+          'Application Updated Successfully',
+          `Mana Grocery is now running v${CLIENT_APP_VERSION}. Your saved grocery lists are intact.`
+        );
+      }
+      localStorage.setItem('manaGrocery_last_version', CLIENT_APP_VERSION);
+    } catch {
+      // ignore storage errors
+    }
+
+    void handleCheckUpdatesNow();
+    void fetchCurrentSession()
+      .then((res) => {
+        setSecurityUser(res.user);
+        setActiveDevicesCount(res.activeDevicesCount);
+        setNotificationPrefs(res.user.notificationPrefs);
+        saveLocalNotificationPrefs(res.user.notificationPrefs);
+      })
+      .catch(() => {
+        // Not logged in
+      });
+  }, [handleCheckUpdatesNow, lang, showToast]);
+
+  // Register inactivity logout callback & monitor activity while signed into Security Account
+  useEffect(() => {
+    registerInactivityHandler((reason) => {
+      setSecurityUser(null);
+      showToast(reason);
+    });
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!securityUser) return;
+
+    const markActive = () => {
+      const now = Date.now();
+      lastActivityRef.current = now;
+      if (now - lastHeartbeatRef.current > 120_000) {
+        lastHeartbeatRef.current = now;
+        void sendSessionHeartbeat().catch(() => {});
+      }
+    };
+
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
+    events.forEach((ev) => window.addEventListener(ev, markActive, { passive: true }));
+
+    const timer = setInterval(() => {
+      const limitMs = Math.max(1, securityUser.inactivityTimeoutMinutes) * 60 * 1000;
+      if (Date.now() - lastActivityRef.current >= limitMs) {
+        void logoutCurrentSession().finally(() => {
+          setSecurityUser(null);
+          showToast(
+            lang === 'te'
+              ? 'నిష్క్రియ సమయం ముగిసినందున ఆటోమేటిక్ లాగ్ అవుట్ అయ్యారు.'
+              : 'Automatically logged out due to inactivity.'
+          );
+        });
+      }
+    }, 15_000);
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, markActive));
+      clearInterval(timer);
+    };
+  }, [lang, securityUser, showToast]);
+
+  // Protected cloud list merge/restore on login or month change (preserves all local lists)
+  useEffect(() => {
+    if (!securityUser || activeSharedList) return;
+    let cancelled = false;
+
+    void fetchUserCloudList(monthKey)
+      .then(({ record }) => {
+        if (cancelled || !record) return;
+        const currentLocal = getStoredItems(monthKey).items;
+        if (currentLocal.length === 0 && record.items.length > 0) {
+          saveStoredItems(monthKey, record.items);
+          saveMonthlyBudget(monthKey, record.monthlyBudget);
+          setLocalItems(record.items);
+          setMonthlyBudget(record.monthlyBudget);
+        }
+      })
+      .catch(() => {
+        // Ignore offline error
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSharedList, monthKey, securityUser]);
+
+  const handleUpdateNow = useCallback(async () => {
+    setIsUpdatingApp(true);
+    try {
+      if (swNeedRefresh) {
+        await updateServiceWorker(true);
+      } else if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        await reg?.update();
+      }
+      await handleCheckUpdatesNow();
+      window.location.reload();
+    } catch {
+      window.location.reload();
+    } finally {
+      setIsUpdatingApp(false);
+    }
+  }, [handleCheckUpdatesNow, swNeedRefresh, updateServiceWorker]);
 
   // Auth listener
   useEffect(() => {
@@ -248,9 +477,12 @@ export default function App() {
         return false;
       }
       setLocalItems(nextItems);
+      if (securityUser) {
+        void saveUserCloudList(monthKey, nextItems, monthlyBudget).catch(() => {});
+      }
       return true;
     },
-    [monthKey, showToast]
+    [monthKey, monthlyBudget, securityUser, showToast]
   );
 
   const handleUpdateBudget = useCallback(
@@ -263,8 +495,11 @@ export default function App() {
       }
       setMonthlyBudget(nextBudget);
       saveMonthlyBudget(monthKey, nextBudget);
+      if (securityUser) {
+        void saveUserCloudList(monthKey, localItems, nextBudget).catch(() => {});
+      }
     },
-    [activeSharedList, monthKey, user]
+    [activeSharedList, localItems, monthKey, securityUser, user]
   );
 
   const handleAddOrUpdateItem = useCallback(
@@ -736,6 +971,28 @@ export default function App() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
+                onClick={() => setIsSecurityModalOpen(true)}
+                aria-label={lang === 'te' ? 'భద్రత, అప్‌డేట్లు & ఖాతా' : 'Security, Updates & Account'}
+                className="relative min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-[#f5f7f5] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#24372c] text-[#142018] dark:text-[#e7efe9] inline-flex items-center justify-center gap-1.5 hover:bg-[#eaf2ec] dark:hover:bg-[#1b2c22] transition-colors shrink-0"
+              >
+                <ShieldCheck
+                  className={`w-4 h-4 ${
+                    securityUser
+                      ? 'text-[#146c43] dark:text-[#44c783]'
+                      : 'text-[#4b5e51] dark:text-[#96ab9c]'
+                  }`}
+                  aria-hidden="true"
+                />
+                {(versionInfo?.updateAvailable || swNeedRefresh) && (
+                  <span
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#e11d48]"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setLang((prev) => (prev === 'te' ? 'en' : 'te'))}
                 aria-label="Toggle language between Telugu and English"
                 className="min-h-[40px] px-3 rounded-xl bg-[#f5f7f5] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#24372c] text-xs font-semibold text-[#142018] dark:text-[#e7efe9] inline-flex items-center gap-1.5 hover:bg-[#eaf2ec] dark:hover:bg-[#1b2c22] transition-colors whitespace-nowrap shrink-0"
@@ -760,6 +1017,29 @@ export default function App() {
               </button>
             </div>
           </section>
+
+          {/* Offline Mode Banner */}
+          {!isOnline && (
+            <div className="rounded-xl bg-[#fffbeb] dark:bg-[#2a210f] border border-[#fde68a] dark:border-[#5c471b] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#92400e] dark:text-[#fcd34d]">
+              <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {lang === 'te'
+                  ? 'ఆఫ్‌లైన్ మోడ్ — మీ సేవ్ చేసిన సరుకుల జాబితా అందుబాటులో ఉంది. ఇంటర్నెట్ వచ్చినప్పుడు అప్‌డేట్లు తనిఖీ చేయబడతాయి.'
+                  : 'Offline Mode — Your saved grocery lists remain available. Updates will check automatically when back online.'}
+              </span>
+            </div>
+          )}
+
+          {/* Optional Update Notification Banner & Mandatory Security Update Screen */}
+          <UpdateSystemModal
+            lang={lang}
+            versionInfo={versionInfo}
+            swUpdateReady={swNeedRefresh}
+            dismissedVersion={dismissedUpdateVersion}
+            isUpdating={isUpdatingApp}
+            onUpdateNow={handleUpdateNow}
+            onRemindLater={(ver) => setDismissedUpdateVersion(ver)}
+          />
 
           {/* Pending Invite Banner if signed out */}
           {pendingInvite && !user && (
@@ -787,6 +1067,8 @@ export default function App() {
               items={items}
               selectedCategoryId={selectedCategoryId}
               searchQuery={searchQuery}
+              apkDownloadUrl={versionInfo?.apkDownloadUrl}
+              apkSha256={versionInfo?.apkSha256}
               onSelectCategory={setSelectedCategoryId}
               onSearchChange={setSearchQuery}
               onGoToList={() => setActiveTab('list')}
@@ -926,6 +1208,51 @@ export default function App() {
             showToast('Family member removed');
           }}
           onJoinByLinkInput={handleJoinByLinkInput}
+        />
+
+        {/* Security Account, Push Notifications & Admin Release Management Modal */}
+        <SecurityAccountModal
+          isOpen={isSecurityModalOpen}
+          lang={lang}
+          securityUser={securityUser}
+          activeDevicesCount={activeDevicesCount}
+          notificationPrefs={notificationPrefs}
+          versionInfo={versionInfo}
+          onClose={() => setIsSecurityModalOpen(false)}
+          onAuthSuccess={(u) => {
+            setSecurityUser(u);
+            lastActivityRef.current = Date.now();
+            setNotificationPrefs(u.notificationPrefs);
+            saveLocalNotificationPrefs(u.notificationPrefs);
+          }}
+          onLoggedOut={() => {
+            setSecurityUser(null);
+            setActiveDevicesCount(1);
+          }}
+          onRefreshSession={async () => {
+            try {
+              const res = await fetchCurrentSession();
+              setSecurityUser(res.user);
+              setActiveDevicesCount(res.activeDevicesCount);
+            } catch {
+              setSecurityUser(null);
+            }
+          }}
+          onUpdateLocalNotifyPrefs={(prefs) => {
+            setNotificationPrefs(prefs);
+            saveLocalNotificationPrefs(prefs);
+          }}
+          onSyncListToCloud={async () => {
+            if (!securityUser) return;
+            await saveUserCloudList(monthKey, localItems, monthlyBudget);
+            showToast(
+              lang === 'te'
+                ? 'మీ జాబితా సురక్షితంగా బ్యాకప్ చేయబడింది!'
+                : 'Current month list backed up to your secure account!'
+            );
+          }}
+          onCheckUpdatesNow={handleCheckUpdatesNow}
+          onNotify={showToast}
         />
 
         {/* Toast Notification */}

@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { GroceryItem, LanguageCode } from '../types/grocery';
 import { formatMonthLabel } from '../utils/storage';
 import { CategoriesView } from './CategoriesView';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HomeViewProps {
   lang: LanguageCode;
@@ -9,6 +10,8 @@ interface HomeViewProps {
   items: GroceryItem[];
   selectedCategoryId: string | null;
   searchQuery: string;
+  apkDownloadUrl?: string;
+  apkSha256?: string;
   onSelectCategory: (categoryId: string | null) => void;
   onSearchChange: (q: string) => void;
   onGoToList: () => void;
@@ -23,6 +26,8 @@ export function HomeView({
   items,
   selectedCategoryId,
   searchQuery,
+  apkDownloadUrl,
+  apkSha256,
   onSelectCategory,
   onSearchChange,
   onGoToList,
@@ -55,14 +60,22 @@ export function HomeView({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onGoToList}
-            className="min-h-[44px] px-4 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 whitespace-nowrap shrink-0"
-          >
-            <span>{lang === 'te' ? 'నా జాబితా చూడండి' : 'Open My List'}</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <PWAInstallButton
+              lang={lang}
+              apkDownloadUrl={apkDownloadUrl}
+              apkSha256={apkSha256}
+              onNotify={onValidationError}
+            />
+            <button
+              type="button"
+              onClick={onGoToList}
+              className="min-h-[44px] px-4 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 whitespace-nowrap shrink-0"
+            >
+              <span>{lang === 'te' ? 'నా జాబితా చూడండి' : 'Open My List'}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
         </section>
       )}
 
