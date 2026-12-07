@@ -615,9 +615,22 @@ async function startServer() {
   });
 
   // =========================================================
+  // 0. API HEALTH & AVAILABILITY CHECK
+  // =========================================================
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'mana-grocery-api',
+      authProvider: 'server-bcrypt-session',
+      version: CLIENT_APP_VERSION,
+    });
+  });
+
+  // =========================================================
   // 1. USER REGISTRATION & LOGIN (NO OTP — BCRYPT PASSWORD)
   // =========================================================
   app.post('/api/auth/register', (req, res) => {
+    try {
     const ip = getClientIp(req);
     const ipMasked = maskIpAddress(ip);
     const db = loadDb();
@@ -654,7 +667,7 @@ async function startServer() {
       return;
     }
     if (!email) {
-      res.status(400).json({ error: 'Please enter a valid email address.' });
+      res.status(400).json({ error: 'Invalid email address. Please enter a valid email.' });
       return;
     }
     if (email === getAdminEmail() || (db.adminAccount && email === db.adminAccount.email)) {
@@ -662,17 +675,19 @@ async function startServer() {
       return;
     }
     if (db.users.some((u) => u.email === email)) {
-      res.status(409).json({ error: 'An account with this email address already exists.' });
+      res.status(409).json({ error: 'Email already registered. Please log in instead.' });
       return;
     }
 
     const pwCheck = validateStrongPassword(password);
     if (!pwCheck.valid) {
-      res.status(400).json({ error: pwCheck.reason });
+      res.status(400).json({
+        error: `Password does not meet requirements. ${pwCheck.reason || ''}`.trim(),
+      });
       return;
     }
     if (password !== confirmPassword) {
-      res.status(400).json({ error: 'Password and confirm password do not match.' });
+      res.status(400).json({ error: 'Passwords do not match.' });
       return;
     }
 
@@ -744,6 +759,12 @@ async function startServer() {
       token: rawToken,
       user: serializeNormalUser(user),
     });
+    } catch (err) {
+      console.error('[auth/register] internal error:', err);
+      res.status(503).json({
+        error: 'Registration service temporarily unavailable. Please try again.',
+      });
+    }
   });
 
   app.post('/api/auth/login', (req, res) => {
@@ -1447,9 +1468,27 @@ async function startServer() {
     }
 
     const name = sanitizeText(req.body?.name, 80) || 'Primary Administrator';
-    const email = normalizeEmail(req.body?.email) || getAdminEmail();
+    const expectedAdminEmail = getAdminEmail();
+    const email = normalizeEmail(req.body?.email);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const mfaPasskey = typeof req.body?.mfaPasskey === 'string' ? req.body.mfaPasskey.trim() : '';
+
+    if (!email || email !== expectedAdminEmail) {
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'critical',
+        category: 'admin',
+        message: `Unauthorized email (${email || 'invalid'}) attempted first-run /admin setup.`,
+        actor: email || 'anonymous',
+        ipMasked,
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+      res.status(403).json({
+        error: 'Only the server-configured administrator email can initialize admin credentials.',
+      });
+      return;
+    }
 
     const pwCheck = validateStrongPassword(password);
     if (!pwCheck.valid) {
@@ -2740,6 +2779,16 @@ async function startServer() {
     });
     saveDb(db);
     res.json({ ok: true, systemSettings: db.systemSettings });
+  });
+
+  // Structured JSON 404 & error handlers for unmatched /api/* requests
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.originalUrl}` });
+  });
+
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('[api] unhandled error:', err);
+    res.status(500).json({ error: 'Service temporarily unavailable. Please try again.' });
   });
 
   const httpServer = http.createServer(app);

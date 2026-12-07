@@ -36,11 +36,18 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     headers.set('Authorization', `Bearer ${inMemoryToken}`);
   }
 
-  const res = await fetch(path, {
-    ...options,
-    headers,
-    credentials: 'same-origin',
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...options,
+      headers,
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new Error(
+      'Network connection problem. Please check your internet connection and try again.'
+    );
+  }
 
   const payload = await res.json().catch(() => ({}));
 
@@ -49,14 +56,30 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
       inMemoryToken = null;
       onInactivityLogoutCallback?.(payload.error || 'Session expired due to inactivity.');
     }
-    const message =
-      typeof payload?.error === 'string' && payload.error
-        ? payload.error
-        : `Request failed (${res.status})`;
+    let message: string;
+    if (typeof payload?.error === 'string' && payload.error) {
+      message = payload.error;
+    } else if (res.status === 404 && path.includes('/auth/register')) {
+      message =
+        'Registration service unavailable (HTTP 404). Backend registration endpoint could not be reached.';
+    } else if (res.status === 404 || res.status === 502 || res.status === 503) {
+      message = `Service unavailable (HTTP ${res.status}). Please try again when the server is reachable.`;
+    } else {
+      message = `Request failed (${res.status})`;
+    }
     throw new Error(message);
   }
 
   return payload as T;
+}
+
+export function checkApiHealth(): Promise<{
+  ok: boolean;
+  service: string;
+  authProvider: string;
+  version: string;
+}> {
+  return apiFetch('/api/health');
 }
 
 // =========================================================
