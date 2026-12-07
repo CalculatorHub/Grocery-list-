@@ -6,6 +6,8 @@ import {
   ChevronRight,
   FileDown,
   MessageCircle,
+  Minus,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -14,7 +16,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { ALL_UNIT_OPTIONS } from '../data/catalog';
+import { ALL_UNIT_OPTIONS, CATALOG } from '../data/catalog';
 import {
   GroceryItem,
   LanguageCode,
@@ -22,6 +24,7 @@ import {
   SharedListDoc,
 } from '../types/grocery';
 import { formatMonthLabel } from '../utils/storage';
+import { CategoryVisual } from './CategoryVisual';
 
 interface MyListViewProps {
   lang: LanguageCode;
@@ -78,6 +81,7 @@ export function MyListView({
 }: MyListViewProps) {
   const [filter, setFilter] = useState<ListFilter>('all');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [isEditingBudget, setIsEditingBudget] = useState(false);
 
   const isLive = Boolean(activeSharedList);
   const isLiveOwner = Boolean(
@@ -92,7 +96,17 @@ export function MyListView({
     const totalSpend = items.reduce((sum, i) => sum + (Number(i.price) || 0), 0);
     const completion = total > 0 ? Math.round((purchasedCount / total) * 100) : 0;
     const remainingBudget = monthlyBudget - totalSpend;
-    return { total, purchasedCount, pendingCount, totalSpend, completion, remainingBudget };
+    const budgetPercent =
+      monthlyBudget > 0 ? Math.min(100, Math.round((totalSpend / monthlyBudget) * 100)) : completion;
+    return {
+      total,
+      purchasedCount,
+      pendingCount,
+      totalSpend,
+      completion,
+      remainingBudget,
+      budgetPercent,
+    };
   }, [items, monthlyBudget]);
 
   const filteredItems = useMemo(() => {
@@ -103,12 +117,18 @@ export function MyListView({
 
   const monthTitle = formatMonthLabel(monthKey, lang);
 
+  // SVG Donut Ring geometry
+  const ringRadius = 32;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringValue = monthlyBudget > 0 ? stats.budgetPercent : stats.completion;
+  const ringOffset = ringCircumference - (ringValue / 100) * ringCircumference;
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 pb-16">
       {/* Live vs Local List Switcher (shown when user has joined/created live lists) */}
       {(savedLiveLists.length > 0 || activeSharedList) && (
-        <div className="rounded-2xl bg-[#f4fbf6] dark:bg-[#13251b] border border-[#cde6d5] dark:border-[#244432] p-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#146c43] dark:text-[#44c783]">
+        <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13251B] border border-[#B7E7CA] dark:border-[#244432] p-3 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#087849] dark:text-[#44C783]">
             <Users className="w-4 h-4" aria-hidden="true" />
             <span>
               {activeSharedList
@@ -125,10 +145,10 @@ export function MyListView({
             <button
               type="button"
               onClick={onSelectLocalList}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+              className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold transition-colors ${
                 !activeSharedList
-                  ? 'bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e]'
-                  : 'bg-white dark:bg-[#1a2c22] text-[#142018] dark:text-[#e7efe9] border border-[#dce5dd] dark:border-[#2a4033]'
+                  ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E]'
+                  : 'bg-white dark:bg-[#1A2C22] text-[#17251E] dark:text-[#E7EFE9] border border-[#DCE8E0] dark:border-[#2A4033]'
               }`}
             >
               {lang === 'te' ? 'నా ఫోన్ జాబితా' : 'Local Month'}
@@ -138,10 +158,10 @@ export function MyListView({
                 key={l.listId}
                 type="button"
                 onClick={() => onSelectLiveList(l.listId)}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors max-w-[180px] truncate ${
+                className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold transition-colors max-w-[180px] truncate ${
                   activeSharedList?.id === l.listId
-                    ? 'bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e]'
-                    : 'bg-white dark:bg-[#1a2c22] text-[#142018] dark:text-[#e7efe9] border border-[#dce5dd] dark:border-[#2a4033]'
+                    ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E]'
+                    : 'bg-white dark:bg-[#1A2C22] text-[#17251E] dark:text-[#E7EFE9] border border-[#DCE8E0] dark:border-[#2A4033]'
                 }`}
               >
                 {l.title}
@@ -151,25 +171,25 @@ export function MyListView({
         </div>
       )}
 
-      {/* Top Purchase Summary Dashboard */}
-      <section className="rounded-2xl bg-[#f7faf7] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#23352a] p-4 sm:p-5 flex flex-col gap-4">
-        {/* Month Switcher + Budget Input */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Top Monthly Budget & Completion Dashboard Card */}
+      <section className="rounded-3xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#23352A] p-4 sm:p-6 flex flex-col gap-4 shadow-[0_6px_22px_rgba(8,120,73,0.06)]">
+        {/* Month Selector Header */}
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EEF4F0] dark:border-[#203027]">
           {!isLive ? (
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => onChangeMonth(-1)}
                 aria-label={lang === 'te' ? 'గత నెల' : 'Previous month'}
-                className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl bg-white dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#24372c] text-[#142018] dark:text-[#e7efe9] hover:bg-[#edf3ee]"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-[#F7FAF8] dark:bg-[#1A2A21] border border-[#DCE8E0] dark:border-[#24372C] text-[#17251E] dark:text-[#E7EFE9] hover:bg-[#E6F7ED]"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-4 h-4" />
               </button>
-              <div className="px-2">
-                <p className="text-[11px] font-semibold text-[#526658] dark:text-[#96ab9c]">
-                  {lang === 'te' ? 'నెలవారీ జాబితా' : 'Monthly List'}
+              <div className="px-1">
+                <p className="text-[11px] font-semibold text-[#526658] dark:text-[#96AB9C]">
+                  {lang === 'te' ? 'నెలవారీ జాబితా' : 'Monthly Planner'}
                 </p>
-                <h2 className="text-base sm:text-lg font-bold text-[#142018] dark:text-[#e7efe9]">
+                <h2 className="text-base sm:text-lg font-bold text-[#17251E] dark:text-[#E7EFE9]">
                   {monthTitle}
                 </h2>
               </div>
@@ -177,165 +197,200 @@ export function MyListView({
                 type="button"
                 onClick={() => onChangeMonth(1)}
                 aria-label={lang === 'te' ? 'తదుపరి నెల' : 'Next month'}
-                className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl bg-white dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#24372c] text-[#142018] dark:text-[#e7efe9] hover:bg-[#edf3ee]"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-[#F7FAF8] dark:bg-[#1A2A21] border border-[#DCE8E0] dark:border-[#24372C] text-[#17251E] dark:text-[#E7EFE9] hover:bg-[#E6F7ED]"
               >
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           ) : (
             <div>
-              <p className="text-xs font-semibold text-[#146c43] dark:text-[#44c783]">
+              <p className="text-xs font-semibold text-[#087849] dark:text-[#44C783]">
                 {lang === 'te' ? 'రియల్-టైమ్ ఫ్యామిలీ చెక్‌లిస్ట్' : 'Real-Time Shared Family Checklist'}
               </p>
-              <h2 className="text-lg font-bold text-[#142018] dark:text-[#e7efe9]">
+              <h2 className="text-lg font-bold text-[#17251E] dark:text-[#E7EFE9]">
                 {activeSharedList?.title}
               </h2>
             </div>
           )}
 
-          {/* Monthly Budget Control */}
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#526658] dark:text-[#96ab9c]">
-            <span>{lang === 'te' ? 'నెలవారీ బడ్జెట్:' : 'Monthly Budget:'}</span>
-            <div className="relative flex items-center">
-              <span className="absolute left-2.5 font-mono text-xs text-[#526658] dark:text-[#96ab9c]">
-                ₹
-              </span>
-              <input
-                type="number"
-                min={0}
-                max={10000000}
-                disabled={isLive && !isLiveOwner}
-                value={monthlyBudget === 0 ? '' : monthlyBudget}
-                placeholder="5000"
-                onChange={(e) => {
-                  const val = e.target.value === '' ? 0 : Number(e.target.value);
-                  if (Number.isFinite(val) && val >= 0 && val <= 10000000) {
-                    onUpdateBudget(val);
-                  }
-                }}
-                className="w-28 min-h-[40px] pl-6 pr-2.5 rounded-xl bg-white dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] font-mono text-sm font-bold tabular-nums text-[#142018] dark:text-[#e7efe9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43]"
-              />
-            </div>
-          </label>
-        </div>
-
-        {/* 5-Metric Summary Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-[#e2ebe4] dark:border-[#203027]">
-          <div>
-            <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
-              {lang === 'te' ? 'మొత్తం (Total)' : 'Total Items'}
-            </p>
-            <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#142018] dark:text-[#e7efe9]">
-              {stats.total}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
-              {lang === 'te' ? 'కొన్నవి (Done)' : 'Purchased'}
-            </p>
-            <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#146c43] dark:text-[#44c783]">
-              {stats.purchasedCount}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
-              {lang === 'te' ? 'మిగిలినవి (Pending)' : 'Pending'}
-            </p>
-            <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#142018] dark:text-[#e7efe9]">
-              {stats.pendingCount}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
-              {lang === 'te' ? 'పూర్తయినది' : 'Completion'}
-            </p>
-            <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#146c43] dark:text-[#44c783]">
-              {stats.completion}%
-            </p>
-          </div>
-          <div className="col-span-2 sm:col-span-1">
-            <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
-              {lang === 'te' ? 'అంచనా ఖర్చు' : 'Estimated Cost'}
-            </p>
-            <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#142018] dark:text-[#e7efe9]">
-              ₹{stats.totalSpend.toLocaleString('en-IN')}
-            </p>
-            {monthlyBudget > 0 && (
-              <p
-                className={`text-[11px] font-mono tabular-nums ${
-                  stats.remainingBudget < 0
-                    ? 'text-[#b42318] dark:text-[#f08b8b]'
-                    : 'text-[#526658] dark:text-[#96ab9c]'
-                }`}
-              >
-                {lang === 'te' ? 'మిగిలిన బడ్జెట్: ' : 'Remaining: '}
-                {stats.remainingBudget < 0 ? '-' : ''}₹
-                {Math.abs(stats.remainingBudget).toLocaleString('en-IN')}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Progress Bar */}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#4b5e51] dark:text-[#96ab9c] tabular-nums">
-            <span>
-              {lang === 'te'
-                ? `కొన్నవి: ${stats.purchasedCount} / ${stats.total}`
-                : `Purchased: ${stats.purchasedCount} / ${stats.total}`}
-            </span>
-            <span className="font-mono text-[#146c43] dark:text-[#44c783]">
-              {stats.completion}%
-            </span>
-          </div>
-          <div className="h-2.5 w-full rounded-full bg-[#e2ece4] dark:bg-[#1e3126] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#146c43] dark:bg-[#34b373] transition-all duration-200"
-              style={{ width: `${stats.completion}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Primary Action Buttons: Start Shopping, Share List, Download PDF, WhatsApp */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
           <button
             type="button"
             disabled={items.length === 0}
             onClick={onStartShopping}
-            className="min-h-[48px] px-3.5 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-45 whitespace-nowrap"
+            className="min-h-[40px] px-3.5 rounded-xl bg-[#E6F7ED] dark:bg-[#193827] text-[#087849] dark:text-[#44C783] border border-[#B7E7CA] dark:border-[#2A593F] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#D5F0DF] disabled:opacity-45 whitespace-nowrap"
           >
-            <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+            <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
             <span>{lang === 'te' ? 'షాపింగ్ మోడ్' : 'Start Shopping'}</span>
           </button>
+        </div>
 
-          <button
-            type="button"
-            onClick={onOpenShareModal}
-            className="min-h-[48px] px-3.5 rounded-xl bg-white dark:bg-[#1a2a21] border border-[#b9d4c2] dark:border-[#2a4937] text-[#146c43] dark:text-[#44c783] text-sm font-bold inline-flex items-center justify-center gap-2 hover:bg-[#edf5ef] dark:hover:bg-[#20352a] whitespace-nowrap"
-          >
-            <Share2 className="w-4 h-4" aria-hidden="true" />
-            <span>{lang === 'te' ? 'షేర్ లిస్ట్' : 'Share List'}</span>
-          </button>
+        {/* Circular Progress Ring + Monthly Budget + Edit CTA */}
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            {/* Circular SVG Donut */}
+            <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
+              <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90" aria-hidden="true">
+                <circle
+                  cx="40"
+                  cy="40"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="8"
+                  className="text-[#E6F7ED] dark:text-[#1D3326]"
+                />
+                <circle
+                  cx="40"
+                  cy="40"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  className={
+                    stats.remainingBudget < 0 && monthlyBudget > 0
+                      ? 'text-[#DC2626] dark:text-[#F87171] transition-all duration-300'
+                      : 'text-[#087849] dark:text-[#34B373] transition-all duration-300'
+                  }
+                />
+              </svg>
+              <span className="absolute text-sm font-extrabold font-mono tabular-nums text-[#17251E] dark:text-[#E7EFE9]">
+                {ringValue}%
+              </span>
+            </div>
 
-          <button
-            type="button"
-            disabled={items.length === 0}
-            onClick={onQuickDownloadPdf}
-            className="min-h-[48px] px-3.5 rounded-xl bg-white dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] text-[#142018] dark:text-[#e7efe9] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#edf3ee] disabled:opacity-45 whitespace-nowrap"
-          >
-            <FileDown className="w-4 h-4 text-[#146c43] dark:text-[#44c783]" aria-hidden="true" />
-            <span>{lang === 'te' ? 'PDF డౌన్‌లోడ్' : 'Download PDF'}</span>
-          </button>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#526658] dark:text-[#96AB9C]">
+                {lang === 'te' ? 'నెలవారీ బడ్జెట్' : 'Monthly Budget'}
+              </p>
 
-          <button
-            type="button"
-            disabled={items.length === 0}
-            onClick={onQuickWhatsApp}
-            className="min-h-[48px] px-3.5 rounded-xl bg-[#1f8b4d] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-45 whitespace-nowrap"
-          >
-            <MessageCircle className="w-4 h-4" aria-hidden="true" />
-            <span>WhatsApp</span>
-          </button>
+              {isEditingBudget ? (
+                <div className="flex items-center gap-1.5 mt-1">
+                  <div className="relative flex items-center">
+                    <span className="absolute left-2.5 font-mono text-sm font-bold text-[#087849]">
+                      ₹
+                    </span>
+                    <input
+                      type="number"
+                      autoFocus
+                      min={0}
+                      max={10000000}
+                      disabled={isLive && !isLiveOwner}
+                      value={monthlyBudget === 0 ? '' : monthlyBudget}
+                      placeholder="5000"
+                      onChange={(e) => {
+                        const val = e.target.value === '' ? 0 : Number(e.target.value);
+                        if (Number.isFinite(val) && val >= 0 && val <= 10000000) {
+                          onUpdateBudget(val);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') setIsEditingBudget(false);
+                      }}
+                      className="w-28 min-h-[38px] pl-6 pr-2 rounded-xl bg-[#F7FAF8] dark:bg-[#1A2A21] border border-[#087849] font-mono text-sm font-bold tabular-nums text-[#17251E] dark:text-[#E7EFE9] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingBudget(false)}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#087849] text-white text-xs font-bold"
+                  >
+                    {lang === 'te' ? 'సేవ్' : 'Done'}
+                  </button>
+                </div>
+              ) : (
+                <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-[#17251E] dark:text-[#E7EFE9] leading-tight mt-0.5">
+                  ₹{monthlyBudget.toLocaleString('en-IN')}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {!isEditingBudget && (!isLive || isLiveOwner) && (
+            <button
+              type="button"
+              onClick={() => setIsEditingBudget(true)}
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs shrink-0"
+            >
+              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{lang === 'te' ? 'మార్చు' : 'Edit'}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Spent vs Remaining Bar */}
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#4B5E51] dark:text-[#96AB9C] tabular-nums">
+            <span>
+              {lang === 'te' ? 'అంచనా ఖర్చు: ' : 'Spent: '}
+              <strong className="text-[#17251E] dark:text-[#E7EFE9] font-mono">
+                ₹{stats.totalSpend.toLocaleString('en-IN')}
+              </strong>
+            </span>
+            {monthlyBudget > 0 && (
+              <span
+                className={
+                  stats.remainingBudget < 0
+                    ? 'text-[#B42318] dark:text-[#F08B8B]'
+                    : 'text-[#087849] dark:text-[#44C783]'
+                }
+              >
+                {lang === 'te' ? 'మిగిలినది: ' : 'Remaining: '}
+                <strong className="font-mono">
+                  {stats.remainingBudget < 0 ? '-' : ''}₹
+                  {Math.abs(stats.remainingBudget).toLocaleString('en-IN')}
+                </strong>
+              </span>
+            )}
+          </div>
+          <div className="h-2.5 w-full rounded-full bg-[#E6F7ED] dark:bg-[#1E3126] overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                stats.remainingBudget < 0 && monthlyBudget > 0
+                  ? 'bg-[#DC2626] dark:bg-[#F87171]'
+                  : 'bg-[#087849] dark:bg-[#34B373]'
+              }`}
+              style={{ width: `${ringValue}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Compact 4-Stat Summary Row */}
+        <div className="grid grid-cols-4 gap-2 pt-3 border-t border-[#EEF4F0] dark:border-[#203027] text-center sm:text-left">
+          <div className="rounded-xl bg-[#F7FAF8] dark:bg-[#16241C] px-2.5 py-2">
+            <p className="text-[11px] text-[#526658] dark:text-[#96AB9C] truncate">
+              {lang === 'te' ? 'మొత్తం' : 'Total'}
+            </p>
+            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#17251E] dark:text-[#E7EFE9]">
+              {stats.total}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#E6F7ED] dark:bg-[#173022] px-2.5 py-2">
+            <p className="text-[11px] text-[#087849] dark:text-[#7CDDA8] truncate">
+              {lang === 'te' ? 'కొన్నవి' : 'Done'}
+            </p>
+            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#087849] dark:text-[#44C783]">
+              {stats.purchasedCount}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#F7FAF8] dark:bg-[#16241C] px-2.5 py-2">
+            <p className="text-[11px] text-[#526658] dark:text-[#96AB9C] truncate">
+              {lang === 'te' ? 'మిగిలినవి' : 'Pending'}
+            </p>
+            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#17251E] dark:text-[#E7EFE9]">
+              {stats.pendingCount}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#F7FAF8] dark:bg-[#16241C] px-2.5 py-2">
+            <p className="text-[11px] text-[#526658] dark:text-[#96AB9C] truncate">
+              {lang === 'te' ? 'పూర్తి' : 'List %'}
+            </p>
+            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#087849] dark:text-[#44C783]">
+              {stats.completion}%
+            </p>
+          </div>
         </div>
       </section>
 
@@ -344,7 +399,7 @@ export function MyListView({
         <div
           role="tablist"
           aria-label={lang === 'te' ? 'జాబితా ఫిల్టర్' : 'List filter'}
-          className="inline-flex items-center p-1 rounded-xl bg-[#e9efe9] dark:bg-[#16241c] border border-[#d6e0d8] dark:border-[#23352a] self-start"
+          className="grid grid-cols-3 sm:inline-flex items-center p-1 rounded-2xl bg-[#EAEFEC] dark:bg-[#16241C] border border-[#DCE8E0] dark:border-[#23352A] w-full sm:w-auto gap-1"
         >
           {(
             [
@@ -361,10 +416,10 @@ export function MyListView({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(tab.id)}
-                className={`min-h-[40px] px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-white dark:bg-[#23372b] text-[#142018] dark:text-[#e7efe9] shadow-xs'
-                    : 'text-[#4b5e51] dark:text-[#96ab9c] hover:text-[#142018]'
+                    ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs'
+                    : 'text-[#4B5E51] dark:text-[#96AB9C] hover:text-[#17251E]'
                 }`}
               >
                 {lang === 'te' ? tab.te : tab.en}
@@ -380,7 +435,7 @@ export function MyListView({
               <button
                 type="button"
                 onClick={onMarkAllPurchased}
-                className="min-h-[40px] px-3 rounded-xl bg-[#e8f6ee] dark:bg-[#193827] text-[#146c43] dark:text-[#44c783] text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 whitespace-nowrap"
+                className="min-h-[38px] px-3 rounded-xl bg-[#E6F7ED] dark:bg-[#193827] text-[#087849] dark:text-[#44C783] text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 whitespace-nowrap"
               >
                 <CheckCheck className="w-4 h-4" aria-hidden="true" />
                 <span>{lang === 'te' ? 'అన్నీ కొన్నట్లు మార్క్' : 'Mark All Purchased'}</span>
@@ -391,7 +446,7 @@ export function MyListView({
               <button
                 type="button"
                 onClick={onUnmarkAll}
-                className="min-h-[40px] px-3 rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#dce5dd] dark:border-[#2a4033] text-[#142018] dark:text-[#e7efe9] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#e8f0ea] whitespace-nowrap"
+                className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#1A2A21] border border-[#DCE8E0] dark:border-[#2A4033] text-[#17251E] dark:text-[#E7EFE9] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#F2F7F4] whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{lang === 'te' ? 'అన్‌మార్క్ అన్నీ' : 'Unmark All'}</span>
@@ -402,20 +457,11 @@ export function MyListView({
               <button
                 type="button"
                 onClick={() => setConfirmClearOpen(true)}
-                className="min-h-[40px] px-3 rounded-xl text-xs font-semibold text-[#b42318] dark:text-[#f08b8b] border border-[#f5c7c4] dark:border-[#4b2323] hover:bg-[#fdf0f0] dark:hover:bg-[#2b1717] whitespace-nowrap"
+                className="min-h-[38px] px-3 rounded-xl text-xs font-semibold text-[#B42318] dark:text-[#F08B8B] border border-[#F5C7C4] dark:border-[#4B2323] bg-white dark:bg-transparent hover:bg-[#FDF0F0] dark:hover:bg-[#2B1717] whitespace-nowrap"
               >
                 {lang === 'te' ? 'కొన్నవి తొలగించు' : 'Clear Purchased'}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={onOpenCustomModal}
-              className="min-h-[40px] px-3 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{lang === 'te' ? 'కొత్త ఐటమ్' : 'Add Item'}</span>
-            </button>
           </div>
         )}
       </div>
@@ -425,9 +471,9 @@ export function MyListView({
         <div
           role="alertdialog"
           aria-labelledby="confirm-clear-title"
-          className="rounded-2xl bg-[#fff5f5] dark:bg-[#2a1616] border border-[#f2c6c3] dark:border-[#592b2b] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="rounded-2xl bg-[#FFF5F5] dark:bg-[#2A1616] border border-[#F2C6C3] dark:border-[#592B2B] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <p id="confirm-clear-title" className="text-sm font-semibold text-[#8c1d18] dark:text-[#f8b4b4]">
+          <p id="confirm-clear-title" className="text-sm font-semibold text-[#8C1D18] dark:text-[#F8B4B4]">
             {lang === 'te'
               ? `కొనుగోలు చేసిన ${stats.purchasedCount} ఐటమ్స్‌ను జాబితా నుండి తొలగించాలా?`
               : `Remove all ${stats.purchasedCount} purchased items from this list?`}
@@ -436,7 +482,7 @@ export function MyListView({
             <button
               type="button"
               onClick={() => setConfirmClearOpen(false)}
-              className="min-h-[40px] px-4 rounded-xl bg-white dark:bg-[#1a2a21] border border-[#dce5dd] dark:border-[#2a4033] text-xs font-semibold text-[#142018] dark:text-[#e7efe9]"
+              className="min-h-[40px] px-4 rounded-xl bg-white dark:bg-[#1A2A21] border border-[#DCE8E0] dark:border-[#2A4033] text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]"
             >
               {lang === 'te' ? 'రద్దు' : 'Cancel'}
             </button>
@@ -446,7 +492,7 @@ export function MyListView({
                 onClearPurchased();
                 setConfirmClearOpen(false);
               }}
-              className="min-h-[40px] px-4 rounded-xl bg-[#b42318] text-white text-xs font-semibold"
+              className="min-h-[40px] px-4 rounded-xl bg-[#B42318] text-white text-xs font-semibold"
             >
               {lang === 'te' ? 'అవును, తొలగించు' : 'Yes, Clear Purchased'}
             </button>
@@ -454,19 +500,19 @@ export function MyListView({
         </div>
       )}
 
-      {/* Checklist Items */}
+      {/* Checklist Item Cards */}
       {items.length === 0 ? (
-        <div className="rounded-2xl bg-[#f8faf8] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#23352a] py-14 px-6 text-center flex flex-col items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#eaf4ee] dark:bg-[#193325] text-[#146c43] dark:text-[#44c783] flex items-center justify-center">
-            <ShoppingBasket className="w-7 h-7" aria-hidden="true" />
+        <div className="rounded-3xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#23352A] py-14 px-6 text-center flex flex-col items-center gap-4 shadow-xs">
+          <div className="w-16 h-16 rounded-3xl bg-[#E6F7ED] dark:bg-[#193325] text-[#087849] dark:text-[#44C783] flex items-center justify-center">
+            <ShoppingBasket className="w-8 h-8" aria-hidden="true" />
           </div>
           <div className="max-w-md">
-            <h3 className="text-lg font-bold text-[#142018] dark:text-[#e7efe9]">
+            <h3 className="text-lg font-bold text-[#17251E] dark:text-[#E7EFE9]">
               {lang === 'te'
                 ? `${monthTitle} జాబితా ఖాళీగా ఉంది`
                 : `Your ${monthTitle} list is empty`}
             </h3>
-            <p className="text-sm text-[#526658] dark:text-[#96ab9c] mt-1">
+            <p className="text-sm text-[#526658] dark:text-[#96AB9C] mt-1">
               {lang === 'te'
                 ? 'కేటగిరీల నుండి సరుకులు ఎంచుకోండి, కొత్త ఐటమ్ జోడించండి లేదా షేర్ చేసిన జాబితాను దిగుమతి చేసుకోండి.'
                 : 'Pick groceries from Categories, add a custom item, or import a shared list.'}
@@ -476,22 +522,22 @@ export function MyListView({
             <button
               type="button"
               onClick={onBrowseCategories}
-              className="min-h-[46px] px-5 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-semibold hover:opacity-95"
+              className="min-h-[46px] px-5 rounded-2xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-semibold hover:opacity-95 shadow-xs"
             >
               {lang === 'te' ? 'కేటగిరీలు చూడండి' : 'Browse Categories'}
             </button>
             <button
               type="button"
               onClick={onOpenCustomModal}
-              className="min-h-[46px] px-5 rounded-xl bg-white dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] text-[#142018] dark:text-[#e7efe9] text-sm font-semibold hover:bg-[#edf3ee]"
+              className="min-h-[46px] px-5 rounded-2xl bg-[#F7FAF8] dark:bg-[#1A2A21] border border-[#DCE8E0] dark:border-[#2A4033] text-[#17251E] dark:text-[#E7EFE9] text-sm font-semibold hover:bg-[#E6F7ED]"
             >
               {lang === 'te' ? '+ కొత్త ఐటమ్' : '+ Add Custom Item'}
             </button>
           </div>
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-2xl bg-[#f8faf8] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#23352a] py-12 px-6 text-center">
-          <p className="text-sm font-medium text-[#526658] dark:text-[#96ab9c]">
+        <div className="rounded-3xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#23352A] py-12 px-6 text-center shadow-xs">
+          <p className="text-sm font-medium text-[#526658] dark:text-[#96AB9C]">
             {filter === 'pending'
               ? lang === 'te'
                 ? 'కొనాల్సిన సరుకులు అన్నీ పూర్తయ్యాయి!'
@@ -502,23 +548,27 @@ export function MyListView({
           </p>
         </div>
       ) : (
-        <div className="rounded-2xl bg-white dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#23352a] divide-y divide-[#e8efe9] dark:divide-[#1f3026] overflow-hidden">
+        <div className="flex flex-col gap-2.5">
           {filteredItems.map((item) => {
             const unitList = ALL_UNIT_OPTIONS.includes(item.qty)
               ? ALL_UNIT_OPTIONS
               : [item.qty, ...ALL_UNIT_OPTIONS];
+            const currentUnitIndex = unitList.indexOf(item.qty);
+            const matchedCat = CATALOG.find(
+              (c) => c.en.toLocaleLowerCase() === item.cat.toLocaleLowerCase()
+            );
 
             return (
               <div
                 key={item.id}
-                className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all shadow-[0_2px_10px_rgba(8,120,73,0.04)] ${
                   item.purchased
-                    ? 'bg-[#e8f7ee] dark:bg-[#142c1e]'
-                    : 'bg-white dark:bg-[#131f18]'
+                    ? 'bg-[#E6F7ED] border-[#B7E7CA] dark:bg-[#142C1E] dark:border-[#274B36]'
+                    : 'bg-white border-[#DCE8E0] dark:bg-[#131F18] dark:border-[#23352A]'
                 }`}
               >
-                {/* Large Checkbox + Bilingual Name */}
-                <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                {/* Checkbox + Category Thumbnail + Bilingual Name */}
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <button
                     type="button"
                     role="checkbox"
@@ -529,37 +579,47 @@ export function MyListView({
                         : `Mark ${item.en || item.te} as purchased`
                     }
                     onClick={() => onTogglePurchased(item.id)}
-                    className="min-w-[46px] min-h-[46px] -m-1.5 flex items-center justify-center shrink-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43]"
+                    className="min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center shrink-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087849]"
                   >
                     <span
-                      className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-colors ${
+                      className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-colors ${
                         item.purchased
-                          ? 'bg-[#146c43] border-[#146c43] text-white dark:bg-[#2ea066] dark:border-[#2ea066] dark:text-[#07160e]'
-                          : 'bg-white dark:bg-[#1a2a21] border-[#96ab9c] dark:border-[#3e5948]'
+                          ? 'bg-[#087849] border-[#087849] text-white dark:bg-[#2EA066] dark:border-[#2EA066] dark:text-[#07160E]'
+                          : 'bg-white dark:bg-[#1A2A21] border-[#96AB9C] dark:border-[#3E5948]'
                       }`}
                     >
-                      {item.purchased && <Check className="w-5 h-5 stroke-[3]" />}
+                      {item.purchased && <Check className="w-4 h-4 stroke-[3]" />}
                     </span>
                   </button>
 
+                  <div className="w-11 h-11 shrink-0">
+                    <CategoryVisual
+                      categoryId={matchedCat?.id || 'fruits-veggies'}
+                      imageUrl={matchedCat?.imageUrl}
+                      alt={item.en || item.te}
+                      lang={lang}
+                      className="rounded-xl"
+                    />
+                  </div>
+
                   <div className="min-w-0 flex-1">
                     <p
-                      className={`text-[15px] sm:text-base font-semibold leading-snug ${
+                      className={`text-[15px] font-semibold leading-snug truncate ${
                         item.purchased
-                          ? 'line-through text-[#4d6b57] dark:text-[#7da38b]'
-                          : 'text-[#142018] dark:text-[#e7efe9]'
+                          ? 'line-through text-[#4D6B57] dark:text-[#7DA38B]'
+                          : 'text-[#17251E] dark:text-[#E7EFE9]'
                       }`}
                     >
                       {lang === 'te' ? item.te || item.en : item.en || item.te}
                     </p>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#526658] dark:text-[#96ab9c] mt-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5 truncate">
                       {item.te && item.en && item.te !== item.en && (
                         <>
-                          <span>{lang === 'te' ? item.en : item.te}</span>
+                          <span className="truncate">{lang === 'te' ? item.en : item.te}</span>
                           <span aria-hidden="true">·</span>
                         </>
                       )}
-                      <span>{item.cat}</span>
+                      <span className="truncate">{item.cat}</span>
                       {item.updatedByName && isLive && (
                         <>
                           <span aria-hidden="true">·</span>
@@ -570,24 +630,56 @@ export function MyListView({
                   </div>
                 </div>
 
-                {/* Quantity Dropdown + Price + Optional Delete */}
-                <div className="flex items-center justify-end gap-2 pl-10 sm:pl-0 shrink-0">
-                  <select
-                    aria-label={`Quantity for ${item.en || item.te}`}
-                    value={item.qty}
-                    onChange={(e) => onUpdateQty(item.id, e.target.value)}
-                    className="min-h-[44px] max-w-[112px] rounded-lg bg-white dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] font-mono text-xs font-medium text-[#142018] dark:text-[#e7efe9] px-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43]"
-                  >
-                    {unitList.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
+                {/* Quantity Stepper (- / select / +) + Price + Delete */}
+                <div className="flex items-center justify-between sm:justify-end gap-2 pl-9 sm:pl-0 shrink-0">
+                  {/* Stepper Container */}
+                  <div className="inline-flex items-center rounded-xl bg-[#F7FAF8] dark:bg-[#1A2A21] border border-[#DCE8E0] dark:border-[#2A4033] p-0.5">
+                    <button
+                      type="button"
+                      disabled={currentUnitIndex <= 0}
+                      aria-label={`Decrease quantity for ${item.en || item.te}`}
+                      onClick={() => {
+                        if (currentUnitIndex > 0) {
+                          onUpdateQty(item.id, unitList[currentUnitIndex - 1]);
+                        }
+                      }}
+                      className="w-8 h-9 rounded-lg inline-flex items-center justify-center text-[#17251E] dark:text-[#E7EFE9] hover:bg-[#E6F7ED] dark:hover:bg-[#22392B] disabled:opacity-35 transition-colors"
+                    >
+                      <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
 
+                    <select
+                      aria-label={`Quantity for ${item.en || item.te}`}
+                      value={item.qty}
+                      onChange={(e) => onUpdateQty(item.id, e.target.value)}
+                      className="h-9 max-w-[92px] bg-transparent font-mono text-xs font-semibold text-center text-[#17251E] dark:text-[#E7EFE9] px-1 focus:outline-none"
+                    >
+                      {unitList.map((u) => (
+                        <option key={u} value={u} className="bg-white dark:bg-[#131F18]">
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={currentUnitIndex >= unitList.length - 1}
+                      aria-label={`Increase quantity for ${item.en || item.te}`}
+                      onClick={() => {
+                        if (currentUnitIndex < unitList.length - 1) {
+                          onUpdateQty(item.id, unitList[currentUnitIndex + 1]);
+                        }
+                      }}
+                      className="w-8 h-9 rounded-lg inline-flex items-center justify-center text-[#087849] dark:text-[#44C783] hover:bg-[#E6F7ED] dark:hover:bg-[#22392B] disabled:opacity-35 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  {/* Price Input */}
                   <div className="relative flex items-center">
                     <span
-                      className="absolute left-2.5 text-xs font-mono text-[#526658] dark:text-[#96ab9c] pointer-events-none"
+                      className="absolute left-2.5 text-xs font-mono font-bold text-[#087849] dark:text-[#44C783] pointer-events-none"
                       aria-hidden="true"
                     >
                       ₹
@@ -606,7 +698,7 @@ export function MyListView({
                           onUpdatePrice(item.id, num);
                         }
                       }}
-                      className="w-[82px] min-h-[44px] pl-6 pr-2 rounded-lg bg-white dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] font-mono text-xs tabular-nums text-[#142018] dark:text-[#e7efe9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43]"
+                      className="w-[74px] min-h-[42px] pl-6 pr-2 rounded-xl bg-[#F7FAF8] dark:bg-[#1A2A21] border border-[#DCE8E0] dark:border-[#2A4033] font-mono text-xs font-bold tabular-nums text-[#17251E] dark:text-[#E7EFE9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087849]"
                     />
                   </div>
 
@@ -619,7 +711,7 @@ export function MyListView({
                           ? `${item.te || item.en} తొలగించు`
                           : `Remove ${item.en || item.te}`
                       }
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#6a7d70] dark:text-[#8ea395] hover:text-[#b42318] dark:hover:text-[#f88f8f] hover:bg-[#fdf0f0] dark:hover:bg-[#2b1717] transition-colors"
+                      className="min-w-[40px] min-h-[42px] flex items-center justify-center rounded-xl text-[#D94A4A] dark:text-[#F88F8F] hover:bg-[#FEF2F2] dark:hover:bg-[#2B1717] transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -630,6 +722,48 @@ export function MyListView({
           })}
         </div>
       )}
+
+      {/* Share / WhatsApp / PDF Bottom Action Strip */}
+      <div className="grid grid-cols-3 gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={onOpenShareModal}
+          className="min-h-[46px] px-3 rounded-2xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#2A4937] text-[#17251E] dark:text-[#E7EFE9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#F2F7F4] shadow-xs whitespace-nowrap"
+        >
+          <Share2 className="w-4 h-4 text-[#526658] dark:text-[#44C783]" aria-hidden="true" />
+          <span>{lang === 'te' ? 'షేర్' : 'Share'}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={items.length === 0}
+          onClick={onQuickWhatsApp}
+          className="min-h-[46px] px-3 rounded-2xl bg-[#1FA45B] hover:bg-[#198E4E] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-45 whitespace-nowrap"
+        >
+          <MessageCircle className="w-4 h-4" aria-hidden="true" />
+          <span>WhatsApp</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={items.length === 0}
+          onClick={onQuickDownloadPdf}
+          className="min-h-[46px] px-3 rounded-2xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#2A4033] text-[#17251E] dark:text-[#E7EFE9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#F2F7F4] shadow-xs disabled:opacity-45 whitespace-nowrap"
+        >
+          <FileDown className="w-4 h-4 text-[#D94A4A] dark:text-[#F88F8F]" aria-hidden="true" />
+          <span>PDF</span>
+        </button>
+      </div>
+
+      {/* Floating "+ Add Item" Button above Bottom Navigation */}
+      <button
+        type="button"
+        onClick={onOpenCustomModal}
+        className="fixed bottom-20 right-4 sm:right-8 z-30 min-h-[48px] px-5 rounded-full bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(8,120,73,0.34)] transition-transform active:scale-95"
+      >
+        <Plus className="w-4 h-4 stroke-[2.8]" aria-hidden="true" />
+        <span>{lang === 'te' ? 'ఐటమ్ చేర్చండి' : 'Add Item'}</span>
+      </button>
     </div>
   );
 }

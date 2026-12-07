@@ -10,7 +10,6 @@ import {
   Search,
   Sun,
   User as UserIcon,
-  UserCheck,
   WifiOff,
 } from 'lucide-react';
 import { AdminDashboardView } from './components/AdminDashboardView';
@@ -907,10 +906,10 @@ export default function App() {
 
   return (
     <>
-      <div className="no-print min-h-screen flex flex-col bg-white dark:bg-[#0c1410] text-[#142018] dark:text-[#e7efe9]">
+      <div className="no-print min-h-screen flex flex-col bg-[#F7FAF8] dark:bg-[#0B1410] text-[#17251E] dark:text-[#E7EFE9]">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 h-14 md:h-16 bg-white/95 dark:bg-[#0f1914]/95 backdrop-blur-md border-b border-[#e5ebe6] dark:border-[#203027]">
-          <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-6">
+        <header className="sticky top-0 z-30 h-14 md:h-16 bg-white/95 dark:bg-[#0F1914]/95 backdrop-blur-md border-b border-[#E3EDE7] dark:border-[#203027]">
+          <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
             {/* Brand Logo + Name */}
             <button
               type="button"
@@ -919,22 +918,25 @@ export default function App() {
                 setSelectedCategoryId(null);
                 setSearchQuery('');
               }}
-              className="inline-flex items-center gap-2 text-base sm:text-lg font-bold tracking-tight text-[#146c43] dark:text-[#44c783] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43] rounded-lg"
+              className="inline-flex items-center gap-2.5 text-base sm:text-lg font-extrabold tracking-tight text-[#087849] dark:text-[#44C783] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087849] rounded-xl"
             >
-              <span className="w-7 h-7 rounded-lg bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] inline-flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs inline-flex items-center justify-center shrink-0">
                 <svg
                   viewBox="0 0 24 24"
                   className="w-4 h-4"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M6 8h12l-1.5 11h-9L6 8Z" />
-                  <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+                  <circle cx="9" cy="20" r="1.3" />
+                  <circle cx="17" cy="20" r="1.3" />
+                  <path d="M2.5 4h3l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.4-1.1L21 8H7" />
                 </svg>
               </span>
-              <span>{lang === 'te' ? 'మన సరుకులు' : 'Mana Grocery'}</span>
+              <span>{lang === 'te' ? 'మన కిరాణా' : 'Mana Grocery'}</span>
             </button>
 
             {/* Right Slot: Search + Add Custom */}
@@ -943,7 +945,7 @@ export default function App() {
                 type="button"
                 onClick={handleQuickSearchJump}
                 aria-label={lang === 'te' ? 'సరుకులు వెతకండి' : 'Search groceries'}
-                className="min-w-[40px] min-h-[40px] rounded-xl text-[#142018] dark:text-[#e7efe9] hover:bg-[#f2f6f3] dark:hover:bg-[#1a2b22] inline-flex items-center justify-center transition-colors"
+                className="min-w-[40px] min-h-[40px] rounded-xl text-[#17251E] dark:text-[#E7EFE9] hover:bg-[#E6F7ED] dark:hover:bg-[#1A2B22] inline-flex items-center justify-center transition-colors"
               >
                 <Search className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -951,7 +953,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsCustomModalOpen(true)}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
+                className="min-h-[40px] px-3.5 rounded-xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 shadow-xs"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>{lang === 'te' ? 'కొత్త ఐటమ్' : 'Add Custom'}</span>
@@ -961,9 +963,9 @@ export default function App() {
         </header>
 
         {/* Main Workspace */}
-        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-4 pb-24 flex flex-col gap-5">
+        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-4 pb-28 flex flex-col gap-5">
           {/* Page Heading + Language + Theme + Auth Toolbar */}
-          <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2ee] dark:border-[#1f3026] pb-3.5">
+          <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E3EDE7] dark:border-[#1F3026] pb-3.5">
             <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#142018] dark:text-[#e7efe9] truncate">
                 {pageHeading}
@@ -980,31 +982,6 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveTab('profile')}
-                aria-label={lang === 'te' ? 'నా ప్రొఫైల్' : 'My Profile'}
-                className="relative min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-[#f5f7f5] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#24372c] text-[#142018] dark:text-[#e7efe9] inline-flex items-center justify-center gap-1.5 hover:bg-[#eaf2ec] dark:hover:bg-[#1b2c22] transition-colors shrink-0"
-              >
-                {accountUser ? (
-                  <UserCheck
-                    className="w-4 h-4 text-[#146c43] dark:text-[#44c783]"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <UserIcon
-                    className="w-4 h-4 text-[#4b5e51] dark:text-[#96ab9c]"
-                    aria-hidden="true"
-                  />
-                )}
-                {(versionInfo?.updateAvailable || swNeedRefresh) && (
-                  <span
-                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#e11d48]"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-
               <button
                 type="button"
                 onClick={() => setLang((prev) => (prev === 'te' ? 'en' : 'te'))}
@@ -1163,9 +1140,9 @@ export default function App() {
         {/* Fixed 3-Option Bottom Navigation (Home – హోమ్, My List – నా జాబితా, Profile – ప్రొఫైల్) */}
         <nav
           aria-label={lang === 'te' ? 'బాటమ్ నావిగేషన్' : 'Bottom navigation'}
-          className="fixed bottom-0 left-0 right-0 z-40 w-full bg-white/95 dark:bg-[#0f1914]/95 backdrop-blur-md border-t border-[#dce5dd] dark:border-[#203027] shadow-[0_-4px_16px_rgba(20,32,24,0.05)]"
+          className="fixed bottom-0 left-0 right-0 z-40 w-full bg-white/95 dark:bg-[#0F1914]/95 backdrop-blur-md border-t border-[#DCE8E0] dark:border-[#203027] shadow-[0_-4px_20px_rgba(8,120,73,0.06)]"
         >
-          <div className="w-full grid grid-cols-3 items-stretch gap-1.5 px-2 py-2">
+          <div className="max-w-5xl mx-auto w-full grid grid-cols-3 items-stretch gap-1.5 px-2 py-2">
             {(
               [
                 { id: 'home', label: 'Home – హోమ్', Icon: Home },
@@ -1186,14 +1163,22 @@ export default function App() {
                       setSearchQuery('');
                     }
                   }}
-                  className={`min-h-[48px] w-full rounded-xl flex items-center justify-center gap-1.5 px-2 py-2 text-[11px] sm:text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43] ${
+                  className={`min-h-[48px] w-full rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-2 py-1.5 text-[10px] sm:text-xs font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087849] ${
                     active
-                      ? 'bg-[#dcfce7] text-[#146c43] border border-[#bbf7d0] dark:bg-[#193827] dark:text-[#44c783] dark:border-[#2a593f]'
-                      : 'text-[#526658] dark:text-[#96ab9c] hover:bg-[#f4f8f5] dark:hover:bg-[#16251d]'
+                      ? 'bg-[#E6F7ED] text-[#087849] border border-[#B7E7CA] dark:bg-[#193827] dark:text-[#44C783] dark:border-[#2A593F] shadow-xs'
+                      : 'text-[#526658] dark:text-[#96AB9C] hover:bg-[#F2F7F4] dark:hover:bg-[#16251D]'
                   }`}
                 >
-                  <Icon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">
+                  <span className="relative inline-flex shrink-0">
+                    <Icon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" aria-hidden="true" />
+                    {id === 'profile' && (versionInfo?.updateAvailable || swNeedRefresh) && (
+                      <span
+                        className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#e11d48]"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </span>
+                  <span className="truncate max-w-full">
                     {id === 'list' && items.length > 0
                       ? `${label} (${items.length})`
                       : label}

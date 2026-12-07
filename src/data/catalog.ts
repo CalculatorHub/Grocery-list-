@@ -224,6 +224,7 @@ export const CATALOG: CatalogCategory[] = [
     te: 'డ్రై ఫ్రూట్స్ మరియు తృణధాన్యాలు',
     en: 'Dry Fruits & Cereals',
     unitType: 'weight',
+    imageUrl: '/src/assets/images/cat_dry_fruits_1796622972778.jpg',
     imageAlt: 'Almonds, cashews, raisins, rolled oats and cereals',
     items: [
       { te: 'జీడిపప్పు', en: 'Cashew Nuts (Kaju)', defaultQty: '250 gm', estPrice: 240 },
@@ -241,6 +242,7 @@ export const CATALOG: CatalogCategory[] = [
     te: 'వంటగది అవసరాలు',
     en: 'Kitchen Must-Haves',
     unitType: 'piece',
+    imageUrl: '/src/assets/images/cat_household_products_1796622972030.jpg',
     imageAlt: 'Kitchen canisters, water bottle, dishwash and cleaning essentials',
     items: [
       { te: 'బట్టల డిటర్జెంట్', en: 'Laundry Detergent', defaultQty: '1 kg', estPrice: 145 },
@@ -265,6 +267,7 @@ export const CATALOG: CatalogCategory[] = [
     te: 'వేడి మరియు చల్లని పానీయాలు',
     en: 'Hot & Cold Beverages',
     unitType: 'weight',
+    imageUrl: '/src/assets/images/cat_beverages_1796622972073.jpg',
     imageAlt: 'Tea powder, coffee jar, mango juice bottle and cold beverages',
     items: [
       { te: 'టీ పొడి', en: 'Tea Powder', defaultQty: '500 gm', estPrice: 230 },
@@ -322,6 +325,7 @@ export const CATALOG: CatalogCategory[] = [
     te: 'స్వీట్లు మరియు చాక్లెట్లు',
     en: 'Sweets & Chocolates',
     unitType: 'weight',
+    imageUrl: '/src/assets/images/cat_sweets_chocolates_1796622973128.jpg',
     imageAlt: 'Indian laddoo sweets and milk chocolate bars',
     items: [
       { te: 'చాక్లెట్ బార్', en: 'Milk Chocolate Bar', defaultQty: '100 gm', estPrice: 95 },

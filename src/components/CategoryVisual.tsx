@@ -24,7 +24,7 @@ export function CategoryVisual({
 
   return (
     <div
-      className={`relative aspect-square w-full rounded-2xl bg-[#f3f4f6] dark:bg-[#192820] border border-[#e6eae6] dark:border-[#24382d] overflow-hidden flex items-center justify-center ${className}`}
+      className={`relative aspect-square w-full rounded-2xl bg-white dark:bg-[#15241C] border border-[#E3EDE7] dark:border-[#24382D] shadow-[0_2px_10px_rgba(8,120,73,0.05)] group-hover:shadow-[0_6px_18px_rgba(8,120,73,0.12)] group-hover:border-[#A7D9BE] dark:group-hover:border-[#34694D] overflow-hidden flex items-center justify-center transition-all duration-200 ${className}`}
     >
       {imageUrl && !imgFailed ? (
         <img
@@ -33,7 +33,7 @@ export function CategoryVisual({
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
-          className="w-full h-full object-contain p-1.5 transition-transform duration-200 group-hover:scale-[1.04]"
+          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.05]"
         />
       ) : (
         <CategoryVectorArtwork categoryId={categoryId} />

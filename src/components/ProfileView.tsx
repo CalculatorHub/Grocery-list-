@@ -455,166 +455,69 @@ export function ProfileView({
     const resetChecks = getPasswordChecks(resetNewPw);
 
     return (
-      <section className="max-w-lg mx-auto w-full flex flex-col gap-5 pb-4">
-        {/* Green Banner */}
-        <div className="rounded-2xl bg-[#146c43] text-white p-5 sm:p-6 shadow-sm">
-          <div className="flex items-center gap-3">
-            <span className="w-11 h-11 rounded-2xl bg-white/15 inline-flex items-center justify-center shrink-0">
-              <UserIcon className="w-6 h-6" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="text-lg sm:text-xl font-bold">
-                {lang === 'te' ? 'నా ప్రొఫైల్ & ఖాతా' : 'Mana Grocery Profile'}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#d8f3e3] mt-0.5">
-                {lang === 'te'
-                  ? 'మీ నెలవారీ సరుకుల జాబితాలు & షాపింగ్ చరిత్రను సురక్షితంగా భద్రపరుచుకోండి.'
-                  : 'Save your monthly grocery lists and shopping history privately across sessions.'}
-              </p>
-            </div>
-          </div>
-
-          {authMode !== 'reset' && (
-            <div className="mt-4 grid grid-cols-2 gap-2 bg-black/15 p-1 rounded-xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('login');
-                  setErrorMsg(null);
-                  setSuccessMsg(null);
-                }}
-                className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                  authMode === 'login' || authMode === 'forgot'
-                    ? 'bg-white text-[#146c43] shadow-xs'
-                    : 'text-white/90 hover:bg-white/10'
-                }`}
-              >
-                <LogIn className="w-4 h-4" />
-                <span>{lang === 'te' ? 'లాగిన్ (Login)' : 'Login'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('register');
-                  setErrorMsg(null);
-                  setSuccessMsg(null);
-                }}
-                className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                  authMode === 'register'
-                    ? 'bg-white text-[#146c43] shadow-xs'
-                    : 'text-white/90 hover:bg-white/10'
-                }`}
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>{lang === 'te' ? 'కొత్త ఖాతా (Register)' : 'Create Account'}</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Auth Form Card */}
-        <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 sm:p-6 shadow-xs flex flex-col gap-4">
-          {errorMsg && (
-            <div className="rounded-xl bg-[#fef2f2] dark:bg-[#2a1212] border border-[#fecaca] dark:border-[#5b2121] p-3 text-xs sm:text-sm text-[#b91c1c] dark:text-[#fca5a5]">
-              {errorMsg}
-            </div>
-          )}
-          {successMsg && (
-            <div className="rounded-xl bg-[#ecfdf3] dark:bg-[#13291d] border border-[#bbf7d0] dark:border-[#2a593f] p-3 text-xs sm:text-sm text-[#146c43] dark:text-[#44c783]">
-              {successMsg}
-            </div>
-          )}
-
-          {authMode === 'login' && (
-            <form onSubmit={(e) => void handleLoginSubmit(e)} className="flex flex-col gap-3.5">
-              <div>
-                <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9]">
-                  {lang === 'te' ? 'మీ ఖాతాలోకి లాగిన్ అవ్వండి' : 'Sign In to Your Account'}
-                </h3>
-                <p className="text-xs text-[#526658] dark:text-[#96ab9c] mt-0.5">
-                  No OTP required — sign in directly with your registered email and password.
+      <section className="max-w-lg mx-auto w-full flex flex-col gap-4 pb-6">
+        <div className="rounded-3xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] shadow-[0_12px_36px_rgba(8,120,73,0.10)] overflow-hidden">
+          {/* Top Illustrated Grocery Brand Hero */}
+          <div className="relative bg-gradient-to-br from-[#F4FAF6] via-[#E9F6EE] to-[#D8F0E2] dark:from-[#12241A] dark:via-[#162C20] dark:to-[#1C3829] px-5 pt-6 pb-9 overflow-hidden">
+            {/* Subtle decorative green glow & leaves */}
+            <div
+              className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-[#087849]/10 blur-2xl pointer-events-none"
+              aria-hidden="true"
+            />
+            <div className="relative z-10 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="inline-flex items-center gap-2.5">
+                  <span className="w-10 h-10 rounded-2xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-sm inline-flex items-center justify-center shrink-0">
+                    <ShoppingBag className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#087849] dark:text-[#44C783] leading-none">
+                      Mana Grocery
+                    </h2>
+                    <p className="text-[11px] sm:text-xs font-medium text-[#3C5849] dark:text-[#A9C7B5] mt-1">
+                      {lang === 'te'
+                        ? 'తెలివిగా షాపింగ్ చేయండి · మన కిరాణా'
+                        : 'Shop Smart. Live Better.'}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs text-[#4B6657] dark:text-[#9BB8A6] mt-3 max-w-[215px] leading-relaxed">
+                  {lang === 'te'
+                    ? 'మీ నెలవారీ సరుకుల జాబితాలు & షాపింగ్ చరిత్రను సురక్షితంగా భద్రపరుచుకోండి.'
+                    : 'Save your monthly grocery lists & shopping history privately across sessions.'}
                 </p>
               </div>
 
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
-                  Email Address
-                </span>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-[#526658] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                  />
-                </div>
-              </label>
+              <div className="w-28 h-24 sm:w-36 sm:h-28 shrink-0 rounded-2xl overflow-hidden border border-white/80 dark:border-[#294A38] shadow-md bg-white/80 dark:bg-[#182C21]">
+                <img
+                  src="/src/assets/images/login_grocery_bag_1796622971714.jpg"
+                  alt="Fresh groceries overflowing from paper grocery bag"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+          </div>
 
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
-                  Password
-                </span>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[#526658] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={showLoginPw ? 'text' : 'password'}
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full min-h-[44px] pl-10 pr-11 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showLoginPw ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowLoginPw((v) => !v)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#526658] hover:text-[#146c43]"
-                  >
-                    {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </label>
-
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <label className="inline-flex items-center gap-2 cursor-pointer text-[#425749] dark:text-[#b2c7b9]">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 accent-[#146c43] rounded"
-                  />
-                  <span>Remember Me</span>
-                </label>
-
+          {/* Overlapping Rounded-Top Auth Sheet */}
+          <div className="-mt-5 relative z-20 rounded-t-3xl bg-white dark:bg-[#111D16] px-5 sm:px-7 pt-6 pb-6 flex flex-col gap-4">
+            {authMode !== 'reset' && (
+              <div className="grid grid-cols-2 gap-1.5 bg-[#F2F7F4] dark:bg-[#17261E] border border-[#E0ECE4] dark:border-[#24392D] p-1 rounded-2xl">
                 <button
                   type="button"
                   onClick={() => {
-                    setAuthMode('forgot');
-                    setForgotEmail(loginEmail);
+                    setAuthMode('login');
                     setErrorMsg(null);
                     setSuccessMsg(null);
-                    setForgotResult(null);
                   }}
-                  className="font-semibold text-[#146c43] dark:text-[#44c783] hover:underline"
+                  className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+                    authMode === 'login' || authMode === 'forgot'
+                      ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs'
+                      : 'text-[#4B6254] dark:text-[#9BB4A4] hover:text-[#17251E]'
+                  }`}
                 >
-                  Forgot Password?
+                  <LogIn className="w-4 h-4" />
+                  <span>{lang === 'te' ? 'లాగిన్ (Login)' : 'Login'}</span>
                 </button>
-              </div>
-
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[46px] w-full rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-60"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>{busy ? 'Logging in...' : 'Login'}</span>
-              </button>
-
-              <p className="text-center text-xs text-[#526658] dark:text-[#96ab9c] pt-1">
-                New to Mana Grocery?{' '}
                 <button
                   type="button"
                   onClick={() => {
@@ -622,301 +525,456 @@ export function ProfileView({
                     setErrorMsg(null);
                     setSuccessMsg(null);
                   }}
-                  className="font-bold text-[#146c43] dark:text-[#44c783] hover:underline"
+                  className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+                    authMode === 'register'
+                      ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs'
+                      : 'text-[#4B6254] dark:text-[#9BB4A4] hover:text-[#17251E]'
+                  }`}
                 >
-                  Create New Account
+                  <UserPlus className="w-4 h-4" />
+                  <span>{lang === 'te' ? 'కొత్త ఖాతా' : 'Create Account'}</span>
                 </button>
-              </p>
-            </form>
-          )}
-
-          {authMode === 'register' && (
-            <form onSubmit={(e) => void handleRegisterSubmit(e)} className="flex flex-col gap-3.5">
-              <div>
-                <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9]">
-                  {lang === 'te' ? 'కొత్త ఖాతా సృష్టించండి' : 'Create New Account'}
-                </h3>
-                <p className="text-xs text-[#526658] dark:text-[#96ab9c] mt-0.5">
-                  Instant registration with email and password — no OTP verification needed.
-                </p>
               </div>
+            )}
 
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
-                  Full Name
-                </span>
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder="e.g. Lakshmi Narayana"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                />
-              </label>
+            {errorMsg && (
+              <div className="rounded-2xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-3.5 text-xs sm:text-sm text-[#B91C1C] dark:text-[#FCA5A5]">
+                {errorMsg}
+              </div>
+            )}
+            {successMsg && (
+              <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3.5 text-xs sm:text-sm text-[#087849] dark:text-[#44C783]">
+                {successMsg}
+              </div>
+            )}
 
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
-                  Email Address
-                </span>
-                <input
-                  type="email"
-                  required
-                  value={regEmail}
-                  onChange={(e) => setRegEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
-                  Password
-                </span>
-                <div className="relative">
-                  <input
-                    type={showRegPw ? 'text' : 'password'}
-                    required
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="Create a strong password"
-                    className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showRegPw ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowRegPw((v) => !v)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#526658]"
-                  >
-                    {showRegPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+            {authMode === 'login' && (
+              <form onSubmit={(e) => void handleLoginSubmit(e)} className="flex flex-col gap-4">
+                <div>
+                  <h3 className="text-xl font-bold text-[#17251E] dark:text-[#E7EFE9] tracking-tight">
+                    {lang === 'te' ? 'స్వాగతం! (Welcome Back)' : 'Welcome Back'}
+                  </h3>
+                  <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5">
+                    {lang === 'te'
+                      ? 'మీ ఇమెయిల్ మరియు పాస్‌వర్డ్‌తో నేరుగా సైన్ ఇన్ చేయండి.'
+                      : 'Sign in to continue your grocery journey.'}
+                  </p>
                 </div>
-              </label>
 
-              {/* Password Strength Checklist */}
-              <div className="rounded-xl bg-[#f5faf6] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
-                {[
-                  { ok: regChecks.minLen, label: '8+ characters' },
-                  { ok: regChecks.upper, label: '1 uppercase (A-Z)' },
-                  { ok: regChecks.lower, label: '1 lowercase (a-z)' },
-                  { ok: regChecks.digit, label: '1 number (0-9)' },
-                  { ok: regChecks.special, label: '1 special (!@#$%)' },
-                ].map((rule) => (
-                  <span
-                    key={rule.label}
-                    className={`inline-flex items-center gap-1.5 ${
-                      rule.ok
-                        ? 'text-[#146c43] dark:text-[#44c783] font-semibold'
-                        : 'text-[#526658] dark:text-[#96ab9c]'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>{rule.label}</span>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Email Address
                   </span>
-                ))}
-              </div>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="email"
+                      required
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15 transition-colors"
+                    />
+                  </div>
+                </label>
 
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
-                  Confirm Password
-                </span>
-                <input
-                  type={showRegPw ? 'text' : 'password'}
-                  required
-                  value={regConfirmPassword}
-                  onChange={(e) => setRegConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[46px] w-full rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-60"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>{busy ? 'Creating Account...' : 'Create Account'}</span>
-              </button>
-            </form>
-          )}
-
-          {authMode === 'forgot' && (
-            <form onSubmit={(e) => void handleForgotSubmit(e)} className="flex flex-col gap-3.5">
-              <div>
-                <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9]">
-                  Reset Your Password
-                </h3>
-                <p className="text-xs text-[#526658] dark:text-[#96ab9c] mt-0.5">
-                  Enter your registered email address to generate a secure single-use reset link.
-                </p>
-              </div>
-
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
-                  Registered Email Address
-                </span>
-                <input
-                  type="email"
-                  required
-                  value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[46px] w-full rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-bold"
-              >
-                {busy ? 'Generating Reset Link...' : 'Send Password Reset Link'}
-              </button>
-
-              {forgotResult && (
-                <div className="rounded-xl bg-[#ecfdf3] dark:bg-[#13291d] border border-[#bbf7d0] dark:border-[#2a593f] p-3.5 space-y-2 text-xs text-[#146c43] dark:text-[#44c783]">
-                  <p>{forgotResult.message}</p>
-                  {forgotResult.previewResetLink && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Password
+                  </span>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showLoginPw ? 'text' : 'password'}
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15 transition-colors"
+                    />
                     <button
                       type="button"
-                      onClick={() => {
-                        try {
-                          const parsed = new URL(forgotResult.previewResetLink!);
-                          const tok = parsed.searchParams.get('resetToken') || '';
-                          setActiveResetToken(tok);
-                          setAuthMode('reset');
-                          setErrorMsg(null);
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                      className="min-h-[38px] px-3.5 rounded-lg bg-[#146c43] text-white font-semibold inline-flex items-center gap-1.5"
+                      aria-label={showLoginPw ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowLoginPw((v) => !v)}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] rounded-lg inline-flex items-center justify-center text-[#526658] hover:text-[#087849] dark:hover:text-[#44C783]"
                     >
-                      <KeyRound className="w-3.5 h-3.5" />
-                      <span>Open Secure Password Reset Form</span>
+                      {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
-                  )}
+                  </div>
+                </label>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-[#425749] dark:text-[#B2C7B9] min-h-[32px]">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="w-4 h-4 accent-[#087849] rounded"
+                    />
+                    <span className="font-medium">Remember Me</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('forgot');
+                      setForgotEmail(loginEmail);
+                      setErrorMsg(null);
+                      setSuccessMsg(null);
+                      setForgotResult(null);
+                    }}
+                    className="font-semibold text-[#087849] dark:text-[#44C783] hover:underline min-h-[32px]"
+                  >
+                    Forgot Password?
+                  </button>
                 </div>
-              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('login');
-                  setErrorMsg(null);
-                }}
-                className="text-xs font-semibold text-[#526658] hover:text-[#146c43] text-center"
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-[48px] w-full rounded-2xl bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(8,120,73,0.25)] transition-all disabled:opacity-60 active:scale-[0.99]"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>{busy ? 'Logging in...' : 'Login'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className="w-full min-h-[46px] px-4 rounded-2xl bg-[#F7FAF8] dark:bg-[#16241C] border border-[#DCE8E0] dark:border-[#24392D] hover:bg-[#E6F7ED] dark:hover:bg-[#1B3325] flex items-center justify-between gap-2 text-xs transition-colors"
+                >
+                  <span className="text-[#526658] dark:text-[#96AB9C]">
+                    New to Mana Grocery?
+                  </span>
+                  <span className="font-bold text-[#087849] dark:text-[#44C783] inline-flex items-center gap-1">
+                    <span>Create New Account</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+              </form>
+            )}
+
+            {authMode === 'register' && (
+              <form onSubmit={(e) => void handleRegisterSubmit(e)} className="flex flex-col gap-3.5">
+                <div>
+                  <h3 className="text-xl font-bold text-[#17251E] dark:text-[#E7EFE9] tracking-tight">
+                    {lang === 'te' ? 'కొత్త ఖాతా సృష్టించండి' : 'Create New Account'}
+                  </h3>
+                  <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5">
+                    Instant registration with email and password — no OTP verification needed.
+                  </p>
+                </div>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Full Name
+                  </span>
+                  <div className="relative">
+                    <UserIcon className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      value={regName}
+                      onChange={(e) => setRegName(e.target.value)}
+                      placeholder="e.g. Lakshmi Narayana"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
+                    />
+                  </div>
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Email Address
+                  </span>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="email"
+                      required
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
+                    />
+                  </div>
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Password
+                  </span>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showRegPw ? 'text' : 'password'}
+                      required
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="Create a strong password"
+                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showRegPw ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowRegPw((v) => !v)}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] inline-flex items-center justify-center text-[#526658]"
+                    >
+                      {showRegPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </label>
+
+                {/* Password Strength Checklist */}
+                <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#15241C] border border-[#DCE8E0] dark:border-[#24372C] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
+                  {[
+                    { ok: regChecks.minLen, label: '8+ characters' },
+                    { ok: regChecks.upper, label: '1 uppercase (A-Z)' },
+                    { ok: regChecks.lower, label: '1 lowercase (a-z)' },
+                    { ok: regChecks.digit, label: '1 number (0-9)' },
+                    { ok: regChecks.special, label: '1 special (!@#$%)' },
+                  ].map((rule) => (
+                    <span
+                      key={rule.label}
+                      className={`inline-flex items-center gap-1.5 ${
+                        rule.ok
+                          ? 'text-[#087849] dark:text-[#44C783] font-semibold'
+                          : 'text-[#526658] dark:text-[#96AB9C]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{rule.label}</span>
+                    </span>
+                  ))}
+                </div>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Confirm Password
+                  </span>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showRegPw ? 'text' : 'password'}
+                      required
+                      value={regConfirmPassword}
+                      onChange={(e) => setRegConfirmPassword(e.target.value)}
+                      placeholder="Re-enter password"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
+                    />
+                  </div>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-[48px] w-full rounded-2xl bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(8,120,73,0.25)] transition-all disabled:opacity-60"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>{busy ? 'Creating Account...' : 'Create Account'}</span>
+                </button>
+              </form>
+            )}
+
+            {authMode === 'forgot' && (
+              <form onSubmit={(e) => void handleForgotSubmit(e)} className="flex flex-col gap-3.5">
+                <div>
+                  <h3 className="text-lg font-bold text-[#17251E] dark:text-[#E7EFE9]">
+                    Reset Your Password
+                  </h3>
+                  <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5">
+                    Enter your registered email address to generate a secure single-use reset link.
+                  </p>
+                </div>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Registered Email Address
+                  </span>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#087849] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="email"
+                      required
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
+                    />
+                  </div>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-[48px] w-full rounded-2xl bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold shadow-[0_6px_18px_rgba(8,120,73,0.22)]"
+                >
+                  {busy ? 'Generating Reset Link...' : 'Send Password Reset Link'}
+                </button>
+
+                {forgotResult && (
+                  <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3.5 space-y-2 text-xs text-[#087849] dark:text-[#44C783]">
+                    <p>{forgotResult.message}</p>
+                    {forgotResult.previewResetLink && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            const parsed = new URL(forgotResult.previewResetLink!);
+                            const tok = parsed.searchParams.get('resetToken') || '';
+                            setActiveResetToken(tok);
+                            setAuthMode('reset');
+                            setErrorMsg(null);
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-[#087849] text-white font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        <span>Open Secure Password Reset Form</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setErrorMsg(null);
+                  }}
+                  className="min-h-[38px] text-xs font-semibold text-[#526658] hover:text-[#087849] text-center"
+                >
+                  ← Back to Login
+                </button>
+              </form>
+            )}
+
+            {authMode === 'reset' && (
+              <form
+                onSubmit={(e) => void handleResetPasswordSubmit(e)}
+                className="flex flex-col gap-3.5"
               >
-                ← Back to Login
-              </button>
-            </form>
-          )}
+                <div>
+                  <h3 className="text-lg font-bold text-[#17251E] dark:text-[#E7EFE9]">
+                    Set a New Password
+                  </h3>
+                  <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5">
+                    Choose a strong password to regain access to your Mana Grocery account.
+                  </p>
+                </div>
 
-          {authMode === 'reset' && (
-            <form
-              onSubmit={(e) => void handleResetPasswordSubmit(e)}
-              className="flex flex-col gap-3.5"
-            >
-              <div>
-                <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9]">
-                  Set a New Password
-                </h3>
-                <p className="text-xs text-[#526658] dark:text-[#96ab9c] mt-0.5">
-                  Choose a strong password to regain access to your Mana Grocery account.
-                </p>
-              </div>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    New Password
+                  </span>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#087849] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showResetPw ? 'text' : 'password'}
+                      required
+                      value={resetNewPw}
+                      onChange={(e) => setResetNewPw(e.target.value)}
+                      placeholder="Minimum 8 characters"
+                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowResetPw((v) => !v)}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] inline-flex items-center justify-center text-[#526658]"
+                    >
+                      {showResetPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </label>
 
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
-                  New Password
-                </span>
-                <div className="relative">
+                <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#15241C] border border-[#DCE8E0] dark:border-[#24372C] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
+                  {[
+                    { ok: resetChecks.minLen, label: '8+ characters' },
+                    { ok: resetChecks.upper, label: '1 uppercase' },
+                    { ok: resetChecks.lower, label: '1 lowercase' },
+                    { ok: resetChecks.digit, label: '1 number' },
+                    { ok: resetChecks.special, label: '1 special char' },
+                  ].map((rule) => (
+                    <span
+                      key={rule.label}
+                      className={`inline-flex items-center gap-1.5 ${
+                        rule.ok
+                          ? 'text-[#087849] dark:text-[#44C783] font-semibold'
+                          : 'text-[#526658] dark:text-[#96AB9C]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{rule.label}</span>
+                    </span>
+                  ))}
+                </div>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Confirm New Password
+                  </span>
                   <input
                     type={showResetPw ? 'text' : 'password'}
                     required
-                    value={resetNewPw}
-                    onChange={(e) => setResetNewPw(e.target.value)}
-                    placeholder="Minimum 8 characters"
-                    className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                    value={resetConfirmPw}
+                    onChange={(e) => setResetConfirmPw(e.target.value)}
+                    placeholder="Confirm new password"
+                    className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowResetPw((v) => !v)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#526658]"
-                  >
-                    {showResetPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </label>
+                </label>
 
-              <div className="rounded-xl bg-[#f5faf6] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
-                {[
-                  { ok: resetChecks.minLen, label: '8+ characters' },
-                  { ok: resetChecks.upper, label: '1 uppercase' },
-                  { ok: resetChecks.lower, label: '1 lowercase' },
-                  { ok: resetChecks.digit, label: '1 number' },
-                  { ok: resetChecks.special, label: '1 special char' },
-                ].map((rule) => (
-                  <span
-                    key={rule.label}
-                    className={`inline-flex items-center gap-1.5 ${
-                      rule.ok
-                        ? 'text-[#146c43] dark:text-[#44c783] font-semibold'
-                        : 'text-[#526658] dark:text-[#96ab9c]'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>{rule.label}</span>
-                  </span>
-                ))}
-              </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-[48px] w-full rounded-2xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold shadow-[0_6px_18px_rgba(8,120,73,0.22)]"
+                >
+                  {busy ? 'Resetting Password...' : 'Save New Password'}
+                </button>
 
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
-                  Confirm New Password
-                </span>
-                <input
-                  type={showResetPw ? 'text' : 'password'}
-                  required
-                  value={resetConfirmPw}
-                  onChange={(e) => setResetConfirmPw(e.target.value)}
-                  placeholder="Confirm new password"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                />
-              </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearResetToken();
+                    setAuthMode('login');
+                    setErrorMsg(null);
+                  }}
+                  className="text-xs font-semibold text-[#526658] hover:text-[#087849] text-center"
+                >
+                  Cancel & Return to Login
+                </button>
+              </form>
+            )}
+          </div>
 
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[46px] w-full rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-sm font-bold"
-              >
-                {busy ? 'Resetting Password...' : 'Save New Password'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClearResetToken();
-                  setAuthMode('login');
-                  setErrorMsg(null);
-                }}
-                className="text-xs font-semibold text-[#526658] hover:text-[#146c43] text-center"
-              >
-                Cancel & Return to Login
-              </button>
-            </form>
-          )}
+          {/* Signature Emerald Wave Brand Footer */}
+          <div className="bg-[#087849] dark:bg-[#123D28] text-white px-6 py-4 flex items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-xl bg-white/15 inline-flex items-center justify-center">
+                <ShoppingBag className="w-4 h-4 text-white" aria-hidden="true" />
+              </span>
+              <span className="text-xs sm:text-sm font-semibold tracking-tight">
+                {lang === 'te' ? 'తాజా సరుకులు · ఆనందమైన ఇల్లు' : 'Fresh Groceries · Happy Home'}
+              </span>
+            </div>
+            <span className="font-mono text-[11px] bg-white/15 px-2.5 py-1 rounded-lg">
+              v{CLIENT_APP_VERSION}
+            </span>
+          </div>
         </div>
 
-        {/* App Version & Privacy Info for Guests */}
-        <div className="rounded-2xl bg-[#f7faf8] dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 flex items-center justify-between gap-3 text-xs">
+        {/* App Version & Check Updates Card for Guests */}
+        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-4 flex items-center justify-between gap-3 text-xs shadow-xs">
           <div>
-            <p className="font-semibold text-[#142018] dark:text-[#e7efe9]">
+            <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
               Mana Grocery Application Version
             </p>
-            <p className="text-[#526658] dark:text-[#96ab9c] mt-0.5 font-mono">
+            <p className="text-[#526658] dark:text-[#96AB9C] mt-0.5 font-mono">
               Installed: v{CLIENT_APP_VERSION} · Latest: v
               {versionInfo?.latestVersion || CLIENT_APP_VERSION}
             </p>
@@ -924,7 +982,7 @@ export function ProfileView({
           <button
             type="button"
             onClick={() => void onCheckUpdates()}
-            className="min-h-[38px] px-3 rounded-xl border border-[#b9d9c6] dark:border-[#2a593f] bg-white dark:bg-[#17281e] text-[#146c43] dark:text-[#44c783] font-semibold inline-flex items-center gap-1.5"
+            className="min-h-[40px] px-3.5 rounded-xl border border-[#B7E7CA] dark:border-[#2A593F] bg-[#E6F7ED] dark:bg-[#17281E] text-[#087849] dark:text-[#44C783] font-semibold inline-flex items-center gap-1.5 hover:opacity-95"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Check Updates</span>
@@ -945,27 +1003,27 @@ export function ProfileView({
     .join('');
 
   return (
-    <section className="flex flex-col gap-5 pb-4">
+    <section className="flex flex-col gap-5 pb-6">
       {/* Top Profile Header Card */}
-      <div className="rounded-2xl bg-[#146c43] text-white p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-3xl bg-gradient-to-r from-[#087849] to-[#0E945B] text-white p-5 sm:p-6 shadow-[0_10px_28px_rgba(8,120,73,0.18)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           {user.avatarUrl ? (
             <img
               src={user.avatarUrl}
               alt={user.name}
-              className="w-16 h-16 rounded-2xl object-cover border-2 border-white/40 bg-white/10 shrink-0"
+              className="w-16 h-16 rounded-2xl object-cover border-2 border-white/50 bg-white/10 shrink-0 shadow-sm"
             />
           ) : (
-            <div className="w-16 h-16 rounded-2xl bg-white text-[#146c43] font-extrabold text-xl inline-flex items-center justify-center shrink-0">
+            <div className="w-16 h-16 rounded-2xl bg-white text-[#087849] font-extrabold text-xl inline-flex items-center justify-center shrink-0 shadow-sm">
               {avatarInitials || 'MG'}
             </div>
           )}
 
           <div className="min-w-0">
-            <h2 className="text-xl font-bold truncate">{user.name}</h2>
-            <p className="text-xs sm:text-sm text-[#d8f3e3] truncate">{user.email}</p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] text-[#d8f3e3]">
-              <span className="font-mono bg-black/20 px-2 py-0.5 rounded-md">
+            <h2 className="text-xl font-bold truncate tracking-tight">{user.name}</h2>
+            <p className="text-xs sm:text-sm text-[#D8F3E3] truncate">{user.email}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] text-[#E6F7ED]">
+              <span className="font-mono bg-black/20 px-2.5 py-0.5 rounded-lg">
                 ID: {user.id}
               </span>
               <span className="inline-flex items-center gap-1">
@@ -980,7 +1038,7 @@ export function ProfileView({
           type="button"
           disabled={busy}
           onClick={() => void handleLogout()}
-          className="min-h-[42px] px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shrink-0"
+          className="min-h-[44px] px-4 rounded-xl bg-white/18 hover:bg-white/25 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors"
         >
           <LogOut className="w-4 h-4" />
           <span>{lang === 'te' ? 'లాగ్ అవుట్ (Logout)' : 'Logout'}</span>
@@ -1025,10 +1083,10 @@ export function ProfileView({
                 setErrorMsg(null);
                 setSuccessMsg(null);
               }}
-              className={`min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+              className={`min-h-[42px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 border transition-all ${
                 active
-                  ? 'bg-[#dcfce7] border-[#86efac] text-[#146c43] dark:bg-[#193827] dark:border-[#2a593f] dark:text-[#44c783]'
-                  : 'bg-white dark:bg-[#111d16] border-[#dce5dd] dark:border-[#223429] text-[#425749] dark:text-[#b2c7b9] hover:bg-[#f4f8f5]'
+                  ? 'bg-[#E6F7ED] border-[#96DFB5] text-[#087849] dark:bg-[#193827] dark:border-[#2A593F] dark:text-[#44C783] shadow-xs'
+                  : 'bg-white dark:bg-[#111D16] border-[#DCE8E0] dark:border-[#223429] text-[#425749] dark:text-[#B2C7B9] hover:bg-[#F2F7F4]'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -1039,12 +1097,12 @@ export function ProfileView({
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl bg-[#fef2f2] dark:bg-[#2a1212] border border-[#fecaca] dark:border-[#5b2121] p-3 text-xs sm:text-sm text-[#b91c1c] dark:text-[#fca5a5]">
+        <div className="rounded-2xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-3.5 text-xs sm:text-sm text-[#B91C1C] dark:text-[#FCA5A5]">
           {errorMsg}
         </div>
       )}
       {successMsg && (
-        <div className="rounded-xl bg-[#ecfdf3] dark:bg-[#13291d] border border-[#bbf7d0] dark:border-[#2a593f] p-3 text-xs sm:text-sm text-[#146c43] dark:text-[#44c783]">
+        <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3.5 text-xs sm:text-sm text-[#087849] dark:text-[#44C783]">
           {successMsg}
         </div>
       )}
@@ -1052,38 +1110,40 @@ export function ProfileView({
       {/* SUBTAB 1: PROFILE OVERVIEW */}
       {subTab === 'overview' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-3">
-            <h3 className="text-sm font-bold text-[#142018] dark:text-[#e7efe9]">
+          <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
+            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9]">
               Account Information
             </h3>
             <dl className="grid grid-cols-2 gap-y-2.5 text-xs">
-              <dt className="text-[#526658] dark:text-[#96ab9c]">Full Name</dt>
-              <dd className="font-semibold text-right">{user.name}</dd>
-              <dt className="text-[#526658] dark:text-[#96ab9c]">Registered Email</dt>
+              <dt className="text-[#526658] dark:text-[#96AB9C]">Full Name</dt>
+              <dd className="font-semibold text-right text-[#17251E] dark:text-[#E7EFE9]">
+                {user.name}
+              </dd>
+              <dt className="text-[#526658] dark:text-[#96AB9C]">Registered Email</dt>
               <dd className="font-semibold text-right break-all">{user.email}</dd>
-              <dt className="text-[#526658] dark:text-[#96ab9c]">User ID</dt>
+              <dt className="text-[#526658] dark:text-[#96AB9C]">User ID</dt>
               <dd className="font-mono font-semibold text-right">{user.id}</dd>
-              <dt className="text-[#526658] dark:text-[#96ab9c]">Account Created</dt>
+              <dt className="text-[#526658] dark:text-[#96AB9C]">Account Created</dt>
               <dd className="text-right">{new Date(user.createdAt).toLocaleString()}</dd>
-              <dt className="text-[#526658] dark:text-[#96ab9c]">Saved Monthly Lists</dt>
-              <dd className="font-bold text-[#146c43] dark:text-[#44c783] text-right">
+              <dt className="text-[#526658] dark:text-[#96AB9C]">Saved Monthly Lists</dt>
+              <dd className="font-bold text-[#087849] dark:text-[#44C783] text-right">
                 {combinedMonthSummaries.length}
               </dd>
             </dl>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-3">
+          <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-[#142018] dark:text-[#e7efe9] inline-flex items-center gap-2">
-                <MonitorSmartphone className="w-4 h-4 text-[#146c43]" />
+              <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-2">
+                <MonitorSmartphone className="w-4 h-4 text-[#087849] dark:text-[#44C783]" />
                 <span>Application Version & Updates</span>
               </h3>
-              <span className="font-mono text-xs px-2 py-0.5 rounded-lg bg-[#dcfce7] dark:bg-[#193827] text-[#146c43] dark:text-[#44c783] font-bold">
+              <span className="font-mono text-xs px-2.5 py-0.5 rounded-lg bg-[#E6F7ED] dark:bg-[#193827] text-[#087849] dark:text-[#44C783] font-bold">
                 v{CLIENT_APP_VERSION}
               </span>
             </div>
 
-            <div className="text-xs text-[#425749] dark:text-[#b2c7b9] space-y-1.5">
+            <div className="text-xs text-[#425749] dark:text-[#B2C7B9] space-y-1.5">
               <p>
                 Latest Version: <strong>v{versionInfo?.latestVersion || CLIENT_APP_VERSION}</strong>
               </p>
@@ -1093,11 +1153,11 @@ export function ProfileView({
               <p>
                 Status:{' '}
                 {versionInfo?.updateAvailable ? (
-                  <span className="text-[#b45309] dark:text-[#fcd34d] font-bold">
+                  <span className="text-[#B45309] dark:text-[#FCD34D] font-bold">
                     Update Available (v{versionInfo.latestVersion})
                   </span>
                 ) : (
-                  <span className="text-[#146c43] dark:text-[#44c783] font-bold">Up to date</span>
+                  <span className="text-[#087849] dark:text-[#44C783] font-bold">Up to date</span>
                 )}
               </p>
             </div>
@@ -1106,7 +1166,7 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={() => void onCheckUpdates()}
-                className="min-h-[38px] px-3 rounded-xl border border-[#b9d9c6] dark:border-[#2a593f] text-xs font-semibold text-[#146c43] dark:text-[#44c783] inline-flex items-center gap-1.5"
+                className="min-h-[40px] px-3.5 rounded-xl border border-[#B7E7CA] dark:border-[#2A593F] bg-[#F7FAF8] dark:bg-[#15241C] text-xs font-semibold text-[#087849] dark:text-[#44C783] inline-flex items-center gap-1.5"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Check for Updates</span>
@@ -1115,7 +1175,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={() => void onUpdateAppNow()}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#146c43] text-white text-xs font-semibold"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#087849] text-white text-xs font-semibold"
                 >
                   Update Now
                 </button>
@@ -1124,9 +1184,9 @@ export function ProfileView({
           </div>
 
           {/* Notifications Preferences */}
-          <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-3">
-            <h3 className="text-sm font-bold text-[#142018] dark:text-[#e7efe9] inline-flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#146c43]" />
+          <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
+            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-2">
+              <Bell className="w-4 h-4 text-[#087849] dark:text-[#44C783]" />
               <span>Notification Settings</span>
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
@@ -1139,14 +1199,14 @@ export function ProfileView({
               ).map(({ key, label }) => (
                 <label
                   key={key}
-                  className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-3 flex items-center justify-between gap-2 cursor-pointer"
+                  className="rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15231B] p-3.5 flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <span className="font-medium">{label}</span>
                   <input
                     type="checkbox"
                     checked={notificationPrefs[key]}
                     onChange={() => void handleTogglePref(key)}
-                    className="w-4 h-4 accent-[#146c43]"
+                    className="w-4 h-4 accent-[#087849]"
                   />
                 </label>
               ))}
@@ -1154,8 +1214,8 @@ export function ProfileView({
           </div>
 
           {/* Session & Account Deletion Actions */}
-          <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-3">
-            <h3 className="text-sm font-bold text-[#142018] dark:text-[#e7efe9]">
+          <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
+            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9]">
               Account Security Controls
             </h3>
             <div className="flex flex-wrap gap-2.5">
@@ -1163,7 +1223,7 @@ export function ProfileView({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleLogoutAll()}
-                className="min-h-[40px] px-4 rounded-xl border border-[#dce5dd] dark:border-[#2a593f] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#f4f8f5]"
+                className="min-h-[42px] px-4 rounded-xl border border-[#DCE8E0] dark:border-[#2A593F] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#F2F7F4] dark:hover:bg-[#182B20]"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Logout All Devices</span>
@@ -1172,7 +1232,7 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteOpen((v) => !v)}
-                className="min-h-[40px] px-4 rounded-xl border border-[#fecaca] dark:border-[#5b2121] text-[#b91c1c] dark:text-[#fca5a5] text-xs font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[42px] px-4 rounded-xl border border-[#FECACA] dark:border-[#5B2121] text-[#B91C1C] dark:text-[#FCA5A5] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#FEF2F2] dark:hover:bg-[#2A1212]"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete My Account</span>
@@ -1182,7 +1242,7 @@ export function ProfileView({
             {confirmDeleteOpen && (
               <form
                 onSubmit={(e) => void handleDeleteAccountSubmit(e)}
-                className="mt-2 rounded-xl bg-[#fef2f2] dark:bg-[#2a1212] border border-[#fecaca] dark:border-[#5b2121] p-4 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
+                className="mt-2 rounded-2xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-4 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
               >
                 <input
                   type="password"
@@ -1190,12 +1250,12 @@ export function ProfileView({
                   value={deletePassword}
                   onChange={(e) => setDeletePassword(e.target.value)}
                   placeholder="Enter your current password to confirm deletion"
-                  className="flex-1 min-h-[40px] px-3 rounded-xl border border-[#fca5a5] bg-white dark:bg-[#141f18] text-xs"
+                  className="flex-1 min-h-[42px] px-3.5 rounded-xl border border-[#FCA5A5] bg-white dark:bg-[#141F18] text-xs"
                 />
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-[40px] px-4 rounded-xl bg-[#dc2626] text-white text-xs font-bold"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#DC2626] text-white text-xs font-bold"
                 >
                   Permanently Delete
                 </button>
@@ -1207,16 +1267,16 @@ export function ProfileView({
 
       {/* SUBTAB 2: MY GROCERY LISTS */}
       {subTab === 'lists' && (
-        <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-3">
+        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9]">
+            <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">
               {lang === 'te' ? 'నా నెలవారీ సరుకుల జాబితాలు' : 'My Saved Grocery Lists'}
             </h3>
             {loadingLists && <span className="text-xs text-[#526658]">Syncing...</span>}
           </div>
 
           {combinedMonthSummaries.length === 0 ? (
-            <p className="text-sm text-[#526658] dark:text-[#96ab9c] py-6 text-center">
+            <p className="text-sm text-[#526658] dark:text-[#96AB9C] py-6 text-center">
               {lang === 'te'
                 ? 'ఇంకా ఏ నెల జాబితా సేవ్ చేయబడలేదు. హోమ్ లేదా నా జాబితాలో సరుకులు చేర్చండి.'
                 : 'No monthly grocery lists saved to your account yet. Add items on Home or My List.'}
@@ -1226,24 +1286,24 @@ export function ProfileView({
               {combinedMonthSummaries.map((m) => (
                 <div
                   key={m.monthKey}
-                  className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 flex flex-col gap-2 bg-[#f8faf8] dark:bg-[#15241c]"
+                  className="rounded-2xl border border-[#DCE8E0] dark:border-[#24372C] p-4 flex flex-col gap-2 bg-[#F7FAF8] dark:bg-[#15241C]"
                 >
                   <div className="flex items-center justify-between">
-                    <strong className="text-sm text-[#142018] dark:text-[#e7efe9]">
+                    <strong className="text-sm text-[#17251E] dark:text-[#E7EFE9]">
                       {formatMonthLabel(m.monthKey, lang)}
                     </strong>
-                    <span className="font-mono text-xs text-[#146c43] dark:text-[#44c783] font-bold">
+                    <span className="font-mono text-xs text-[#087849] dark:text-[#44C783] font-bold">
                       ₹{m.totalEstimatedCost.toLocaleString('en-IN')}
                     </span>
                   </div>
-                  <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
+                  <p className="text-xs text-[#526658] dark:text-[#96AB9C]">
                     {m.purchasedCount} of {m.items.length} items purchased · Budget ₹
                     {m.monthlyBudget.toLocaleString('en-IN')}
                   </p>
                   <button
                     type="button"
                     onClick={() => onOpenMonthInList(m.monthKey)}
-                    className="min-h-[36px] px-3 rounded-lg bg-[#146c43] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start mt-1"
+                    className="min-h-[38px] px-3.5 rounded-xl bg-[#087849] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start mt-1"
                   >
                     <span>Open List</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -1257,13 +1317,13 @@ export function ProfileView({
 
       {/* SUBTAB 3: SHOPPING HISTORY */}
       {subTab === 'history' && (
-        <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-4">
-          <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9]">
+        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-4 shadow-xs">
+          <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">
             {lang === 'te' ? 'నా షాపింగ్ చరిత్ర (Shopping History)' : 'My Shopping History'}
           </h3>
 
           {shoppingHistoryMonths.length === 0 ? (
-            <p className="text-sm text-[#526658] dark:text-[#96ab9c] py-6 text-center">
+            <p className="text-sm text-[#526658] dark:text-[#96AB9C] py-6 text-center">
               {lang === 'te'
                 ? 'కొనుగోలు పూర్తయిన సరుకులు ఇక్కడ కనిపిస్తాయి.'
                 : 'Purchased grocery items will appear here as your shopping history.'}
@@ -1272,31 +1332,31 @@ export function ProfileView({
             shoppingHistoryMonths.map((m) => (
               <div
                 key={m.monthKey}
-                className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 flex flex-col gap-2.5"
+                className="rounded-2xl border border-[#DCE8E0] dark:border-[#24372C] p-4 flex flex-col gap-2.5 bg-[#F7FAF8] dark:bg-[#15241C]"
               >
-                <div className="flex items-center justify-between border-b border-[#eef2ee] dark:border-[#213328] pb-2">
-                  <strong className="text-sm text-[#146c43] dark:text-[#44c783]">
+                <div className="flex items-center justify-between border-b border-[#E3EDE7] dark:border-[#213328] pb-2">
+                  <strong className="text-sm text-[#087849] dark:text-[#44C783]">
                     {formatMonthLabel(m.monthKey, lang)}
                   </strong>
-                  <span className="text-xs font-semibold text-[#526658] dark:text-[#96ab9c]">
+                  <span className="text-xs font-semibold text-[#526658] dark:text-[#96AB9C]">
                     {m.purchasedItems.length} purchased
                   </span>
                 </div>
-                <ul className="divide-y divide-[#f0f4f1] dark:divide-[#1e2f25] text-xs">
+                <ul className="divide-y divide-[#E7EFEA] dark:divide-[#1E2F25] text-xs">
                   {m.purchasedItems.map((item) => (
                     <li
                       key={item.id}
                       className="py-2 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#142018] dark:text-[#e7efe9] truncate">
+                        <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9] truncate">
                           {lang === 'te' && item.te ? `${item.te} (${item.en})` : item.en || item.te}
                         </p>
-                        <p className="text-[#526658] dark:text-[#96ab9c]">
+                        <p className="text-[#526658] dark:text-[#96AB9C]">
                           {item.qty} · {item.cat}
                         </p>
                       </div>
-                      <span className="font-mono font-bold text-[#146c43] dark:text-[#44c783] shrink-0">
+                      <span className="font-mono font-bold text-[#087849] dark:text-[#44C783] shrink-0">
                         {item.price > 0 ? `₹${item.price}` : 'Done'}
                       </span>
                     </li>
@@ -1312,24 +1372,24 @@ export function ProfileView({
       {subTab === 'edit' && (
         <form
           onSubmit={(e) => void handleSaveProfile(e)}
-          className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-4 max-w-lg"
+          className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-4 max-w-lg shadow-xs"
         >
-          <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9]">Edit Profile</h3>
+          <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">Edit Profile</h3>
 
           <div className="flex items-center gap-4">
             {editAvatarUrl ? (
               <img
                 src={editAvatarUrl}
                 alt="Preview"
-                className="w-16 h-16 rounded-2xl object-cover border border-[#dce5dd]"
+                className="w-16 h-16 rounded-2xl object-cover border border-[#DCE8E0]"
               />
             ) : (
-              <div className="w-16 h-16 rounded-2xl bg-[#dcfce7] text-[#146c43] font-bold text-lg inline-flex items-center justify-center">
+              <div className="w-16 h-16 rounded-2xl bg-[#E6F7ED] text-[#087849] font-bold text-lg inline-flex items-center justify-center">
                 {avatarInitials || 'MG'}
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              <label className="min-h-[38px] px-3.5 rounded-xl bg-[#ecfdf3] dark:bg-[#173223] border border-[#b9d9c6] dark:border-[#2a593f] text-xs font-semibold text-[#146c43] dark:text-[#44c783] inline-flex items-center gap-1.5 cursor-pointer">
+              <label className="min-h-[40px] px-3.5 rounded-xl bg-[#E6F7ED] dark:bg-[#173223] border border-[#B7E7CA] dark:border-[#2A593F] text-xs font-semibold text-[#087849] dark:text-[#44C783] inline-flex items-center gap-1.5 cursor-pointer">
                 <Camera className="w-3.5 h-3.5" />
                 <span>Upload Photo (Optional)</span>
                 <input
@@ -1343,7 +1403,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={() => setEditAvatarUrl('')}
-                  className="min-h-[38px] px-3 rounded-xl border border-[#dce5dd] text-xs font-semibold text-[#526658]"
+                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE8E0] text-xs font-semibold text-[#526658]"
                 >
                   Remove Photo
                 </button>
@@ -1359,7 +1419,7 @@ export function ProfileView({
               minLength={2}
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+              className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
             />
           </label>
 
@@ -1371,14 +1431,14 @@ export function ProfileView({
               type="email"
               readOnly
               value={user.email}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#eef3ef] dark:bg-[#152019] text-sm text-[#526658]"
+              className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#EEF3EF] dark:bg-[#152019] text-sm text-[#526658]"
             />
           </label>
 
           <button
             type="submit"
             disabled={busy}
-            className="min-h-[44px] px-5 rounded-xl bg-[#146c43] text-white text-sm font-bold self-start"
+            className="min-h-[46px] px-5 rounded-xl bg-[#087849] text-white text-sm font-bold self-start shadow-xs"
           >
             {busy ? 'Saving...' : 'Save Profile Changes'}
           </button>
@@ -1389,9 +1449,9 @@ export function ProfileView({
       {subTab === 'password' && (
         <form
           onSubmit={(e) => void handleChangePassword(e)}
-          className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-3.5 max-w-lg"
+          className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3.5 max-w-lg shadow-xs"
         >
-          <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9]">
+          <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">
             Change Password
           </h3>
 
@@ -1402,7 +1462,7 @@ export function ProfileView({
               required
               value={curPw}
               onChange={(e) => setCurPw(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+              className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
             />
           </label>
 
@@ -1414,7 +1474,7 @@ export function ProfileView({
                 required
                 value={newPw}
                 onChange={(e) => setNewPw(e.target.value)}
-                className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                className="w-full min-h-[46px] pl-3.5 pr-11 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
               />
               <button
                 type="button"
@@ -1426,7 +1486,7 @@ export function ProfileView({
             </div>
           </label>
 
-          <div className="rounded-xl bg-[#f5faf6] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
+          <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#15241C] border border-[#DCE8E0] dark:border-[#24372C] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
             {[
               { ok: changePwChecks.minLen, label: '8+ characters' },
               { ok: changePwChecks.upper, label: '1 uppercase' },
@@ -1437,7 +1497,7 @@ export function ProfileView({
               <span
                 key={rule.label}
                 className={`inline-flex items-center gap-1.5 ${
-                  rule.ok ? 'text-[#146c43] font-semibold' : 'text-[#526658]'
+                  rule.ok ? 'text-[#087849] font-semibold' : 'text-[#526658]'
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -1453,14 +1513,14 @@ export function ProfileView({
               required
               value={confirmNewPw}
               onChange={(e) => setConfirmNewPw(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+              className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
             />
           </label>
 
           <button
             type="submit"
             disabled={busy}
-            className="min-h-[44px] px-5 rounded-xl bg-[#146c43] text-white text-sm font-bold self-start"
+            className="min-h-[46px] px-5 rounded-xl bg-[#087849] text-white text-sm font-bold self-start shadow-xs"
           >
             {busy ? 'Updating...' : 'Update Password'}
           </button>
@@ -1469,9 +1529,9 @@ export function ProfileView({
 
       {/* SUBTAB 6: PRIVACY POLICY */}
       {subTab === 'privacy' && (
-        <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-3 text-xs sm:text-sm text-[#425749] dark:text-[#b2c7b9] leading-relaxed">
-          <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9] inline-flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[#146c43]" />
+        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 text-xs sm:text-sm text-[#425749] dark:text-[#B2C7B9] leading-relaxed shadow-xs">
+          <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-2">
+            <FileText className="w-4 h-4 text-[#087849]" />
             <span>Mana Grocery Privacy Policy</span>
           </h3>
           <p>

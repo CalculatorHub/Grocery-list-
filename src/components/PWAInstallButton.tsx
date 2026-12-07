@@ -56,7 +56,7 @@ export function PWAInstallButton({
       <button
         type="button"
         onClick={() => void handleClick()}
-        className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1a2a21] border border-[#b9d9c6] dark:border-[#2a593f] text-[#146c43] dark:text-[#44c783] text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#eaf6ee] dark:hover:bg-[#20382b] whitespace-nowrap shrink-0 transition-colors"
+        className="min-h-[42px] px-4 rounded-xl bg-white dark:bg-[#1a2a21] border border-[#B7E7CA] dark:border-[#2a593f] text-[#087849] dark:text-[#44c783] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#E6F7ED] dark:hover:bg-[#20382b] whitespace-nowrap shrink-0 shadow-xs transition-colors"
       >
         <Download className="w-4 h-4" aria-hidden="true" />
         <span>{lang === 'te' ? 'యాప్ ఇన్‌స్టాల్ (Install)' : 'Install App'}</span>
