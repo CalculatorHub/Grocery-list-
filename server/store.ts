@@ -7,23 +7,75 @@ export interface NotificationPrefs {
   pushEnabled: boolean;
 }
 
+export type DeviceTypeLabel = 'Android' | 'iOS' | 'Desktop';
+export type InstallStatusLabel = 'PWA Installed' | 'Browser Visit';
+export type UserAccountStatus = 'active' | 'inactive' | 'suspended';
+
+export interface UserDeviceDetails {
+  deviceType: DeviceTypeLabel;
+  osInfo: string;
+  browserInfo: string;
+  deviceInfo: string;
+  installStatus: InstallStatusLabel;
+}
+
+export interface UserVersionHistoryEntry {
+  version: string;
+  detectedAt: string;
+  note: string;
+}
+
+export interface UserAppDetails {
+  installedVersion: string;
+  lastVersionDetectedAt: string;
+  lastActivityAt: string;
+}
+
 export interface ServerUser {
   id: string;
   name: string;
   email: string;
-  phone: string;
-  authMethod: 'quick' | 'google' | 'admin-key';
-  firebaseUid?: string;
+  passwordHash: string;
+  avatarUrl: string;
   role: 'user' | 'admin';
-  status: 'active' | 'blocked';
-  blockedReason?: string;
+  status: UserAccountStatus;
+  statusReason?: string;
+  emailVerified: boolean;
   inactivityTimeoutMinutes: number;
   sessionVersion: number;
   notificationPrefs: NotificationPrefs;
   createdAt: string;
   lastLoginAt: string;
-  lastDeviceLabel: string;
+  lastActiveAt: string;
+  lastSyncedAt: string;
   loginCount: number;
+  failedLoginCount: number;
+  deviceDetails: UserDeviceDetails;
+  appDetails: UserAppDetails;
+  versionHistory: UserVersionHistoryEntry[];
+}
+
+export interface PasswordResetChallenge {
+  id: string;
+  tokenHash: string;
+  userId: string;
+  email: string;
+  expiresAt: number;
+  used: boolean;
+  createdAt: string;
+}
+
+export interface AdminCredentialConfig {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  passkeyHash: string;
+  passkeySalt: string;
+  mfaEnabled: boolean;
+  sessionVersion: number;
+  createdAt: string;
+  lastLoginAt: string;
 }
 
 export interface ServerSession {
@@ -31,9 +83,12 @@ export interface ServerSession {
   userId: string;
   role: 'user' | 'admin';
   sessionVersion: number;
+  rememberMe: boolean;
   createdAt: number;
   lastActivityAt: number;
   expiresAt: number;
+  deviceType: DeviceTypeLabel;
+  browserInfo: string;
   deviceLabel: string;
   ipMasked: string;
 }
@@ -41,11 +96,14 @@ export interface ServerSession {
 export interface LoginActivityEntry {
   id: string;
   userId?: string;
-  identifier: string;
   userName: string;
-  method: 'quick' | 'google' | 'admin-key';
-  outcome: 'success' | 'failed' | 'blocked';
+  email: string;
+  role: 'user' | 'admin';
+  outcome: 'success' | 'failed' | 'suspended';
+  suspicious?: boolean;
   reason?: string;
+  deviceType: DeviceTypeLabel;
+  browserInfo: string;
   deviceLabel: string;
   ipMasked: string;
   timestamp: string;
@@ -63,11 +121,14 @@ export interface SecurityEventEntry {
 
 export interface AdminAuditEntry {
   id: string;
+  adminId: string;
   actorEmail: string;
   actorName: string;
   action: string;
-  target: string;
-  details: string;
+  targetUserId?: string;
+  affectedUser?: string;
+  changesMade: string;
+  outcome: 'success' | 'failure';
   ipMasked: string;
   timestamp: string;
 }
@@ -114,26 +175,54 @@ export interface ReleaseConfig {
   announcementBody: string;
   apkDownloadUrl: string;
   apkSha256: string;
+  iosStoreUrl: string;
   publishedAt: string;
   publishedBy: string;
 }
 
-export interface DeviceVersionReport {
+export interface DeviceCheckinReport {
+  deviceHash: string;
+  userId: string | null;
+  userName: string;
+  deviceType: DeviceTypeLabel;
+  osInfo: string;
+  browserInfo: string;
+  installStatus: InstallStatusLabel;
   version: string;
-  platform: string;
+  firstSeenAt: string;
   lastSeenAt: string;
+}
+
+export interface AppInstallationRecord {
+  key: string;
+  userId: string | null;
+  userName: string;
+  deviceType: DeviceTypeLabel;
+  channel: 'pwa' | 'apk';
+  version: string;
+  installedAt: string;
+  lastActiveAt: string;
+  lastVersionDetected: string;
 }
 
 export interface DownloadStats {
   totalDownloads: number;
   pwaInstalls: number;
   apkDownloads: number;
-  byDevice: Record<string, { channel: 'pwa' | 'apk'; version: string; timestamp: string }>;
+  records: Record<string, AppInstallationRecord>;
 }
+
+export type BroadcastNotificationType =
+  | 'optional_update'
+  | 'mandatory_update'
+  | 'security_alert'
+  | 'maintenance'
+  | 'announcement'
+  | 'user_message';
 
 export interface ReleaseNotificationEvent {
   id: string;
-  type: 'optional_update' | 'mandatory_update' | 'announcement';
+  type: BroadcastNotificationType;
   version: string;
   title: string;
   body: string;
@@ -150,10 +239,12 @@ export interface SystemSettings {
 
 export interface DatabaseState {
   users: ServerUser[];
+  adminAccount: AdminCredentialConfig | null;
+  resetChallenges: PasswordResetChallenge[];
   sessions: ServerSession[];
   userLists: Record<string, Record<string, MonthlyListRecord>>;
   releaseConfig: ReleaseConfig;
-  versionReports: Record<string, DeviceVersionReport>;
+  deviceReports: Record<string, DeviceCheckinReport>;
   downloadStats: DownloadStats;
   notificationsFeed: ReleaseNotificationEvent[];
   loginActivity: LoginActivityEntry[];
@@ -161,8 +252,6 @@ export interface DatabaseState {
   adminAuditLogs: AdminAuditEntry[];
   vaultSecrets: ManagedVaultSecret[];
   systemSettings: SystemSettings;
-  adminBootstrapHash?: string;
-  adminBootstrapSalt?: string;
 }
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
@@ -174,6 +263,8 @@ function createDefaultState(): DatabaseState {
   const now = new Date().toISOString();
   return {
     users: [],
+    adminAccount: null,
+    resetChallenges: [],
     sessions: [],
     userLists: {},
     releaseConfig: {
@@ -182,30 +273,31 @@ function createDefaultState(): DatabaseState {
       isMandatory: false,
       mandatoryReason: '',
       releaseNotesEn:
-        'Simplified one-tap sign-in, PWA mobile install support, offline caching, and real-time update notifications.',
+        'User Profile management, email/password authentication without OTP, real-time version tracking, and PWA installability.',
       releaseNotesTe:
-        'సులభమైన లాగిన్, ఆండ్రాయిడ్ మొబైల్ ఇన్‌స్టాల్, ఆఫ్‌లైన్ సపోర్ట్ మరియు యాప్ అప్‌డేట్ నోటిఫికేషన్‌లు.',
+        'యూజర్ ప్రొఫైల్, పాస్‌వర్డ్ ఖాతా, వెర్షన్ ట్రాకింగ్ మరియు ఆఫ్‌లైన్ సపోర్ట్.',
       announcementTitle: '',
       announcementBody: '',
       apkDownloadUrl: '',
       apkSha256: '',
+      iosStoreUrl: '',
       publishedAt: now,
       publishedBy: 'system',
     },
-    versionReports: {},
+    deviceReports: {},
     downloadStats: {
       totalDownloads: 0,
       pwaInstalls: 0,
       apkDownloads: 0,
-      byDevice: {},
+      records: {},
     },
     notificationsFeed: [
       {
         id: 'init-2.1.0',
         type: 'optional_update',
         version: CLIENT_APP_VERSION,
-        title: 'Mana Grocery v2.1.0 Ready',
-        body: 'Installable PWA with simple sign-in and automatic version checks.',
+        title: 'Mana Grocery v2.1.0 Released',
+        body: 'Includes Profile management, isolated monthly grocery storage, and live update notifications.',
         createdAt: now,
       },
     ],
@@ -256,31 +348,25 @@ export function loadDb(): DatabaseState {
       cachedState = {
         ...defaults,
         ...parsed,
-        users: Array.isArray(parsed.users)
-          ? parsed.users.map((u) => ({
-              ...u,
-              status: u.status === 'blocked' ? 'blocked' : 'active',
-              authMethod: u.authMethod || 'quick',
-              lastDeviceLabel: u.lastDeviceLabel || 'Web / Mobile Browser',
-              loginCount: typeof u.loginCount === 'number' ? u.loginCount : 1,
-            }))
-          : [],
+        users: Array.isArray(parsed.users) ? parsed.users : [],
+        adminAccount: parsed.adminAccount || null,
+        resetChallenges: Array.isArray(parsed.resetChallenges) ? parsed.resetChallenges : [],
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
         userLists:
           parsed.userLists && typeof parsed.userLists === 'object' ? parsed.userLists : {},
         releaseConfig: parsed.releaseConfig
           ? { ...defaults.releaseConfig, ...parsed.releaseConfig }
           : defaults.releaseConfig,
-        versionReports:
-          parsed.versionReports && typeof parsed.versionReports === 'object'
-            ? parsed.versionReports
+        deviceReports:
+          parsed.deviceReports && typeof parsed.deviceReports === 'object'
+            ? parsed.deviceReports
             : {},
         downloadStats: parsed.downloadStats
           ? {
               totalDownloads: parsed.downloadStats.totalDownloads || 0,
               pwaInstalls: parsed.downloadStats.pwaInstalls || 0,
               apkDownloads: parsed.downloadStats.apkDownloads || 0,
-              byDevice: parsed.downloadStats.byDevice || {},
+              records: parsed.downloadStats.records || {},
             }
           : defaults.downloadStats,
         notificationsFeed: Array.isArray(parsed.notificationsFeed)
@@ -322,19 +408,20 @@ export function saveDb(state: DatabaseState): void {
 export function pruneExpiredState(db: DatabaseState): void {
   const now = Date.now();
   db.sessions = db.sessions.filter((s) => s.expiresAt > now);
+  db.resetChallenges = db.resetChallenges.filter((c) => !c.used && c.expiresAt > now);
 }
 
 export function appendLoginActivity(db: DatabaseState, entry: LoginActivityEntry): void {
   db.loginActivity.unshift(entry);
-  db.loginActivity = db.loginActivity.slice(0, 200);
+  db.loginActivity = db.loginActivity.slice(0, 300);
 }
 
 export function appendSecurityEvent(db: DatabaseState, entry: SecurityEventEntry): void {
   db.securityEvents.unshift(entry);
-  db.securityEvents = db.securityEvents.slice(0, 200);
+  db.securityEvents = db.securityEvents.slice(0, 300);
 }
 
 export function appendAdminAudit(db: DatabaseState, entry: AdminAuditEntry): void {
   db.adminAuditLogs.unshift(entry);
-  db.adminAuditLogs = db.adminAuditLogs.slice(0, 250);
+  db.adminAuditLogs = db.adminAuditLogs.slice(0, 300);
 }

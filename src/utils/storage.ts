@@ -6,12 +6,22 @@ export function getCurrentMonthKey(date: Date = new Date()): string {
   return `${year}-${month}`;
 }
 
-export function getMonthlyStorageKey(monthStr: string = getCurrentMonthKey()): string {
-  return `manaGrocery_${monthStr}`;
+function getScopePrefix(userId?: string | null): string {
+  return userId ? `manaGrocery_user_${userId}` : 'manaGrocery_guest';
 }
 
-export function getMonthlyBudgetKey(monthStr: string = getCurrentMonthKey()): string {
-  return `manaGrocery_budget_${monthStr}`;
+export function getMonthlyStorageKey(
+  monthStr: string = getCurrentMonthKey(),
+  userId?: string | null
+): string {
+  return `${getScopePrefix(userId)}_${monthStr}`;
+}
+
+export function getMonthlyBudgetKey(
+  monthStr: string = getCurrentMonthKey(),
+  userId?: string | null
+): string {
+  return `${getScopePrefix(userId)}_budget_${monthStr}`;
 }
 
 export function shiftMonthKey(monthStr: string, delta: number): string {
@@ -62,7 +72,11 @@ export function formatMonthLabel(monthStr: string, lang: LanguageCode): string {
 }
 
 export function createUniqueId(): string {
-  if (typeof window !== 'undefined' && window.crypto && typeof window.crypto.randomUUID === 'function') {
+  if (
+    typeof window !== 'undefined' &&
+    window.crypto &&
+    typeof window.crypto.randomUUID === 'function'
+  ) {
     return window.crypto.randomUUID();
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -73,18 +87,38 @@ export interface StorageReadResult {
   error: boolean;
 }
 
-export function getStoredItems(monthStr: string): StorageReadResult {
-  const key = getMonthlyStorageKey(monthStr);
+function sanitizeParsedArray(parsed: unknown[]): GroceryItem[] {
+  return parsed
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+    .map((entry) => ({
+      id: typeof entry.id === 'string' && entry.id ? entry.id : createUniqueId(),
+      te: typeof entry.te === 'string' ? entry.te : '',
+      en: typeof entry.en === 'string' ? entry.en : '',
+      qty: typeof entry.qty === 'string' && entry.qty ? entry.qty : '1 kg',
+      price: Number.isFinite(Number(entry.price)) ? Math.max(0, Number(entry.price)) : 0,
+      purchased: Boolean(entry.purchased),
+      cat: typeof entry.cat === 'string' && entry.cat ? entry.cat : 'Custom',
+      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : undefined,
+    }))
+    .filter((item) => item.te || item.en);
+}
+
+export function getStoredItems(monthStr: string, userId?: string | null): StorageReadResult {
+  const key = getMonthlyStorageKey(monthStr, userId);
   try {
     let raw = localStorage.getItem(key);
 
-    if (!raw && monthStr === '2026-12') {
-      const legacyRaw = localStorage.getItem('manaGrocery_dec2026');
+    // Seamless fallback to legacy pre-scoped keys ONLY in guest mode
+    if (!raw && !userId) {
+      const legacyRaw = localStorage.getItem(`manaGrocery_${monthStr}`);
       if (legacyRaw) {
-        const legacyParsed = JSON.parse(legacyRaw);
-        if (Array.isArray(legacyParsed)) {
-          localStorage.setItem(key, JSON.stringify(legacyParsed));
-          raw = legacyRaw;
+        localStorage.setItem(key, legacyRaw);
+        raw = legacyRaw;
+      } else if (monthStr === '2026-12') {
+        const decRaw = localStorage.getItem('manaGrocery_dec2026');
+        if (decRaw) {
+          localStorage.setItem(key, decRaw);
+          raw = decRaw;
         }
       }
     }
@@ -95,30 +129,20 @@ export function getStoredItems(monthStr: string): StorageReadResult {
       throw new Error('Invalid grocery data');
     }
 
-    const sanitized: GroceryItem[] = parsed
-      .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
-      .map((entry) => ({
-        id: typeof entry.id === 'string' && entry.id ? entry.id : createUniqueId(),
-        te: typeof entry.te === 'string' ? entry.te : '',
-        en: typeof entry.en === 'string' ? entry.en : '',
-        qty: typeof entry.qty === 'string' && entry.qty ? entry.qty : '1 kg',
-        price: Number.isFinite(Number(entry.price)) ? Math.max(0, Number(entry.price)) : 0,
-        purchased: Boolean(entry.purchased),
-        cat: typeof entry.cat === 'string' && entry.cat ? entry.cat : 'Custom',
-        createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : undefined,
-      }))
-      .filter((item) => item.te || item.en);
-
-    return { items: sanitized, error: false };
+    return { items: sanitizeParsedArray(parsed), error: false };
   } catch (error) {
     console.error('Unable to read grocery list:', error);
     return { items: [], error: true };
   }
 }
 
-export function saveStoredItems(monthStr: string, items: GroceryItem[]): boolean {
+export function saveStoredItems(
+  monthStr: string,
+  items: GroceryItem[],
+  userId?: string | null
+): boolean {
   try {
-    localStorage.setItem(getMonthlyStorageKey(monthStr), JSON.stringify(items));
+    localStorage.setItem(getMonthlyStorageKey(monthStr, userId), JSON.stringify(items));
     return true;
   } catch (error) {
     console.error('Unable to save grocery list:', error);
@@ -126,9 +150,17 @@ export function saveStoredItems(monthStr: string, items: GroceryItem[]): boolean
   }
 }
 
-export function getMonthlyBudget(monthStr: string): number {
+export function getMonthlyBudget(monthStr: string, userId?: string | null): number {
   try {
-    const raw = localStorage.getItem(getMonthlyBudgetKey(monthStr));
+    const key = getMonthlyBudgetKey(monthStr, userId);
+    let raw = localStorage.getItem(key);
+    if (!raw && !userId) {
+      const legacyBudget = localStorage.getItem(`manaGrocery_budget_${monthStr}`);
+      if (legacyBudget) {
+        localStorage.setItem(key, legacyBudget);
+        raw = legacyBudget;
+      }
+    }
     if (!raw) return 5000;
     const parsed = Number(raw);
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : 5000;
@@ -137,13 +169,75 @@ export function getMonthlyBudget(monthStr: string): number {
   }
 }
 
-export function saveMonthlyBudget(monthStr: string, budget: number): void {
+export function saveMonthlyBudget(
+  monthStr: string,
+  budget: number,
+  userId?: string | null
+): void {
   try {
     const safe = Number.isFinite(budget) && budget >= 0 ? Math.min(10000000, budget) : 0;
-    localStorage.setItem(getMonthlyBudgetKey(monthStr), String(safe));
+    localStorage.setItem(getMonthlyBudgetKey(monthStr, userId), String(safe));
   } catch {
     // Ignore storage write error
   }
+}
+
+export function clearUserLocalCache(userId: string): void {
+  try {
+    const prefix = `manaGrocery_user_${userId}_`;
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(prefix)) {
+        toRemove.push(k);
+      }
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+}
+
+export interface StoredMonthSummary {
+  monthKey: string;
+  items: GroceryItem[];
+  monthlyBudget: number;
+  purchasedCount: number;
+  totalEstimatedCost: number;
+}
+
+export function listLocalMonthSummaries(userId?: string | null): StoredMonthSummary[] {
+  const prefix = `${getScopePrefix(userId)}_`;
+  const monthKeys = new Set<string>();
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(prefix)) continue;
+      const tail = k.slice(prefix.length);
+      if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(tail)) {
+        monthKeys.add(tail);
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return Array.from(monthKeys)
+    .sort((a, b) => b.localeCompare(a))
+    .map((mk) => {
+      const items = getStoredItems(mk, userId).items;
+      const monthlyBudget = getMonthlyBudget(mk, userId);
+      const purchasedCount = items.filter((it) => it.purchased).length;
+      const totalEstimatedCost = items.reduce((acc, it) => acc + (Number(it.price) || 0), 0);
+      return {
+        monthKey: mk,
+        items,
+        monthlyBudget,
+        purchasedCount,
+        totalEstimatedCost,
+      };
+    })
+    .filter((entry) => entry.items.length > 0);
 }
 
 export function getDarkModePreference(): boolean {
@@ -192,7 +286,6 @@ export function parseImportedGroceryText(rawText: string): GroceryItem[] {
   const imported: GroceryItem[] = [];
 
   for (const line of lines) {
-    // Skip summary / header lines
     if (
       line.startsWith('🛒') ||
       line.startsWith('📅') ||
@@ -203,7 +296,6 @@ export function parseImportedGroceryText(rawText: string): GroceryItem[] {
       continue;
     }
 
-    // Category header like "🥬 Vegetables:" or "🌾 Groceries:"
     if (line.endsWith(':') && !line.includes('–') && !line.includes('—')) {
       currentCat = line.replace(/^[^\p{L}\p{N}]+/u, '').replace(/:$/, '').trim() || 'Imported';
       continue;
@@ -218,7 +310,6 @@ export function parseImportedGroceryText(rawText: string): GroceryItem[] {
 
     if (!cleaned) continue;
 
-    // Extract optional trailing price like "— ₹120" or "- ₹120"
     let price = 0;
     let withoutPrice = cleaned;
     const priceMatch = cleaned.match(/[—–-]\s*₹\s*([\d,]+(?:\.\d+)?)\s*$/);
@@ -227,7 +318,6 @@ export function parseImportedGroceryText(rawText: string): GroceryItem[] {
       withoutPrice = cleaned.slice(0, priceMatch.index).trim();
     }
 
-    // Split name & qty by last em-dash / en-dash / hyphen
     const parts = withoutPrice.split(/\s*[—–-]\s*/);
     let namePart = withoutPrice;
     let qty = '1 kg';
@@ -236,7 +326,6 @@ export function parseImportedGroceryText(rawText: string): GroceryItem[] {
       namePart = parts.slice(0, parts.length - 1).join(' - ').trim();
     }
 
-    // Check bilingual format "Telugu (English)" or "English (Telugu)"
     let te = namePart;
     let en = namePart;
     const parenMatch = namePart.match(/^(.+?)\s*\(([^)]+)\)\s*$/);

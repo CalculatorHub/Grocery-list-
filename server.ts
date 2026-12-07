@@ -10,7 +10,9 @@ import {
   encryptVaultSecret,
   generateOpaqueToken,
   getAdminEmail,
-  getConfiguredAdminAccessKey,
+  getConfiguredAdminMfaKey,
+  getConfiguredAdminPassword,
+  hashPasswordBcrypt,
   hashSecret,
   hashToken,
   isSessionSecretFromEnv,
@@ -19,19 +21,23 @@ import {
   maskIpAddress,
   maskSecretValue,
   normalizeEmail,
-  normalizePhone,
+  sanitizeAvatarUrl,
   sanitizeText,
-  validateAdminKeyStrength,
   validateHttpsUrl,
+  validateStrongPassword,
   verifyFirebaseGoogleIdToken,
+  verifyPasswordBcrypt,
   verifySecret,
 } from './server/security.ts';
 import {
   appendAdminAudit,
   appendLoginActivity,
   appendSecurityEvent,
+  type BroadcastNotificationType,
   CLIENT_APP_VERSION,
   type DatabaseState,
+  type DeviceTypeLabel,
+  type InstallStatusLabel,
   loadDb,
   type NotificationPrefs,
   pruneExpiredState,
@@ -39,14 +45,22 @@ import {
   type ServerSession,
   type ServerUser,
   type StoredGroceryItem,
+  type UserAccountStatus,
+  type UserDeviceDetails,
 } from './server/store.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const SESSION_COOKIE_NAME = 'mg_sid';
-const ABSOLUTE_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days max
+const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h
+const REMEMBER_ME_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h max
 
 interface AuthenticatedContext {
-  user: ServerUser;
+  role: 'user' | 'admin';
+  user: ServerUser | null;
+  adminId: string;
+  actorEmail: string;
+  actorName: string;
   session: ServerSession;
   rawToken: string;
 }
@@ -100,13 +114,13 @@ function isHttpsRequest(req: Request): boolean {
   return req.secure;
 }
 
-function setSessionCookie(req: Request, res: Response, token: string): void {
+function setSessionCookie(req: Request, res: Response, token: string, ttlMs: number): void {
   const secure = isHttpsRequest(req);
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
-    `Max-Age=${Math.floor(ABSOLUTE_SESSION_TTL_MS / 1000)}`,
+    `Max-Age=${Math.max(60, Math.floor(ttlMs / 1000))}`,
   ];
   if (secure) {
     parts.push('Secure', 'SameSite=None', 'Partitioned');
@@ -118,12 +132,7 @@ function setSessionCookie(req: Request, res: Response, token: string): void {
 
 function clearSessionCookie(req: Request, res: Response): void {
   const secure = isHttpsRequest(req);
-  const parts = [
-    `${SESSION_COOKIE_NAME}=`,
-    'Path=/',
-    'HttpOnly',
-    'Max-Age=0',
-  ];
+  const parts = [`${SESSION_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0'];
   if (secure) {
     parts.push('Secure', 'SameSite=None', 'Partitioned');
   } else {
@@ -132,55 +141,171 @@ function clearSessionCookie(req: Request, res: Response): void {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
+function normalizeDeviceType(raw: unknown, ua: string): DeviceTypeLabel {
+  if (raw === 'Android' || raw === 'iOS' || raw === 'Desktop') return raw;
+  const low = ua.toLowerCase();
+  if (/android/.test(low)) return 'Android';
+  if (/iphone|ipad|ipod/.test(low)) return 'iOS';
+  return 'Desktop';
+}
+
+function parseBrowserName(ua: string): string {
+  if (/edg\//i.test(ua)) return 'Microsoft Edge';
+  if (/opr\//i.test(ua) || /opera/i.test(ua)) return 'Opera';
+  if (/chrome|crios/i.test(ua)) return 'Chrome';
+  if (/firefox|fxios/i.test(ua)) return 'Firefox';
+  if (/safari/i.test(ua)) return 'Safari';
+  return 'Web Browser';
+}
+
+function parseOsName(ua: string): string {
+  if (/android/i.test(ua)) return 'Android';
+  if (/iphone|ipad|ipod/i.test(ua)) return 'iOS';
+  if (/windows/i.test(ua)) return 'Windows';
+  if (/mac os|macintosh/i.test(ua)) return 'macOS';
+  if (/linux/i.test(ua)) return 'Linux';
+  return 'Unknown OS';
+}
+
+function buildDeviceDetails(body: unknown, req: Request): UserDeviceDetails {
+  const ua = sanitizeText(req.headers['user-agent'], 220) || 'Web / Mobile Browser';
+  const obj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const deviceType = normalizeDeviceType(obj.deviceType, ua);
+  const osInfo = sanitizeText(obj.osInfo, 80) || parseOsName(ua);
+  const browserInfo = sanitizeText(obj.browserInfo, 80) || parseBrowserName(ua);
+  const deviceInfo = sanitizeText(obj.deviceInfo, 120) || `${deviceType} · ${osInfo} · ${browserInfo}`;
+  const installStatus: InstallStatusLabel =
+    obj.installStatus === 'PWA Installed' ? 'PWA Installed' : 'Browser Visit';
+  return {
+    deviceType,
+    osInfo,
+    browserInfo,
+    deviceInfo,
+    installStatus,
+  };
+}
+
+function recordUserVersionDetection(user: ServerUser, rawVersion: unknown, nowIso: string): void {
+  const version = isValidSemver(rawVersion) ? rawVersion.trim() : CLIENT_APP_VERSION;
+  const prev = user.appDetails?.installedVersion;
+  if (!user.versionHistory) {
+    user.versionHistory = [];
+  }
+  if (!prev) {
+    user.versionHistory.unshift({
+      version,
+      detectedAt: nowIso,
+      note: 'Initial version detected',
+    });
+  } else if (prev !== version) {
+    user.versionHistory.unshift({
+      version,
+      detectedAt: nowIso,
+      note: `Version changed from v${prev} to v${version}`,
+    });
+  }
+  user.versionHistory = user.versionHistory.slice(0, 30);
+  user.appDetails = {
+    installedVersion: version,
+    lastVersionDetectedAt: nowIso,
+    lastActivityAt: nowIso,
+  };
+  user.lastActiveAt = nowIso;
+}
+
 function serializeNormalUser(user: ServerUser) {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    phone: user.phone,
-    authMethod: user.authMethod,
+    avatarUrl: user.avatarUrl || '',
+    emailVerified: Boolean(user.emailVerified),
+    status: user.status,
     notificationPrefs: user.notificationPrefs,
     createdAt: user.createdAt,
     lastLoginAt: user.lastLoginAt,
+    lastActiveAt: user.lastActiveAt || user.lastLoginAt,
+    lastSyncedAt: user.lastSyncedAt || '',
+    installedVersion: user.appDetails?.installedVersion || CLIENT_APP_VERSION,
+    deviceDetails: user.deviceDetails,
   };
 }
 
-function createSessionForUser(
+function createSession(
   db: DatabaseState,
-  user: ServerUser,
-  role: 'user' | 'admin',
-  req: Request,
-  res: Response
+  opts: {
+    userId: string;
+    role: 'user' | 'admin';
+    sessionVersion: number;
+    rememberMe: boolean;
+    device: UserDeviceDetails;
+    req: Request;
+    res: Response;
+  }
 ): string {
   const rawToken = generateOpaqueToken();
   const tokenHash = hashToken(rawToken);
   const now = Date.now();
-  const ua = sanitizeText(req.headers['user-agent'], 120) || 'Web / Mobile Browser';
-  const ipMasked = maskIpAddress(getClientIp(req));
+  const ttlMs =
+    opts.role === 'admin'
+      ? ADMIN_SESSION_TTL_MS
+      : opts.rememberMe
+      ? REMEMBER_ME_TTL_MS
+      : DEFAULT_SESSION_TTL_MS;
+  const ipMasked = maskIpAddress(getClientIp(opts.req));
 
   db.sessions.push({
     tokenHash,
-    userId: user.id,
-    role,
-    sessionVersion: user.sessionVersion,
+    userId: opts.userId,
+    role: opts.role,
+    sessionVersion: opts.sessionVersion,
+    rememberMe: opts.rememberMe,
     createdAt: now,
     lastActivityAt: now,
-    expiresAt: now + ABSOLUTE_SESSION_TTL_MS,
-    deviceLabel: ua,
+    expiresAt: now + ttlMs,
+    deviceType: opts.device.deviceType,
+    browserInfo: opts.device.browserInfo,
+    deviceLabel: opts.device.deviceInfo,
     ipMasked,
   });
 
-  const userSessions = db.sessions.filter((s) => s.userId === user.id);
-  if (userSessions.length > 10) {
-    const oldestTokenHash = userSessions[0].tokenHash;
-    db.sessions = db.sessions.filter((s) => s.tokenHash !== oldestTokenHash);
+  const actorSessions = db.sessions.filter(
+    (s) => s.userId === opts.userId && s.role === opts.role
+  );
+  if (actorSessions.length > 10) {
+    const oldest = actorSessions[0].tokenHash;
+    db.sessions = db.sessions.filter((s) => s.tokenHash !== oldest);
   }
 
-  setSessionCookie(req, res, rawToken);
+  setSessionCookie(opts.req, opts.res, rawToken, ttlMs);
   return rawToken;
 }
 
-function authenticateRequest(req: AuthedRequest, res: Response, next: NextFunction): void {
+function resolveOptionalAuth(req: Request, db: DatabaseState): AuthenticatedContext | null {
+  const rawToken = extractRawToken(req);
+  if (!rawToken) return null;
+  const tokenHash = hashToken(rawToken);
+  const session = db.sessions.find((s) => s.tokenHash === tokenHash);
+  if (!session) return null;
+  if (session.role === 'user') {
+    const user = db.users.find((u) => u.id === session.userId);
+    if (!user || user.status !== 'active' || user.sessionVersion !== session.sessionVersion) {
+      return null;
+    }
+    return {
+      role: 'user',
+      user,
+      adminId: '',
+      actorEmail: user.email,
+      actorName: user.name,
+      session,
+      rawToken,
+    };
+  }
+  return null;
+}
+
+function authenticateUserRequest(req: AuthedRequest, res: Response, next: NextFunction): void {
   const rawToken = extractRawToken(req);
   if (!rawToken) {
     res.status(401).json({ error: 'Authentication required.' });
@@ -190,35 +315,120 @@ function authenticateRequest(req: AuthedRequest, res: Response, next: NextFuncti
   const db = loadDb();
   pruneExpiredState(db);
   const tokenHash = hashToken(rawToken);
-  const session = db.sessions.find((s) => s.tokenHash === tokenHash);
+  const session = db.sessions.find((s) => s.tokenHash === tokenHash && s.role === 'user');
   if (!session) {
     clearSessionCookie(req, res);
     res.status(401).json({ error: 'Invalid or expired session.' });
     return;
   }
 
-  const user = db.users.find((u) => u.id === session.userId);
-  if (!user || user.sessionVersion !== session.sessionVersion || user.status === 'blocked') {
+  const user = db.users.find((u) => u.id === session.userId && u.role === 'user');
+  if (!user || user.sessionVersion !== session.sessionVersion || user.status !== 'active') {
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
     clearSessionCookie(req, res);
-    res.status(401).json({ error: 'Session invalidated or account suspended.' });
+    res.status(401).json({
+      error:
+        user?.status === 'suspended'
+          ? 'Your account has been suspended by an administrator.'
+          : user?.status === 'inactive'
+          ? 'Your account has been deactivated by an administrator.'
+          : 'Session invalidated.',
+    });
     return;
   }
 
   const now = Date.now();
-  const idleMinutes =
-    session.role === 'admin'
-      ? db.systemSettings.adminSessionTimeoutMinutes
-      : db.systemSettings.userSessionTimeoutMinutes;
-  const idleLimitMs = Math.max(1, idleMinutes) * 60 * 1000;
+  const baseIdleMin = Math.max(5, db.systemSettings.userSessionTimeoutMinutes || 60);
+  const effectiveIdleMin = session.rememberMe ? Math.max(baseIdleMin, 7 * 24 * 60) : baseIdleMin;
+  if (now - session.lastActivityAt > effectiveIdleMin * 60 * 1000) {
+    db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
+    saveDb(db);
+    clearSessionCookie(req, res);
+    res.status(401).json({
+      code: 'INACTIVITY_EXPIRED',
+      error: 'Session expired due to inactivity. Please log in again.',
+    });
+    return;
+  }
+
+  session.lastActivityAt = now;
+  const nowIso = new Date().toISOString();
+  user.lastActiveAt = nowIso;
+  if (user.appDetails) {
+    user.appDetails.lastActivityAt = nowIso;
+  }
+  saveDb(db);
+
+  req.authCtx = {
+    role: 'user',
+    user,
+    adminId: '',
+    actorEmail: user.email,
+    actorName: user.name,
+    session,
+    rawToken,
+  };
+  next();
+}
+
+function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
+  const rawToken = extractRawToken(req);
+  if (!rawToken) {
+    const db = loadDb();
+    appendSecurityEvent(db, {
+      id: crypto.randomUUID(),
+      severity: 'critical',
+      category: 'admin',
+      message: `Unauthenticated admin API access attempt on ${req.path}`,
+      actor: 'anonymous',
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+    res.status(401).json({ error: 'Administrator authentication required.' });
+    return;
+  }
+
+  const db = loadDb();
+  pruneExpiredState(db);
+  const tokenHash = hashToken(rawToken);
+  const session = db.sessions.find((s) => s.tokenHash === tokenHash);
+
+  if (!session || session.role !== 'admin') {
+    const offendingUser = session ? db.users.find((u) => u.id === session.userId) : null;
+    appendSecurityEvent(db, {
+      id: crypto.randomUUID(),
+      severity: 'critical',
+      category: 'admin',
+      message: `Unauthorized admin API access attempt on ${req.path}`,
+      actor: offendingUser?.email || 'non-admin-session',
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+    res.status(403).json({ error: 'Administrator authorization required.' });
+    return;
+  }
+
+  const admin = db.adminAccount;
+  if (!admin || admin.id !== session.userId || admin.sessionVersion !== session.sessionVersion) {
+    db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
+    saveDb(db);
+    clearSessionCookie(req, res);
+    res.status(401).json({ error: 'Administrator session invalidated.' });
+    return;
+  }
+
+  const now = Date.now();
+  const idleLimitMs = Math.max(5, db.systemSettings.adminSessionTimeoutMinutes || 15) * 60 * 1000;
   if (now - session.lastActivityAt > idleLimitMs) {
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
     clearSessionCookie(req, res);
     res.status(401).json({
       code: 'INACTIVITY_EXPIRED',
-      error: 'Session expired due to inactivity.',
+      error: 'Admin session expired due to inactivity.',
     });
     return;
   }
@@ -226,30 +436,16 @@ function authenticateRequest(req: AuthedRequest, res: Response, next: NextFuncti
   session.lastActivityAt = now;
   saveDb(db);
 
-  req.authCtx = { user, session, rawToken };
+  req.authCtx = {
+    role: 'admin',
+    user: null,
+    adminId: admin.id,
+    actorEmail: admin.email,
+    actorName: admin.name,
+    session,
+    rawToken,
+  };
   next();
-}
-
-function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
-  authenticateRequest(req, res, () => {
-    const ctx = req.authCtx;
-    if (!ctx || ctx.user.role !== 'admin' || ctx.session.role !== 'admin') {
-      const db = loadDb();
-      appendSecurityEvent(db, {
-        id: crypto.randomUUID(),
-        severity: 'critical',
-        category: 'admin',
-        message: `Unauthorized admin API access attempt on ${req.path}`,
-        actor: ctx?.user.email || ctx?.user.name || 'anonymous',
-        ipMasked: maskIpAddress(getClientIp(req)),
-        timestamp: new Date().toISOString(),
-      });
-      saveDb(db);
-      res.status(403).json({ error: 'Administrator authorization required.' });
-      return;
-    }
-    next();
-  });
 }
 
 function validateMonthKey(monthKey: string): boolean {
@@ -301,6 +497,69 @@ function readFirebaseConfigStatus(): { configured: boolean; projectId: string } 
     // ignore
   }
   return { configured: false, projectId: '' };
+}
+
+function getRequestOrigin(req: Request): string {
+  const proto = isHttpsRequest(req) ? 'https' : req.protocol || 'http';
+  const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+  return `${proto}://${Array.isArray(host) ? host[0] : host}`;
+}
+
+async function createAndMaybeDispatchResetLink(
+  db: DatabaseState,
+  user: ServerUser,
+  req: Request
+): Promise<{
+  resetLink: string;
+  emailDeliveryConfigured: boolean;
+  emailSent: boolean;
+  expiresInMinutes: number;
+}> {
+  const rawToken = generateOpaqueToken();
+  const tokenHash = hashToken(rawToken);
+  const nowIso = new Date().toISOString();
+
+  // Invalidate prior active reset challenges for this user
+  db.resetChallenges = db.resetChallenges.filter((c) => c.userId !== user.id);
+  db.resetChallenges.push({
+    id: crypto.randomUUID(),
+    tokenHash,
+    userId: user.id,
+    email: user.email,
+    expiresAt: Date.now() + 30 * 60 * 1000,
+    used: false,
+    createdAt: nowIso,
+  });
+
+  const resetLink = `${getRequestOrigin(req)}/?resetToken=${encodeURIComponent(rawToken)}`;
+  const smtpWebhook = validateHttpsUrl(process.env.SMTP_WEBHOOK_URL);
+  let emailSent = false;
+
+  if (smtpWebhook) {
+    try {
+      const resp = await fetch(smtpWebhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: user.email,
+          name: user.name,
+          subject: 'Reset your Mana Grocery password',
+          resetLink,
+          expiresInMinutes: 30,
+        }),
+      });
+      emailSent = resp.ok;
+    } catch {
+      emailSent = false;
+    }
+  }
+
+  return {
+    resetLink,
+    emailDeliveryConfigured: Boolean(smtpWebhook),
+    emailSent,
+    expiresInMinutes: 30,
+  };
 }
 
 async function startServer() {
@@ -356,146 +615,292 @@ async function startServer() {
   });
 
   // =========================================================
-  // 1. SIMPLE PASSWORDLESS USER LOGIN (NO OTP, NO PASSWORD)
+  // 1. USER REGISTRATION & LOGIN (NO OTP — BCRYPT PASSWORD)
   // =========================================================
-  app.post('/api/auth/quick-login', (req, res) => {
+  app.post('/api/auth/register', (req, res) => {
     const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
     const db = loadDb();
     pruneExpiredState(db);
     const maxReq = db.systemSettings.rateLimitMaxPerWindow || 25;
 
-    if (!checkRateLimit(`quick-login:${ip}`, maxReq, 15 * 60 * 1000)) {
+    if (!checkRateLimit(`register:${ip}`, maxReq, 15 * 60 * 1000)) {
       appendSecurityEvent(db, {
         id: crypto.randomUUID(),
         severity: 'warning',
         category: 'rate_limit',
-        message: 'Rate limit triggered on user quick-login endpoint.',
+        message: 'Rate limit triggered on user registration endpoint.',
         actor: 'client',
-        ipMasked: maskIpAddress(ip),
+        ipMasked,
         timestamp: new Date().toISOString(),
       });
       saveDb(db);
-      res.status(429).json({ error: 'Too many login requests. Please wait a few minutes.' });
+      res.status(429).json({ error: 'Too many registration requests. Please wait a few minutes.' });
       return;
     }
 
     const name = sanitizeText(req.body?.name, 80);
-    const identifierRaw = sanitizeText(req.body?.identifier, 160);
-    const email = normalizeEmail(identifierRaw);
-    const phone = normalizePhone(identifierRaw);
-    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Web / Mobile Browser';
-    const ipMasked = maskIpAddress(ip);
-    const nowIso = new Date().toISOString();
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const confirmPassword =
+      typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : '';
+    const installedVersion = isValidSemver(req.body?.installedVersion)
+      ? req.body.installedVersion.trim()
+      : CLIENT_APP_VERSION;
+    const deviceDetails = buildDeviceDetails(req.body, req);
 
-    if (!email && !phone) {
-      res.status(400).json({ error: 'Please enter a valid email address or mobile number.' });
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Full name must be at least 2 characters.' });
+      return;
+    }
+    if (!email) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (email === getAdminEmail() || (db.adminAccount && email === db.adminAccount.email)) {
+      res.status(403).json({ error: 'This email address is reserved. Please use a personal email.' });
+      return;
+    }
+    if (db.users.some((u) => u.email === email)) {
+      res.status(409).json({ error: 'An account with this email address already exists.' });
       return;
     }
 
-    // Never allow unverified Quick Sign-In to claim the admin email
-    if (email && email === getAdminEmail()) {
+    const pwCheck = validateStrongPassword(password);
+    if (!pwCheck.valid) {
+      res.status(400).json({ error: pwCheck.reason });
+      return;
+    }
+    if (password !== confirmPassword) {
+      res.status(400).json({ error: 'Password and confirm password do not match.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const user: ServerUser = {
+      id: `USR-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+      name,
+      email,
+      passwordHash: hashPasswordBcrypt(password),
+      avatarUrl: '',
+      role: 'user', // Strictly hardcoded; never accept role from client body
+      status: 'active',
+      emailVerified: false,
+      inactivityTimeoutMinutes: db.systemSettings.userSessionTimeoutMinutes || 60,
+      sessionVersion: 1,
+      notificationPrefs: {
+        updates: true,
+        announcements: true,
+        pushEnabled: false,
+      },
+      createdAt: nowIso,
+      lastLoginAt: nowIso,
+      lastActiveAt: nowIso,
+      lastSyncedAt: '',
+      loginCount: 1,
+      failedLoginCount: 0,
+      deviceDetails,
+      appDetails: {
+        installedVersion,
+        lastVersionDetectedAt: nowIso,
+        lastActivityAt: nowIso,
+      },
+      versionHistory: [
+        {
+          version: installedVersion,
+          detectedAt: nowIso,
+          note: 'Account created on this version',
+        },
+      ],
+    };
+
+    db.users.push(user);
+    const rawToken = createSession(db, {
+      userId: user.id,
+      role: 'user',
+      sessionVersion: user.sessionVersion,
+      rememberMe: true,
+      device: deviceDetails,
+      req,
+      res,
+    });
+
+    appendLoginActivity(db, {
+      id: crypto.randomUUID(),
+      userId: user.id,
+      userName: user.name,
+      email: user.email,
+      role: 'user',
+      outcome: 'success',
+      deviceType: deviceDetails.deviceType,
+      browserInfo: deviceDetails.browserInfo,
+      deviceLabel: deviceDetails.deviceInfo,
+      ipMasked,
+      timestamp: nowIso,
+    });
+    saveDb(db);
+
+    res.status(201).json({
+      token: rawToken,
+      user: serializeNormalUser(user),
+    });
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const db = loadDb();
+    pruneExpiredState(db);
+    const maxReq = db.systemSettings.rateLimitMaxPerWindow || 25;
+
+    if (!checkRateLimit(`login:${ip}`, maxReq, 15 * 60 * 1000)) {
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'warning',
+        category: 'rate_limit',
+        message: 'Rate limit exceeded on user login endpoint.',
+        actor: 'client',
+        ipMasked,
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+      res.status(429).json({ error: 'Too many login attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const rememberMe = Boolean(req.body?.rememberMe);
+    const installedVersion = isValidSemver(req.body?.installedVersion)
+      ? req.body.installedVersion.trim()
+      : CLIENT_APP_VERSION;
+    const deviceDetails = buildDeviceDetails(req.body, req);
+    const nowIso = new Date().toISOString();
+
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email address and password are required.' });
+      return;
+    }
+
+    const user = db.users.find((u) => u.email === email && u.role === 'user');
+    if (!user) {
       appendLoginActivity(db, {
         id: crypto.randomUUID(),
-        identifier: email,
-        userName: name || 'Unknown',
-        method: 'quick',
+        userName: 'Unknown',
+        email,
+        role: 'user',
         outcome: 'failed',
-        reason: 'Attempted admin email via normal quick login',
-        deviceLabel: ua,
+        reason: 'Account not found',
+        deviceType: deviceDetails.deviceType,
+        browserInfo: deviceDetails.browserInfo,
+        deviceLabel: deviceDetails.deviceInfo,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      saveDb(db);
+      res.status(401).json({ error: 'Invalid email address or password.' });
+      return;
+    }
+
+    if (user.status === 'suspended' || user.status === 'inactive') {
+      appendLoginActivity(db, {
+        id: crypto.randomUUID(),
+        userId: user.id,
+        userName: user.name,
+        email: user.email,
+        role: 'user',
+        outcome: 'suspended',
+        suspicious: true,
+        reason:
+          user.statusReason ||
+          (user.status === 'suspended'
+            ? 'Account suspended by administrator'
+            : 'Account deactivated by administrator'),
+        deviceType: deviceDetails.deviceType,
+        browserInfo: deviceDetails.browserInfo,
+        deviceLabel: deviceDetails.deviceInfo,
         ipMasked,
         timestamp: nowIso,
       });
       appendSecurityEvent(db, {
         id: crypto.randomUUID(),
         severity: 'warning',
-        category: 'auth',
-        message: 'Blocked quick-login attempt using protected administrator email.',
-        actor: email,
+        category: 'account',
+        message: `Blocked login for ${user.status} account (${user.email})`,
+        actor: user.email,
         ipMasked,
         timestamp: nowIso,
       });
       saveDb(db);
       res.status(403).json({
-        error: 'This email is reserved. Please use a personal email or mobile number.',
+        error:
+          user.status === 'suspended'
+            ? 'Your account has been suspended by an administrator.'
+            : 'Your account is currently deactivated. Contact support or administrator.',
       });
       return;
     }
 
-    let user = db.users.find(
-      (u) => (email && u.email === email) || (phone && u.phone === phone)
-    );
-
-    if (user) {
-      if (user.status === 'blocked') {
-        appendLoginActivity(db, {
-          id: crypto.randomUUID(),
-          userId: user.id,
-          identifier: email || phone,
-          userName: user.name,
-          method: 'quick',
-          outcome: 'blocked',
-          reason: user.blockedReason || 'Account suspended by administrator',
-          deviceLabel: ua,
-          ipMasked,
-          timestamp: nowIso,
-        });
+    const passwordValid = verifyPasswordBcrypt(password, user.passwordHash);
+    if (!passwordValid) {
+      user.failedLoginCount = (user.failedLoginCount || 0) + 1;
+      const isSuspicious = user.failedLoginCount >= 5;
+      appendLoginActivity(db, {
+        id: crypto.randomUUID(),
+        userId: user.id,
+        userName: user.name,
+        email: user.email,
+        role: 'user',
+        outcome: 'failed',
+        suspicious: isSuspicious,
+        reason: isSuspicious ? 'Repeated incorrect password attempts' : 'Incorrect password',
+        deviceType: deviceDetails.deviceType,
+        browserInfo: deviceDetails.browserInfo,
+        deviceLabel: deviceDetails.deviceInfo,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      if (isSuspicious) {
         appendSecurityEvent(db, {
           id: crypto.randomUUID(),
           severity: 'warning',
-          category: 'account',
-          message: `Suspended account login attempt (${user.email || user.phone})`,
-          actor: user.email || user.phone,
+          category: 'auth',
+          message: `Suspicious repeated failed password attempts for ${user.email}`,
+          actor: user.email,
           ipMasked,
           timestamp: nowIso,
         });
-        saveDb(db);
-        res.status(403).json({ error: 'Your account has been suspended by an administrator.' });
-        return;
       }
-
-      if (name.length >= 2) {
-        user.name = name;
-      }
-      user.lastLoginAt = nowIso;
-      user.lastDeviceLabel = ua;
-      user.loginCount = (user.loginCount || 0) + 1;
-    } else {
-      if (name.length < 2) {
-        res.status(400).json({ error: 'Please enter your name (at least 2 characters).' });
-        return;
-      }
-      user = {
-        id: crypto.randomUUID(),
-        name,
-        email,
-        phone,
-        authMethod: 'quick',
-        role: 'user',
-        status: 'active',
-        inactivityTimeoutMinutes: db.systemSettings.userSessionTimeoutMinutes || 60,
-        sessionVersion: 1,
-        notificationPrefs: {
-          updates: true,
-          announcements: true,
-          pushEnabled: false,
-        },
-        createdAt: nowIso,
-        lastLoginAt: nowIso,
-        lastDeviceLabel: ua,
-        loginCount: 1,
-      };
-      db.users.push(user);
+      saveDb(db);
+      res.status(401).json({ error: 'Invalid email address or password.' });
+      return;
     }
 
-    const rawToken = createSessionForUser(db, user, 'user', req, res);
+    user.lastLoginAt = nowIso;
+    user.loginCount = (user.loginCount || 0) + 1;
+    user.deviceDetails = deviceDetails;
+    recordUserVersionDetection(user, installedVersion, nowIso);
+
+    const rawToken = createSession(db, {
+      userId: user.id,
+      role: 'user',
+      sessionVersion: user.sessionVersion,
+      rememberMe,
+      device: deviceDetails,
+      req,
+      res,
+    });
+
     appendLoginActivity(db, {
       id: crypto.randomUUID(),
       userId: user.id,
-      identifier: user.email || user.phone,
       userName: user.name,
-      method: 'quick',
+      email: user.email,
+      role: 'user',
       outcome: 'success',
-      deviceLabel: ua,
+      deviceType: deviceDetails.deviceType,
+      browserInfo: deviceDetails.browserInfo,
+      deviceLabel: deviceDetails.deviceInfo,
       ipMasked,
       timestamp: nowIso,
     });
@@ -507,137 +912,155 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/google-login', async (req, res) => {
+  app.post('/api/auth/forgot-password', async (req, res) => {
     const ip = getClientIp(req);
     const ipMasked = maskIpAddress(ip);
-    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Web / Mobile Browser';
-    const idToken = sanitizeText(req.body?.idToken, 4096);
-    if (!idToken) {
-      res.status(400).json({ error: 'Google sign-in token is required.' });
+    const email = normalizeEmail(req.body?.email);
+    if (!email) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
       return;
     }
 
     const db = loadDb();
     pruneExpiredState(db);
-    if (!checkRateLimit(`google-login:${ip}`, 20, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many sign-in attempts. Please wait.' });
+    if (!checkRateLimit(`forgot-pw:${ip}`, 8, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many password reset requests. Please try later.' });
       return;
     }
 
-    try {
-      const verified = await verifyFirebaseGoogleIdToken(idToken);
-      const nowIso = new Date().toISOString();
+    const user = db.users.find((u) => u.email === email && u.role === 'user');
+    const smtpConfigured = Boolean(validateHttpsUrl(process.env.SMTP_WEBHOOK_URL));
 
-      let user = db.users.find(
-        (u) => u.firebaseUid === verified.uid || (u.email && u.email === verified.email)
-      );
-
-      if (user && user.status === 'blocked') {
-        appendLoginActivity(db, {
-          id: crypto.randomUUID(),
-          userId: user.id,
-          identifier: verified.email,
-          userName: user.name,
-          method: 'google',
-          outcome: 'blocked',
-          reason: user.blockedReason || 'Account suspended by administrator',
-          deviceLabel: ua,
-          ipMasked,
-          timestamp: nowIso,
-        });
-        saveDb(db);
-        res.status(403).json({ error: 'Your account has been suspended by an administrator.' });
-        return;
-      }
-
-      if (!user) {
-        user = {
-          id: crypto.randomUUID(),
-          name: verified.name,
-          email: verified.email,
-          phone: '',
-          authMethod: 'google',
-          firebaseUid: verified.uid,
-          role: 'user',
-          status: 'active',
-          inactivityTimeoutMinutes: db.systemSettings.userSessionTimeoutMinutes || 60,
-          sessionVersion: 1,
-          notificationPrefs: {
-            updates: true,
-            announcements: true,
-            pushEnabled: false,
-          },
-          createdAt: nowIso,
-          lastLoginAt: nowIso,
-          lastDeviceLabel: ua,
-          loginCount: 1,
-        };
-        db.users.push(user);
-      } else {
-        user.firebaseUid = verified.uid;
-        user.authMethod = 'google';
-        user.name = verified.name || user.name;
-        user.lastLoginAt = nowIso;
-        user.lastDeviceLabel = ua;
-        user.loginCount = (user.loginCount || 0) + 1;
-      }
-
-      // Normal user portal session always carries 'user' scope only
-      const rawToken = createSessionForUser(db, user, 'user', req, res);
-      appendLoginActivity(db, {
-        id: crypto.randomUUID(),
-        userId: user.id,
-        identifier: user.email,
-        userName: user.name,
-        method: 'google',
-        outcome: 'success',
-        deviceLabel: ua,
-        ipMasked,
-        timestamp: nowIso,
-      });
-      saveDb(db);
-
+    if (!user || user.status === 'suspended') {
       res.json({
-        token: rawToken,
-        user: serializeNormalUser(user),
+        ok: true,
+        emailDeliveryConfigured: smtpConfigured,
+        message: smtpConfigured
+          ? 'If an active account matches that email, a reset link has been sent.'
+          : 'SMTP email relay is not configured on this server. Verify your registered email or contact admin.',
       });
-    } catch (error) {
-      appendLoginActivity(db, {
-        id: crypto.randomUUID(),
-        identifier: 'google-sso',
-        userName: 'Unknown',
-        method: 'google',
-        outcome: 'failed',
-        reason: error instanceof Error ? error.message : 'Token verification failed',
-        deviceLabel: ua,
-        ipMasked,
-        timestamp: new Date().toISOString(),
-      });
-      saveDb(db);
-      res.status(401).json({ error: 'Unable to verify Google sign-in.' });
+      return;
     }
-  });
 
-  // =========================================================
-  // 2. USER SESSION, NOTIFICATION PREFS, LOGOUT & DELETION
-  // =========================================================
-  app.get('/api/auth/session', authenticateRequest, (req: AuthedRequest, res) => {
-    const user = req.authCtx!.user;
+    const dispatch = await createAndMaybeDispatchResetLink(db, user, req);
+    appendSecurityEvent(db, {
+      id: crypto.randomUUID(),
+      severity: 'info',
+      category: 'auth',
+      message: `Password reset requested for ${user.email}`,
+      actor: user.email,
+      ipMasked,
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+
     res.json({
-      user: serializeNormalUser(user),
+      ok: true,
+      emailDeliveryConfigured: dispatch.emailDeliveryConfigured,
+      emailSent: dispatch.emailSent,
+      message: dispatch.emailSent
+        ? `A secure password reset link has been sent to ${user.email}.`
+        : 'SMTP email relay is Not Configured in server environment. Use the generated secure single-use reset link below (valid for 30 minutes).',
+      previewResetLink: !dispatch.emailDeliveryConfigured ? dispatch.resetLink : undefined,
     });
   });
 
-  app.post('/api/auth/heartbeat', authenticateRequest, (_req: AuthedRequest, res) => {
+  app.post('/api/auth/reset-password', (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const rawToken = sanitizeText(req.body?.token, 256);
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    const confirmPassword =
+      typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : '';
+
+    if (!rawToken) {
+      res.status(400).json({ error: 'Reset token is missing or invalid.' });
+      return;
+    }
+    const pwCheck = validateStrongPassword(newPassword);
+    if (!pwCheck.valid) {
+      res.status(400).json({ error: pwCheck.reason });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      res.status(400).json({ error: 'New password and confirm password do not match.' });
+      return;
+    }
+
+    const db = loadDb();
+    pruneExpiredState(db);
+    const tokenHash = hashToken(rawToken);
+    const challenge = db.resetChallenges.find(
+      (c) => c.tokenHash === tokenHash && !c.used && c.expiresAt > Date.now()
+    );
+    if (!challenge) {
+      res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
+      return;
+    }
+
+    const user = db.users.find((u) => u.id === challenge.userId);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    user.passwordHash = hashPasswordBcrypt(newPassword);
+    user.sessionVersion += 1;
+    db.sessions = db.sessions.filter((s) => !(s.userId === user.id && s.role === 'user'));
+    challenge.used = true;
+
+    appendSecurityEvent(db, {
+      id: crypto.randomUUID(),
+      severity: 'info',
+      category: 'auth',
+      message: `Password reset completed for ${user.email}`,
+      actor: user.email,
+      ipMasked,
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+
+    res.json({ ok: true, message: 'Password updated successfully. You can now log in.' });
+  });
+
+  // =========================================================
+  // 2. USER SESSION, PROFILE MANAGEMENT & ACCOUNT ACTIONS
+  // =========================================================
+  app.get('/api/auth/session', authenticateUserRequest, (req: AuthedRequest, res) => {
+    const user = req.authCtx!.user!;
+    res.json({ user: serializeNormalUser(user) });
+  });
+
+  app.post('/api/auth/heartbeat', authenticateUserRequest, (_req: AuthedRequest, res) => {
     res.json({ ok: true });
   });
 
-  app.patch('/api/auth/settings', authenticateRequest, (req: AuthedRequest, res) => {
+  app.patch('/api/auth/profile', authenticateUserRequest, (req: AuthedRequest, res) => {
     const db = loadDb();
-    const user = db.users.find((u) => u.id === req.authCtx!.user.id);
+    const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
     if (!user) {
-      res.status(401).json({ error: 'User not found.' });
+      res.status(404).json({ error: 'Account not found.' });
       return;
+    }
+
+    if (typeof req.body?.name === 'string') {
+      const nextName = sanitizeText(req.body.name, 80);
+      if (nextName.length < 2) {
+        res.status(400).json({ error: 'Full name must be at least 2 characters.' });
+        return;
+      }
+      user.name = nextName;
+    }
+
+    if (typeof req.body?.avatarUrl === 'string') {
+      const nextAvatar = req.body.avatarUrl.trim() ? sanitizeAvatarUrl(req.body.avatarUrl) : '';
+      if (req.body.avatarUrl.trim() && !nextAvatar) {
+        res.status(400).json({
+          error: 'Profile photo must be a safe PNG, JPG, WebP image (under 200KB) or HTTPS URL.',
+        });
+        return;
+      }
+      user.avatarUrl = nextAvatar;
     }
 
     if (req.body?.notificationPrefs && typeof req.body.notificationPrefs === 'object') {
@@ -657,7 +1080,61 @@ async function startServer() {
     res.json({ user: serializeNormalUser(user) });
   });
 
-  app.post('/api/auth/logout', authenticateRequest, (req: AuthedRequest, res) => {
+  app.post('/api/auth/change-password', authenticateUserRequest, (req: AuthedRequest, res) => {
+    const currentPassword =
+      typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    const confirmPassword =
+      typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : '';
+
+    const db = loadDb();
+    const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    if (!verifyPasswordBcrypt(currentPassword, user.passwordHash)) {
+      res.status(401).json({ error: 'Current password is incorrect.' });
+      return;
+    }
+    const pwCheck = validateStrongPassword(newPassword);
+    if (!pwCheck.valid) {
+      res.status(400).json({ error: pwCheck.reason });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      res.status(400).json({ error: 'New password and confirm password do not match.' });
+      return;
+    }
+
+    user.passwordHash = hashPasswordBcrypt(newPassword);
+    user.sessionVersion += 1;
+    // Keep current session valid on new sessionVersion, drop other sessions
+    const currentHash = req.authCtx!.session.tokenHash;
+    db.sessions = db.sessions.filter(
+      (s) => !(s.userId === user.id && s.role === 'user' && s.tokenHash !== currentHash)
+    );
+    const activeSession = db.sessions.find((s) => s.tokenHash === currentHash);
+    if (activeSession) {
+      activeSession.sessionVersion = user.sessionVersion;
+    }
+
+    appendSecurityEvent(db, {
+      id: crypto.randomUUID(),
+      severity: 'info',
+      category: 'auth',
+      message: `Password changed by ${user.email}`,
+      actor: user.email,
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+
+    res.json({ ok: true, message: 'Password updated successfully.' });
+  });
+
+  app.post('/api/auth/logout', authenticateUserRequest, (req: AuthedRequest, res) => {
     const db = loadDb();
     const tokenHash = req.authCtx!.session.tokenHash;
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
@@ -666,35 +1143,40 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/auth/logout-all', authenticateRequest, (req: AuthedRequest, res) => {
+  app.post('/api/auth/logout-all', authenticateUserRequest, (req: AuthedRequest, res) => {
     const db = loadDb();
-    const user = db.users.find((u) => u.id === req.authCtx!.user.id);
+    const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
     if (user) {
       user.sessionVersion += 1;
-      db.sessions = db.sessions.filter((s) => s.userId !== user.id);
+      db.sessions = db.sessions.filter((s) => !(s.userId === user.id && s.role === 'user'));
       saveDb(db);
     }
     clearSessionCookie(req, res);
     res.json({ ok: true });
   });
 
-  app.post('/api/auth/delete-account', authenticateRequest, (req: AuthedRequest, res) => {
+  app.post('/api/auth/delete-account', authenticateUserRequest, (req: AuthedRequest, res) => {
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const db = loadDb();
-    const user = db.users.find((u) => u.id === req.authCtx!.user.id);
+    const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
     if (!user) {
       res.status(404).json({ error: 'Account not found.' });
       return;
     }
+    if (!password || !verifyPasswordBcrypt(password, user.passwordHash)) {
+      res.status(401).json({ error: 'Please enter your current password to confirm account deletion.' });
+      return;
+    }
 
     db.users = db.users.filter((u) => u.id !== user.id);
-    db.sessions = db.sessions.filter((s) => s.userId !== user.id);
+    db.sessions = db.sessions.filter((s) => !(s.userId === user.id && s.role === 'user'));
     delete db.userLists[user.id];
     appendSecurityEvent(db, {
       id: crypto.randomUUID(),
       severity: 'info',
       category: 'account',
-      message: `User deleted their own account (${user.email || user.phone})`,
-      actor: user.email || user.phone || user.name,
+      message: `User deleted their own account (${user.email})`,
+      actor: user.email,
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: new Date().toISOString(),
     });
@@ -705,20 +1187,26 @@ async function startServer() {
   });
 
   // =========================================================
-  // 3. PROTECTED USER GROCERY LIST SYNC (ISOLATED PER USER)
+  // 3. ISOLATED USER GROCERY LISTS & SHOPPING HISTORY
   // =========================================================
-  app.get('/api/user/lists/:monthKey', authenticateRequest, (req: AuthedRequest, res) => {
+  app.get('/api/user/lists', authenticateUserRequest, (req: AuthedRequest, res) => {
+    const db = loadDb();
+    const lists = db.userLists[req.authCtx!.user!.id] || {};
+    res.json({ lists });
+  });
+
+  app.get('/api/user/lists/:monthKey', authenticateUserRequest, (req: AuthedRequest, res) => {
     const monthKey = sanitizeText(req.params.monthKey, 10);
     if (!validateMonthKey(monthKey)) {
       res.status(400).json({ error: 'Invalid month format.' });
       return;
     }
     const db = loadDb();
-    const record = db.userLists[req.authCtx!.user.id]?.[monthKey] || null;
+    const record = db.userLists[req.authCtx!.user!.id]?.[monthKey] || null;
     res.json({ monthKey, record });
   });
 
-  app.put('/api/user/lists/:monthKey', authenticateRequest, (req: AuthedRequest, res) => {
+  app.put('/api/user/lists/:monthKey', authenticateUserRequest, (req: AuthedRequest, res) => {
     const monthKey = sanitizeText(req.params.monthKey, 10);
     if (!validateMonthKey(monthKey)) {
       res.status(400).json({ error: 'Invalid month format.' });
@@ -734,21 +1222,28 @@ async function startServer() {
       Number.isFinite(budgetRaw) && budgetRaw >= 0 ? Math.min(10000000, budgetRaw) : 5000;
 
     const db = loadDb();
-    if (!db.userLists[req.authCtx!.user.id]) {
-      db.userLists[req.authCtx!.user.id] = {};
+    const nowIso = new Date().toISOString();
+    if (!db.userLists[req.authCtx!.user!.id]) {
+      db.userLists[req.authCtx!.user!.id] = {};
     }
     const record = {
       items: cleanItems,
       monthlyBudget,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nowIso,
     };
-    db.userLists[req.authCtx!.user.id][monthKey] = record;
+    db.userLists[req.authCtx!.user!.id][monthKey] = record;
+
+    const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
+    if (user) {
+      user.lastSyncedAt = nowIso;
+      user.lastActiveAt = nowIso;
+    }
     saveDb(db);
     res.json({ monthKey, record });
   });
 
   // =========================================================
-  // 4. PUBLIC VERSION CHECK & DOWNLOAD TELEMETRY
+  // 4. VERSION CHECK, AUTOMATIC TELEMETRY & DOWNLOAD TRACKING
   // =========================================================
   app.get('/api/version/check', (req, res) => {
     const rawInstalled = sanitizeText(req.query.installedVersion, 24) || CLIENT_APP_VERSION;
@@ -770,7 +1265,7 @@ async function startServer() {
       mandatoryReason:
         cfg.mandatoryReason ||
         (belowMinimum
-          ? `Your installed version (${installedVersion}) is below the minimum secure version (${cfg.minSupportedVersion}).`
+          ? `Your installed version (v${installedVersion}) is below the minimum supported version (v${cfg.minSupportedVersion}).`
           : 'Critical security and data protection update required.'),
       releaseNotesEn: cfg.releaseNotesEn,
       releaseNotesTe: cfg.releaseNotesTe,
@@ -778,12 +1273,13 @@ async function startServer() {
       announcementBody: cfg.announcementBody,
       apkDownloadUrl: cfg.apkDownloadUrl,
       apkSha256: cfg.apkSha256,
+      iosStoreUrl: cfg.iosStoreUrl,
       publishedAt: cfg.publishedAt,
-      notificationsFeed: db.notificationsFeed.slice(0, 10),
+      notificationsFeed: db.notificationsFeed.slice(0, 12),
     });
   });
 
-  app.post('/api/version/report', (req, res) => {
+  app.post('/api/telemetry/checkin', (req, res) => {
     const db = loadDb();
     if (!db.systemSettings.enableUsageTelemetry) {
       res.json({ ok: true });
@@ -791,20 +1287,51 @@ async function startServer() {
     }
 
     const rawDeviceId = sanitizeText(req.body?.deviceId, 128);
-    const version = sanitizeText(req.body?.version, 24);
-    const platform = sanitizeText(req.body?.platform, 32) || 'web';
-
+    const version = sanitizeText(req.body?.version, 24) || CLIENT_APP_VERSION;
     if (!rawDeviceId || !isValidSemver(version)) {
-      res.status(400).json({ error: 'Invalid version telemetry payload.' });
+      res.status(400).json({ error: 'Invalid telemetry payload.' });
       return;
     }
 
-    const deviceKey = hashToken(rawDeviceId).slice(0, 24);
-    db.versionReports[deviceKey] = {
+    const nowIso = new Date().toISOString();
+    const device = buildDeviceDetails(req.body, req);
+    const authed = resolveOptionalAuth(req, db);
+    const deviceHash = hashToken(rawDeviceId).slice(0, 24);
+    const existing = db.deviceReports[deviceHash];
+
+    db.deviceReports[deviceHash] = {
+      deviceHash,
+      userId: authed?.user?.id || existing?.userId || null,
+      userName: authed?.user?.name || existing?.userName || 'Guest Visitor',
+      deviceType: device.deviceType,
+      osInfo: device.osInfo,
+      browserInfo: device.browserInfo,
+      installStatus: device.installStatus,
       version,
-      platform,
-      lastSeenAt: new Date().toISOString(),
+      firstSeenAt: existing?.firstSeenAt || nowIso,
+      lastSeenAt: nowIso,
     };
+
+    if (authed?.user) {
+      const dbUser = db.users.find((u) => u.id === authed.user!.id);
+      if (dbUser) {
+        dbUser.deviceDetails = device;
+        recordUserVersionDetection(dbUser, version, nowIso);
+      }
+    }
+
+    // Update any installation record matching this device
+    for (const key of Object.keys(db.downloadStats.records)) {
+      if (key.startsWith(`${deviceHash.slice(0, 16)}:`)) {
+        db.downloadStats.records[key].lastActiveAt = nowIso;
+        db.downloadStats.records[key].lastVersionDetected = version;
+        if (authed?.user) {
+          db.downloadStats.records[key].userId = authed.user.id;
+          db.downloadStats.records[key].userName = authed.user.name;
+        }
+      }
+    }
+
     saveDb(db);
     res.json({ ok: true });
   });
@@ -824,53 +1351,71 @@ async function startServer() {
       return;
     }
 
-    const dedupeKey = `${hashToken(rawDeviceId).slice(0, 20)}:${channel}`;
-    if (!db.downloadStats.byDevice[dedupeKey]) {
+    const nowIso = new Date().toISOString();
+    const device = buildDeviceDetails(req.body, req);
+    const authed = resolveOptionalAuth(req, db);
+    const devicePrefix = hashToken(rawDeviceId).slice(0, 16);
+    const dedupeKey = `${devicePrefix}:${channel}`;
+
+    if (!db.downloadStats.records[dedupeKey]) {
       db.downloadStats.totalDownloads += 1;
       if (channel === 'apk') {
         db.downloadStats.apkDownloads += 1;
       } else {
         db.downloadStats.pwaInstalls += 1;
       }
-      db.downloadStats.byDevice[dedupeKey] = {
+      db.downloadStats.records[dedupeKey] = {
+        key: dedupeKey,
+        userId: authed?.user?.id || null,
+        userName: authed?.user?.name || 'Guest User',
+        deviceType: device.deviceType,
         channel,
         version,
-        timestamp: new Date().toISOString(),
+        installedAt: nowIso,
+        lastActiveAt: nowIso,
+        lastVersionDetected: version,
       };
-      saveDb(db);
+    } else {
+      db.downloadStats.records[dedupeKey].lastActiveAt = nowIso;
+      db.downloadStats.records[dedupeKey].lastVersionDetected = version;
     }
 
+    saveDb(db);
     res.json({ ok: true });
   });
 
   // =========================================================
-  // 5. SEPARATE ADMIN AUTHENTICATION (STRICT RBAC)
+  // 5. DEDICATED ADMIN AUTH (EMAIL + PASSWORD + MFA PASSKEY)
   // =========================================================
   app.get('/api/admin/auth/status', (req: AuthedRequest, res) => {
     const db = loadDb();
     pruneExpiredState(db);
-    const envKey = getConfiguredAdminAccessKey();
+    const envPw = getConfiguredAdminPassword();
+    const envMfa = getConfiguredAdminMfaKey();
     const rawToken = extractRawToken(req);
 
     let authenticated = false;
-    let adminProfile: { name: string; email: string } | null = null;
+    let adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean } | null =
+      null;
 
-    if (rawToken) {
+    if (rawToken && db.adminAccount) {
       const tokenHash = hashToken(rawToken);
-      const session = db.sessions.find((s) => s.tokenHash === tokenHash);
-      if (session && session.role === 'admin') {
-        const user = db.users.find((u) => u.id === session.userId);
-        if (
-          user &&
-          user.role === 'admin' &&
-          user.status === 'active' &&
-          user.sessionVersion === session.sessionVersion
-        ) {
-          const idleLimitMs = Math.max(1, db.systemSettings.adminSessionTimeoutMinutes) * 60 * 1000;
-          if (Date.now() - session.lastActivityAt <= idleLimitMs) {
-            authenticated = true;
-            adminProfile = { name: user.name, email: user.email };
-          }
+      const session = db.sessions.find((s) => s.tokenHash === tokenHash && s.role === 'admin');
+      if (
+        session &&
+        session.userId === db.adminAccount.id &&
+        session.sessionVersion === db.adminAccount.sessionVersion
+      ) {
+        const idleLimitMs =
+          Math.max(5, db.systemSettings.adminSessionTimeoutMinutes || 15) * 60 * 1000;
+        if (Date.now() - session.lastActivityAt <= idleLimitMs) {
+          authenticated = true;
+          adminProfile = {
+            id: db.adminAccount.id,
+            name: db.adminAccount.name,
+            email: db.adminAccount.email,
+            mfaEnabled: db.adminAccount.mfaEnabled,
+          };
         }
       }
     }
@@ -878,118 +1423,352 @@ async function startServer() {
     res.json({
       authenticated,
       adminProfile,
-      hasEnvAccessKey: Boolean(envKey),
-      needsFirstRunSetup: !envKey && !db.adminBootstrapHash,
-      authorizedEmailHint: maskEmailPreview(getAdminEmail()),
+      hasEnvPassword: Boolean(envPw),
+      hasEnvMfa: Boolean(envMfa),
+      needsFirstRunSetup: !envPw && !db.adminAccount,
+      mfaRequired: Boolean(envMfa) || Boolean(db.adminAccount?.mfaEnabled),
+      authorizedEmailHint: maskEmailPreview(db.adminAccount?.email || getAdminEmail()),
+    });
+  });
+
+  app.post('/api/admin/auth/setup', (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    if (getConfiguredAdminPassword()) {
+      res.status(400).json({ error: 'Administrator credentials are already configured in server environment.' });
+      return;
+    }
+
+    const db = loadDb();
+    pruneExpiredState(db);
+    if (db.adminAccount) {
+      res.status(409).json({ error: 'Administrator account has already been set up.' });
+      return;
+    }
+
+    const name = sanitizeText(req.body?.name, 80) || 'Primary Administrator';
+    const email = normalizeEmail(req.body?.email) || getAdminEmail();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const mfaPasskey = typeof req.body?.mfaPasskey === 'string' ? req.body.mfaPasskey.trim() : '';
+
+    const pwCheck = validateStrongPassword(password);
+    if (!pwCheck.valid) {
+      res.status(400).json({ error: pwCheck.reason });
+      return;
+    }
+    if (mfaPasskey.length < 6 || mfaPasskey.length > 64) {
+      res.status(400).json({
+        error: 'MFA Security Passkey must be between 6 and 64 characters.',
+      });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const { hash: passkeyHash, salt: passkeySalt } = hashSecret(mfaPasskey);
+    const adminId = `ADM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+    db.adminAccount = {
+      id: adminId,
+      name,
+      email,
+      passwordHash: hashPasswordBcrypt(password),
+      passkeyHash,
+      passkeySalt,
+      mfaEnabled: true,
+      sessionVersion: 1,
+      createdAt: nowIso,
+      lastLoginAt: nowIso,
+    };
+
+    const device = buildDeviceDetails(req.body, req);
+    const rawToken = createSession(db, {
+      userId: adminId,
+      role: 'admin',
+      sessionVersion: 1,
+      rememberMe: false,
+      device,
+      req,
+      res,
+    });
+
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      adminId,
+      actorEmail: email,
+      actorName: name,
+      action: 'admin_first_run_setup',
+      changesMade: 'Configured initial administrator email, bcrypt password, and MFA security passkey',
+      outcome: 'success',
+      ipMasked,
+      timestamp: nowIso,
+    });
+    saveDb(db);
+
+    res.status(201).json({
+      token: rawToken,
+      adminProfile: {
+        id: adminId,
+        name,
+        email,
+        mfaEnabled: true,
+      },
+    });
+  });
+
+  app.post('/api/admin/auth/login', (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const db = loadDb();
+    pruneExpiredState(db);
+
+    if (!checkRateLimit(`admin-login:${ip}`, 10, 15 * 60 * 1000)) {
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'critical',
+        category: 'rate_limit',
+        message: 'Rate limit exceeded on /admin login gate.',
+        actor: 'admin-gate',
+        ipMasked,
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+      res.status(429).json({ error: 'Too many admin login attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const mfaPasskey = typeof req.body?.mfaPasskey === 'string' ? req.body.mfaPasskey.trim() : '';
+    const device = buildDeviceDetails(req.body, req);
+    const nowIso = new Date().toISOString();
+
+    if (!email || !password) {
+      res.status(400).json({ error: 'Administrator email and password are required.' });
+      return;
+    }
+
+    const envPw = getConfiguredAdminPassword();
+    const envMfa = getConfiguredAdminMfaKey();
+    const expectedEmail = db.adminAccount?.email || getAdminEmail();
+
+    if (email !== expectedEmail) {
+      appendLoginActivity(db, {
+        id: crypto.randomUUID(),
+        userName: 'Unknown Admin',
+        email,
+        role: 'admin',
+        outcome: 'failed',
+        suspicious: true,
+        reason: 'Unauthorized email on /admin login',
+        deviceType: device.deviceType,
+        browserInfo: device.browserInfo,
+        deviceLabel: device.deviceInfo,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'critical',
+        category: 'admin',
+        message: `Unauthorized email (${email}) attempted /admin sign-in.`,
+        actor: email,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      saveDb(db);
+      res.status(403).json({ error: 'Invalid administrator credentials.' });
+      return;
+    }
+
+    let passwordValid = false;
+    if (envPw) {
+      const a = Buffer.from(password);
+      const b = Buffer.from(envPw);
+      passwordValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    } else if (db.adminAccount) {
+      passwordValid = verifyPasswordBcrypt(password, db.adminAccount.passwordHash);
+    }
+
+    let mfaValid = true;
+    if (envMfa) {
+      const a = Buffer.from(mfaPasskey);
+      const b = Buffer.from(envMfa);
+      mfaValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    } else if (db.adminAccount?.mfaEnabled && db.adminAccount.passkeyHash) {
+      mfaValid = verifySecret(mfaPasskey, db.adminAccount.passkeyHash, db.adminAccount.passkeySalt);
+    }
+
+    if (!passwordValid || !mfaValid) {
+      appendLoginActivity(db, {
+        id: crypto.randomUUID(),
+        userId: db.adminAccount?.id,
+        userName: db.adminAccount?.name || 'Administrator',
+        email,
+        role: 'admin',
+        outcome: 'failed',
+        suspicious: true,
+        reason: !passwordValid ? 'Invalid admin password' : 'Invalid admin MFA passkey',
+        deviceType: device.deviceType,
+        browserInfo: device.browserInfo,
+        deviceLabel: device.deviceInfo,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'critical',
+        category: 'admin',
+        message: `Failed admin authentication attempt (${!passwordValid ? 'password mismatch' : 'MFA passkey mismatch'}).`,
+        actor: email,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      saveDb(db);
+      res.status(403).json({
+        error: !passwordValid
+          ? 'Invalid administrator email or password.'
+          : 'Invalid MFA Security Passkey.',
+      });
+      return;
+    }
+
+    if (!db.adminAccount) {
+      db.adminAccount = {
+        id: `ADM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+        name: 'Primary Administrator',
+        email: expectedEmail,
+        passwordHash: hashPasswordBcrypt(password),
+        passkeyHash: '',
+        passkeySalt: '',
+        mfaEnabled: Boolean(envMfa),
+        sessionVersion: 1,
+        createdAt: nowIso,
+        lastLoginAt: nowIso,
+      };
+    } else {
+      db.adminAccount.lastLoginAt = nowIso;
+    }
+
+    const rawToken = createSession(db, {
+      userId: db.adminAccount.id,
+      role: 'admin',
+      sessionVersion: db.adminAccount.sessionVersion,
+      rememberMe: false,
+      device,
+      req,
+      res,
+    });
+
+    appendLoginActivity(db, {
+      id: crypto.randomUUID(),
+      userId: db.adminAccount.id,
+      userName: db.adminAccount.name,
+      email: db.adminAccount.email,
+      role: 'admin',
+      outcome: 'success',
+      deviceType: device.deviceType,
+      browserInfo: device.browserInfo,
+      deviceLabel: device.deviceInfo,
+      ipMasked,
+      timestamp: nowIso,
+    });
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      adminId: db.adminAccount.id,
+      actorEmail: db.adminAccount.email,
+      actorName: db.adminAccount.name,
+      action: 'admin_login',
+      changesMade: 'Administrator signed in with password + MFA verification',
+      outcome: 'success',
+      ipMasked,
+      timestamp: nowIso,
+    });
+    saveDb(db);
+
+    res.json({
+      token: rawToken,
+      adminProfile: {
+        id: db.adminAccount.id,
+        name: db.adminAccount.name,
+        email: db.adminAccount.email,
+        mfaEnabled: db.adminAccount.mfaEnabled,
+      },
     });
   });
 
   app.post('/api/admin/auth/google', async (req, res) => {
     const ip = getClientIp(req);
     const ipMasked = maskIpAddress(ip);
-    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Admin Browser';
     const db = loadDb();
     pruneExpiredState(db);
 
     if (!checkRateLimit(`admin-google:${ip}`, 10, 15 * 60 * 1000)) {
-      appendSecurityEvent(db, {
-        id: crypto.randomUUID(),
-        severity: 'critical',
-        category: 'rate_limit',
-        message: 'Admin Google sign-in rate limit exceeded.',
-        actor: 'admin-gate',
-        ipMasked,
-        timestamp: new Date().toISOString(),
-      });
-      saveDb(db);
-      res.status(429).json({ error: 'Too many admin sign-in attempts. Wait 15 minutes.' });
+      res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
       return;
     }
 
     const idToken = sanitizeText(req.body?.idToken, 4096);
+    const device = buildDeviceDetails(req.body, req);
     if (!idToken) {
-      res.status(400).json({ error: 'Google ID token required.' });
+      res.status(400).json({ error: 'Google token required.' });
       return;
     }
 
     try {
       const verified = await verifyFirebaseGoogleIdToken(idToken);
+      const expectedEmail = db.adminAccount?.email || getAdminEmail();
       const nowIso = new Date().toISOString();
 
-      if (verified.email !== getAdminEmail()) {
-        appendLoginActivity(db, {
-          id: crypto.randomUUID(),
-          identifier: verified.email,
-          userName: verified.name,
-          method: 'google',
-          outcome: 'failed',
-          reason: 'Unauthorized email attempted Admin Console sign-in',
-          deviceLabel: ua,
-          ipMasked,
-          timestamp: nowIso,
-        });
+      if (verified.email !== expectedEmail) {
         appendSecurityEvent(db, {
           id: crypto.randomUUID(),
           severity: 'critical',
           category: 'admin',
-          message: `Unauthorized account (${verified.email}) blocked at Admin Google gate.`,
+          message: `Unauthorized Google SSO (${verified.email}) blocked at /admin gate.`,
           actor: verified.email,
           ipMasked,
           timestamp: nowIso,
         });
         saveDb(db);
-        res.status(403).json({ error: 'This Google account is not authorized as an administrator.' });
+        res.status(403).json({ error: 'This Google account is not authorized as administrator.' });
         return;
       }
 
-      let adminUser = db.users.find((u) => u.email === verified.email);
-      if (!adminUser) {
-        adminUser = {
-          id: crypto.randomUUID(),
-          name: verified.name,
+      if (!db.adminAccount) {
+        db.adminAccount = {
+          id: `ADM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+          name: verified.name || 'Primary Administrator',
           email: verified.email,
-          phone: '',
-          authMethod: 'google',
-          firebaseUid: verified.uid,
-          role: 'admin',
-          status: 'active',
-          inactivityTimeoutMinutes: db.systemSettings.adminSessionTimeoutMinutes,
+          passwordHash: '',
+          passkeyHash: '',
+          passkeySalt: '',
+          mfaEnabled: false,
           sessionVersion: 1,
-          notificationPrefs: { updates: true, announcements: true, pushEnabled: false },
           createdAt: nowIso,
           lastLoginAt: nowIso,
-          lastDeviceLabel: ua,
-          loginCount: 1,
         };
-        db.users.push(adminUser);
       } else {
-        adminUser.role = 'admin';
-        adminUser.status = 'active';
-        adminUser.firebaseUid = verified.uid;
-        adminUser.lastLoginAt = nowIso;
-        adminUser.lastDeviceLabel = ua;
-        adminUser.loginCount = (adminUser.loginCount || 0) + 1;
+        db.adminAccount.lastLoginAt = nowIso;
       }
 
-      const rawToken = createSessionForUser(db, adminUser, 'admin', req, res);
-      appendLoginActivity(db, {
-        id: crypto.randomUUID(),
-        userId: adminUser.id,
-        identifier: adminUser.email,
-        userName: adminUser.name,
-        method: 'google',
-        outcome: 'success',
-        deviceLabel: ua,
-        ipMasked,
-        timestamp: nowIso,
+      const rawToken = createSession(db, {
+        userId: db.adminAccount.id,
+        role: 'admin',
+        sessionVersion: db.adminAccount.sessionVersion,
+        rememberMe: false,
+        device,
+        req,
+        res,
       });
+
       appendAdminAudit(db, {
         id: crypto.randomUUID(),
-        actorEmail: adminUser.email,
-        actorName: adminUser.name,
-        action: 'admin_login',
-        target: 'Admin Console',
-        details: 'Verified administrator Google SSO login',
+        adminId: db.adminAccount.id,
+        actorEmail: db.adminAccount.email,
+        actorName: db.adminAccount.name,
+        action: 'admin_login_google',
+        changesMade: 'Verified Google SSO administrator login',
+        outcome: 'success',
         ipMasked,
         timestamp: nowIso,
       });
@@ -997,220 +1776,16 @@ async function startServer() {
 
       res.json({
         token: rawToken,
-        adminProfile: { name: adminUser.name, email: adminUser.email },
+        adminProfile: {
+          id: db.adminAccount.id,
+          name: db.adminAccount.name,
+          email: db.adminAccount.email,
+          mfaEnabled: db.adminAccount.mfaEnabled,
+        },
       });
-    } catch (error) {
-      appendSecurityEvent(db, {
-        id: crypto.randomUUID(),
-        severity: 'warning',
-        category: 'admin',
-        message: 'Failed Google token verification on Admin gate.',
-        actor: 'admin-gate',
-        ipMasked,
-        timestamp: new Date().toISOString(),
-      });
-      saveDb(db);
-      res.status(401).json({ error: error instanceof Error ? error.message : 'Admin verification failed.' });
+    } catch (err) {
+      res.status(401).json({ error: err instanceof Error ? err.message : 'Google verification failed.' });
     }
-  });
-
-  app.post('/api/admin/auth/claim-key', (req, res) => {
-    const ip = getClientIp(req);
-    const ipMasked = maskIpAddress(ip);
-    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Admin Browser';
-    const envKey = getConfiguredAdminAccessKey();
-    if (envKey) {
-      res.status(400).json({ error: 'Admin access key is configured via server environment.' });
-      return;
-    }
-
-    const db = loadDb();
-    pruneExpiredState(db);
-    if (db.adminBootstrapHash) {
-      res.status(409).json({ error: 'Admin access key has already been set up.' });
-      return;
-    }
-
-    const accessKey = req.body?.accessKey;
-    const strength = validateAdminKeyStrength(accessKey);
-    if (!strength.valid) {
-      res.status(400).json({ error: strength.reason });
-      return;
-    }
-
-    const nowIso = new Date().toISOString();
-    const { hash, salt } = hashSecret(accessKey as string);
-    db.adminBootstrapHash = hash;
-    db.adminBootstrapSalt = salt;
-
-    const adminEmail = getAdminEmail();
-    let adminUser = db.users.find((u) => u.email === adminEmail);
-    if (!adminUser) {
-      adminUser = {
-        id: crypto.randomUUID(),
-        name: 'Primary Administrator',
-        email: adminEmail,
-        phone: '',
-        authMethod: 'admin-key',
-        role: 'admin',
-        status: 'active',
-        inactivityTimeoutMinutes: db.systemSettings.adminSessionTimeoutMinutes,
-        sessionVersion: 1,
-        notificationPrefs: { updates: true, announcements: true, pushEnabled: false },
-        createdAt: nowIso,
-        lastLoginAt: nowIso,
-        lastDeviceLabel: ua,
-        loginCount: 1,
-      };
-      db.users.push(adminUser);
-    } else {
-      adminUser.role = 'admin';
-      adminUser.status = 'active';
-      adminUser.lastLoginAt = nowIso;
-      adminUser.lastDeviceLabel = ua;
-      adminUser.loginCount = (adminUser.loginCount || 0) + 1;
-    }
-
-    const rawToken = createSessionForUser(db, adminUser, 'admin', req, res);
-    appendAdminAudit(db, {
-      id: crypto.randomUUID(),
-      actorEmail: adminUser.email,
-      actorName: adminUser.name,
-      action: 'admin_key_claimed',
-      target: 'Admin Console',
-      details: 'First-run admin access key configured and session opened',
-      ipMasked,
-      timestamp: nowIso,
-    });
-    saveDb(db);
-
-    res.json({
-      token: rawToken,
-      adminProfile: { name: adminUser.name, email: adminUser.email },
-    });
-  });
-
-  app.post('/api/admin/auth/key', (req, res) => {
-    const ip = getClientIp(req);
-    const ipMasked = maskIpAddress(ip);
-    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Admin Browser';
-    const db = loadDb();
-    pruneExpiredState(db);
-
-    if (!checkRateLimit(`admin-key:${ip}`, 10, 15 * 60 * 1000)) {
-      appendSecurityEvent(db, {
-        id: crypto.randomUUID(),
-        severity: 'critical',
-        category: 'rate_limit',
-        message: 'Brute-force rate limit triggered on Admin access key gate.',
-        actor: 'admin-gate',
-        ipMasked,
-        timestamp: new Date().toISOString(),
-      });
-      saveDb(db);
-      res.status(429).json({ error: 'Too many failed attempts. Try again in 15 minutes.' });
-      return;
-    }
-
-    const accessKey = typeof req.body?.accessKey === 'string' ? req.body.accessKey : '';
-    if (!accessKey) {
-      res.status(400).json({ error: 'Admin access key is required.' });
-      return;
-    }
-
-    const envKey = getConfiguredAdminAccessKey();
-    let valid = false;
-    if (envKey) {
-      const a = Buffer.from(accessKey);
-      const b = Buffer.from(envKey);
-      valid = a.length === b.length && crypto.timingSafeEqual(a, b);
-    } else if (db.adminBootstrapHash && db.adminBootstrapSalt) {
-      valid = verifySecret(accessKey, db.adminBootstrapHash, db.adminBootstrapSalt);
-    }
-
-    const nowIso = new Date().toISOString();
-    if (!valid) {
-      appendLoginActivity(db, {
-        id: crypto.randomUUID(),
-        identifier: getAdminEmail(),
-        userName: 'Admin Gate',
-        method: 'admin-key',
-        outcome: 'failed',
-        reason: 'Invalid administrator access key',
-        deviceLabel: ua,
-        ipMasked,
-        timestamp: nowIso,
-      });
-      appendSecurityEvent(db, {
-        id: crypto.randomUUID(),
-        severity: 'critical',
-        category: 'admin',
-        message: 'Failed administrator access key authentication attempt.',
-        actor: 'admin-gate',
-        ipMasked,
-        timestamp: nowIso,
-      });
-      saveDb(db);
-      res.status(403).json({ error: 'Invalid administrator access key.' });
-      return;
-    }
-
-    const adminEmail = getAdminEmail();
-    let adminUser = db.users.find((u) => u.email === adminEmail);
-    if (!adminUser) {
-      adminUser = {
-        id: crypto.randomUUID(),
-        name: 'Primary Administrator',
-        email: adminEmail,
-        phone: '',
-        authMethod: 'admin-key',
-        role: 'admin',
-        status: 'active',
-        inactivityTimeoutMinutes: db.systemSettings.adminSessionTimeoutMinutes,
-        sessionVersion: 1,
-        notificationPrefs: { updates: true, announcements: true, pushEnabled: false },
-        createdAt: nowIso,
-        lastLoginAt: nowIso,
-        lastDeviceLabel: ua,
-        loginCount: 1,
-      };
-      db.users.push(adminUser);
-    } else {
-      adminUser.role = 'admin';
-      adminUser.status = 'active';
-      adminUser.lastLoginAt = nowIso;
-      adminUser.lastDeviceLabel = ua;
-      adminUser.loginCount = (adminUser.loginCount || 0) + 1;
-    }
-
-    const rawToken = createSessionForUser(db, adminUser, 'admin', req, res);
-    appendLoginActivity(db, {
-      id: crypto.randomUUID(),
-      userId: adminUser.id,
-      identifier: adminUser.email,
-      userName: adminUser.name,
-      method: 'admin-key',
-      outcome: 'success',
-      deviceLabel: ua,
-      ipMasked,
-      timestamp: nowIso,
-    });
-    appendAdminAudit(db, {
-      id: crypto.randomUUID(),
-      actorEmail: adminUser.email,
-      actorName: adminUser.name,
-      action: 'admin_login',
-      target: 'Admin Console',
-      details: 'Administrator authenticated via server access key',
-      ipMasked,
-      timestamp: nowIso,
-    });
-    saveDb(db);
-
-    res.json({
-      token: rawToken,
-      adminProfile: { name: adminUser.name, email: adminUser.email },
-    });
   });
 
   app.post('/api/admin/auth/logout', requireAdmin, (req: AuthedRequest, res) => {
@@ -1219,11 +1794,12 @@ async function startServer() {
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
-      actorEmail: req.authCtx!.user.email,
-      actorName: req.authCtx!.user.name,
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
       action: 'admin_logout',
-      target: 'Admin Console',
-      details: 'Administrator signed out',
+      changesMade: 'Administrator signed out securely',
+      outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: new Date().toISOString(),
     });
@@ -1233,74 +1809,118 @@ async function startServer() {
   });
 
   // =========================================================
-  // 6. PROTECTED ADMIN DASHBOARD APIS
+  // 6. PROTECTED ADMIN DASHBOARD APIS (10 SECTIONS + RBAC)
   // =========================================================
   app.get('/api/admin/dashboard', requireAdmin, (req: AuthedRequest, res) => {
     const db = loadDb();
     pruneExpiredState(db);
     const now = Date.now();
-    const activeCutoffMs = 24 * 60 * 60 * 1000;
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const cfg = db.releaseConfig;
 
-    // Active vs inactive users based on active sessions OR login in last 24h
-    const activeSessionUserIds = new Set(db.sessions.map((s) => s.userId));
+    const normalUsers = db.users.filter((u) => u.role === 'user');
+    const activeSessionUserIds = new Set(
+      db.sessions.filter((s) => s.role === 'user').map((s) => s.userId)
+    );
+
     let activeUsersCount = 0;
     let inactiveUsersCount = 0;
-    let blockedUsersCount = 0;
+    let suspendedUsersCount = 0;
+    let newRegistrations7d = 0;
+    let usersOnLatestVersion = 0;
+    let usersRequiringUpdates = 0;
+    let usersOnUnsupportedVersion = 0;
 
-    const usersList = db.users.map((u) => {
-      const lastLoginMs = Date.parse(u.lastLoginAt) || 0;
-      const isOnlineOrRecent =
-        u.status === 'active' &&
-        (activeSessionUserIds.has(u.id) || now - lastLoginMs <= activeCutoffMs);
-      if (u.status === 'blocked') {
-        blockedUsersCount += 1;
-      } else if (isOnlineOrRecent) {
+    const usersList = normalUsers.map((u) => {
+      const createdMs = Date.parse(u.createdAt) || 0;
+      if (now - createdMs <= sevenDaysMs) {
+        newRegistrations7d += 1;
+      }
+
+      const lastActMs = Date.parse(u.lastActiveAt || u.lastLoginAt) || 0;
+      if (u.status === 'suspended') {
+        suspendedUsersCount += 1;
+      } else if (u.status === 'inactive') {
+        inactiveUsersCount += 1;
+      } else if (activeSessionUserIds.has(u.id) || now - lastActMs <= sevenDaysMs) {
         activeUsersCount += 1;
       } else {
         inactiveUsersCount += 1;
       }
 
+      const installedVer = u.appDetails?.installedVersion || CLIENT_APP_VERSION;
+      const behindLatest = compareSemver(cfg.currentVersion, installedVer) > 0;
+      const belowMin = compareSemver(installedVer, cfg.minSupportedVersion) < 0;
+      const updateStatus =
+        belowMin || (behindLatest && cfg.isMandatory)
+          ? 'update_required'
+          : behindLatest
+          ? 'update_available'
+          : 'up_to_date';
+
+      if (updateStatus === 'up_to_date') {
+        usersOnLatestVersion += 1;
+      } else {
+        usersRequiringUpdates += 1;
+      }
+      if (belowMin) {
+        usersOnUnsupportedVersion += 1;
+      }
+
+      // NEVER return passwordHash, session tokens, or private grocery list contents
       return {
         id: u.id,
         name: u.name,
         email: u.email,
-        phone: u.phone,
-        authMethod: u.authMethod,
-        role: u.role,
+        avatarUrl: u.avatarUrl || '',
         status: u.status,
-        blockedReason: u.blockedReason || '',
+        statusReason: u.statusReason || '',
+        emailVerified: Boolean(u.emailVerified),
         createdAt: u.createdAt,
         lastLoginAt: u.lastLoginAt,
-        lastDeviceLabel: u.lastDeviceLabel,
-        loginCount: u.loginCount,
-        activeSessionsCount: db.sessions.filter((s) => s.userId === u.id).length,
-        isCurrentlyActive: isOnlineOrRecent,
+        lastActiveAt: u.lastActiveAt || u.lastLoginAt,
+        lastSyncedAt: u.lastSyncedAt || '',
+        loginCount: u.loginCount || 0,
+        failedLoginCount: u.failedLoginCount || 0,
+        activeSessionsCount: db.sessions.filter((s) => s.userId === u.id && s.role === 'user').length,
+        deviceDetails: u.deviceDetails,
+        installedVersion: installedVer,
+        latestVersion: cfg.currentVersion,
+        minSupportedVersion: cfg.minSupportedVersion,
+        lastVersionDetectedAt: u.appDetails?.lastVersionDetectedAt || u.createdAt,
+        lastActivityAt: u.appDetails?.lastActivityAt || u.lastActiveAt || u.lastLoginAt,
+        updateStatus,
+        versionHistory: u.versionHistory || [],
+        savedMonthsCount: Object.keys(db.userLists[u.id] || {}).length,
       };
     });
 
     const versionDistribution: Record<string, number> = {};
     const platformCounts: Record<string, number> = {};
-    const trackedDevices = Object.entries(db.versionReports).map(([id, rep]) => {
+    const trackedDevices = Object.values(db.deviceReports).map((rep) => {
       versionDistribution[rep.version] = (versionDistribution[rep.version] || 0) + 1;
-      platformCounts[rep.platform] = (platformCounts[rep.platform] || 0) + 1;
-      return {
-        deviceHash: id,
-        version: rep.version,
-        platform: rep.platform,
-        lastSeenAt: rep.lastSeenAt,
-        active: now - (Date.parse(rep.lastSeenAt) || 0) <= activeCutoffMs,
-      };
+      platformCounts[rep.deviceType] = (platformCounts[rep.deviceType] || 0) + 1;
+      return rep;
     });
 
+    const installations = Object.values(db.downloadStats.records).sort(
+      (a, b) => Date.parse(b.installedAt) - Date.parse(a.installedAt)
+    );
+
     const activeSessions = db.sessions.map((s) => {
-      const u = db.users.find((usr) => usr.id === s.userId);
+      const actor =
+        s.role === 'admin'
+          ? db.adminAccount
+          : normalUsers.find((usr) => usr.id === s.userId) || null;
       return {
         sessionPrefix: s.tokenHash.slice(0, 12),
         userId: s.userId,
-        userName: u?.name || 'Unknown',
-        userContact: u?.email || u?.phone || 'N/A',
+        userName: actor?.name || 'Unknown',
+        email: actor?.email || 'N/A',
         role: s.role,
-        deviceLabel: s.deviceLabel,
+        rememberMe: Boolean(s.rememberMe),
+        deviceType: s.deviceType,
+        browserInfo: s.browserInfo,
         ipMasked: s.ipMasked,
         createdAt: new Date(s.createdAt).toISOString(),
         lastActivityAt: new Date(s.lastActivityAt).toISOString(),
@@ -1308,52 +1928,49 @@ async function startServer() {
       };
     });
 
-    // Real, un-faked security status diagnostics
     const httpsActive = isHttpsRequest(req) || process.env.NODE_ENV !== 'production';
     const sessionSecretEnv = isSessionSecretFromEnv();
-    const envAdminKeyConfigured = Boolean(getConfiguredAdminAccessKey());
-    const adminAuthConfigured = envAdminKeyConfigured || Boolean(db.adminBootstrapHash);
     const firebaseStatus = readFirebaseConfigStatus();
     const vapidConfigured = Boolean(process.env.VITE_FIREBASE_VAPID_KEY?.trim());
+    const smtpConfigured = Boolean(validateHttpsUrl(process.env.SMTP_WEBHOOK_URL));
     const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
-    const criticalEventsCount = db.securityEvents.filter(
-      (ev) => ev.severity === 'critical'
-    ).length;
+    const adminMfaEnabled = Boolean(getConfiguredAdminMfaKey()) || Boolean(db.adminAccount?.mfaEnabled);
+    const criticalEventsCount = db.securityEvents.filter((ev) => ev.severity === 'critical').length;
+    const failedLoginsCount = db.loginActivity.filter((l) => l.outcome !== 'success').length;
 
     const securityChecks = [
       {
         id: 'app-security',
-        label: 'Application Security Status',
+        label: 'HTTPS & Transport Security',
         status: httpsActive ? 'secure' : 'critical',
-        statusText: httpsActive ? 'Secure' : 'Critical — HTTPS Missing',
+        statusText: httpsActive ? 'Active' : 'Critical — HTTPS Required',
         detail: httpsActive
-          ? 'Security headers (nosniff, Referrer-Policy, Permissions-Policy) and XSS-safe bindings active.'
+          ? 'Security headers (nosniff, Referrer-Policy, Permissions-Policy) and XSS-safe bindings enforced.'
           : 'Production traffic is not served over HTTPS.',
       },
       {
         id: 'api-security',
-        label: 'API Security Status',
+        label: 'API Protection & Rate Limiting',
         status: 'secure',
-        statusText: 'Secure',
-        detail: `CSRF origin checks, 512kb payload limit, no-store cache headers, and rate limiting (${db.systemSettings.rateLimitMaxPerWindow}/15m) enforced.`,
+        statusText: 'Active',
+        detail: `CSRF origin validation, strict RBAC, 512kb request cap, and sliding-window rate limiter (${db.systemSettings.rateLimitMaxPerWindow}/15m) enabled.`,
       },
       {
         id: 'auth-status',
-        label: 'Authentication Status',
-        status: adminAuthConfigured ? 'secure' : 'warning',
-        statusText: adminAuthConfigured ? 'Active & Enforced' : 'Warning — Setup Incomplete',
-        detail: firebaseStatus.configured
-          ? 'Passwordless user sessions + RBAC admin gate with cryptographic Google RS256 verification and scrypt key hashing.'
-          : 'RBAC admin gate active; Firebase project config not detected.',
+        label: 'Authentication Status (User bcrypt + Admin MFA)',
+        status: adminMfaEnabled ? 'secure' : 'warning',
+        statusText: adminMfaEnabled ? 'Secure (MFA Active)' : 'Warning — Admin MFA Not Set',
+        detail:
+          'User passwords hashed with bcrypt (cost 12); admin login protected by separate credential store and MFA security passkey.',
       },
       {
-        id: 'server-security',
-        label: 'Server Security Status',
+        id: 'session-security',
+        label: 'Session Security & Secret Key',
         status: sessionSecretEnv ? 'secure' : 'warning',
-        statusText: sessionSecretEnv ? 'Secure' : 'Warning — Ephemeral Session Key',
+        statusText: sessionSecretEnv ? 'Secure' : 'Warning — Ephemeral SESSION_SECRET',
         detail: sessionSecretEnv
-          ? 'SESSION_SECRET loaded from server environment variables.'
-          : 'Using runtime cryptographic fallback SESSION_SECRET. Set SESSION_SECRET in server environment for persistent sessions across restarts.',
+          ? 'HttpOnly cookies & HMAC-SHA256 tokens signed with environment SESSION_SECRET.'
+          : 'Using runtime fallback SESSION_SECRET. Configure SESSION_SECRET in server environment for persistent sessions.',
       },
       {
         id: 'database-security',
@@ -1361,47 +1978,82 @@ async function startServer() {
         status: firebaseStatus.configured ? 'secure' : 'not_configured',
         statusText: firebaseStatus.configured
           ? 'Active (Local Atomic Store + Firestore Rules)'
-          : 'Local Store Only (Cloud DB Not Configured)',
+          : 'Local Store Active (Cloud DB Not Configured)',
         detail: firebaseStatus.configured
-          ? `Server store isolated in atomic .data storage; Firestore rules enforced for project ${firebaseStatus.projectId}.`
-          : 'Atomic server file store active; external Firestore database is not configured.',
+          ? `Server store isolated in .data/; Firestore rules enforced on project ${firebaseStatus.projectId}.`
+          : 'Server store runs locally in .data/; external Firestore database is Not Configured.',
       },
       {
-        id: 'push-config',
-        label: 'External Web Push VAPID Relay',
+        id: 'smtp-email',
+        label: 'Email Password Reset Relay (SMTP_WEBHOOK_URL)',
+        status: smtpConfigured ? 'secure' : 'not_configured',
+        statusText: smtpConfigured ? 'Configured' : 'Not Configured',
+        detail: smtpConfigured
+          ? 'Automated password reset emails enabled via configured HTTPS relay.'
+          : 'SMTP_WEBHOOK_URL is Not Configured; reset tokens use admin-assisted or preview link fallback.',
+      },
+      {
+        id: 'push-vapid',
+        label: 'Background Web Push Relay (VAPID)',
         status: vapidConfigured ? 'secure' : 'not_configured',
         statusText: vapidConfigured ? 'Configured' : 'Not Configured',
         detail: vapidConfigured
-          ? 'VITE_FIREBASE_VAPID_KEY configured for background Web Push.'
-          : 'In-app and browser permission notifications active; external VAPID push key is Not Configured.',
+          ? 'VITE_FIREBASE_VAPID_KEY active for background push delivery.'
+          : 'In-app update banners active; external VAPID push relay is Not Configured.',
       },
     ];
 
-    // Masked secrets inventory (NEVER returning actual key values!)
+    const overallSecurityStatus = !httpsActive || criticalEventsCount > 5
+      ? 'critical'
+      : !sessionSecretEnv || !adminMfaEnabled
+      ? 'warning'
+      : 'secure';
+    const overallSecurityLabel =
+      overallSecurityStatus === 'critical'
+        ? 'Critical Action Needed'
+        : overallSecurityStatus === 'warning'
+        ? 'Warning (Check Env Keys)'
+        : 'All Core Protections Active';
+
     const envSecrets = [
       {
         id: 'env-session-secret',
         name: 'SESSION_SECRET',
-        description: 'HMAC-SHA256 signing & AES-256-GCM vault derivation key',
+        description: 'HMAC-SHA256 token signing & AES-256-GCM vault key',
         scope: 'env',
         configured: sessionSecretEnv,
         maskedPreview: sessionSecretEnv
           ? maskSecretValue(process.env.SESSION_SECRET)
-          : 'Not Configured (Runtime Fallback)',
+          : 'Not Configured',
         lastRotatedAt: '',
         lastAccessedAt: new Date().toISOString(),
         rotationCount: 0,
       },
       {
-        id: 'env-admin-access-key',
-        name: 'ADMIN_ACCESS_KEY',
-        description: 'Environment administrator console unlock credential',
+        id: 'env-admin-password',
+        name: 'ADMIN_PASSWORD',
+        description: 'Environment-configured administrator gate password',
         scope: 'env',
-        configured: envAdminKeyConfigured,
-        maskedPreview: envAdminKeyConfigured
-          ? maskSecretValue(getConfiguredAdminAccessKey())
-          : db.adminBootstrapHash
-          ? '•••••••• (Claimed Hash)'
+        configured: Boolean(getConfiguredAdminPassword()),
+        maskedPreview: getConfiguredAdminPassword()
+          ? maskSecretValue(getConfiguredAdminPassword())
+          : db.adminAccount?.passwordHash
+          ? '•••••••• (Bcrypt Store)'
+          : 'Not Configured',
+        lastRotatedAt: '',
+        lastAccessedAt: '',
+        rotationCount: 0,
+      },
+      {
+        id: 'env-admin-mfa',
+        name: 'ADMIN_MFA_KEY',
+        description: 'Administrator MFA security passkey override',
+        scope: 'env',
+        configured: Boolean(getConfiguredAdminMfaKey()),
+        maskedPreview: getConfiguredAdminMfaKey()
+          ? maskSecretValue(getConfiguredAdminMfaKey())
+          : db.adminAccount?.mfaEnabled
+          ? '•••••••• (Stored MFA)'
           : 'Not Configured',
         lastRotatedAt: '',
         lastAccessedAt: '',
@@ -1410,10 +2062,36 @@ async function startServer() {
       {
         id: 'env-admin-email',
         name: 'ADMIN_EMAIL',
-        description: 'Authorized Google identity permitted on /admin',
+        description: 'Authorized administrator identity permitted on /admin',
         scope: 'env',
-        configured: Boolean(process.env.ADMIN_EMAIL?.trim()),
-        maskedPreview: maskEmailPreview(getAdminEmail()),
+        configured: Boolean(process.env.ADMIN_EMAIL?.trim()) || Boolean(db.adminAccount?.email),
+        maskedPreview: maskEmailPreview(db.adminAccount?.email || getAdminEmail()),
+        lastRotatedAt: '',
+        lastAccessedAt: '',
+        rotationCount: 0,
+      },
+      {
+        id: 'env-smtp-webhook',
+        name: 'SMTP_WEBHOOK_URL',
+        description: 'HTTPS relay webhook for automated password reset emails',
+        scope: 'env',
+        configured: smtpConfigured,
+        maskedPreview: smtpConfigured
+          ? maskSecretValue(process.env.SMTP_WEBHOOK_URL)
+          : 'Not Configured',
+        lastRotatedAt: '',
+        lastAccessedAt: '',
+        rotationCount: 0,
+      },
+      {
+        id: 'env-vapid-key',
+        name: 'VITE_FIREBASE_VAPID_KEY',
+        description: 'Web Push VAPID public key for background push notifications',
+        scope: 'env',
+        configured: vapidConfigured,
+        maskedPreview: vapidConfigured
+          ? maskSecretValue(process.env.VITE_FIREBASE_VAPID_KEY)
+          : 'Not Configured',
         lastRotatedAt: '',
         lastAccessedAt: '',
         rotationCount: 0,
@@ -1421,7 +2099,7 @@ async function startServer() {
       {
         id: 'env-gemini-key',
         name: 'GEMINI_API_KEY',
-        description: 'Server-side AI integration key (never exposed to clients)',
+        description: 'Server-side AI integration key (never exposed to browser)',
         scope: 'env',
         configured: geminiConfigured,
         maskedPreview: geminiConfigured
@@ -1445,91 +2123,285 @@ async function startServer() {
       rotationCount: s.rotationCount,
     }));
 
-    // Update status computation
-    const cfg = db.releaseConfig;
-    const isBehind = compareSemver(cfg.currentVersion, CLIENT_APP_VERSION) > 0;
-    const belowMin = compareSemver(CLIENT_APP_VERSION, cfg.minSupportedVersion) < 0;
-    const updateStatus =
-      belowMin || (isBehind && cfg.isMandatory)
-        ? 'mandatory_enforced'
-        : isBehind
-        ? 'update_available'
-        : 'up_to_date';
-
-    const failedLoginsCount = db.loginActivity.filter((l) => l.outcome !== 'success').length;
-
     res.json({
       overview: {
-        totalUsers: db.users.length,
+        totalUsers: normalUsers.length,
         activeUsers: activeUsersCount,
         inactiveUsers: inactiveUsersCount,
-        blockedUsers: blockedUsersCount,
+        suspendedUsers: suspendedUsersCount,
+        newRegistrations7d,
+        totalActiveSessions: activeSessions.length,
         totalDownloads: db.downloadStats.totalDownloads,
         pwaInstalls: db.downloadStats.pwaInstalls,
         apkDownloads: db.downloadStats.apkDownloads,
-        installedAppVersion: CLIENT_APP_VERSION,
-        latestVersion: cfg.currentVersion,
+        usersOnLatestVersion,
+        usersRequiringUpdates,
+        usersOnUnsupportedVersion,
+        currentApplicationVersion: CLIENT_APP_VERSION,
+        latestAvailableVersion: cfg.currentVersion,
         minSupportedVersion: cfg.minSupportedVersion,
-        updateStatus,
+        overallSecurityStatus,
+        overallSecurityLabel,
         lastUpdateDate: cfg.publishedAt,
-        criticalSecurityAlertsCount: criticalEventsCount,
         failedLoginsCount,
-        activeSessionsCount: activeSessions.length,
+        criticalSecurityAlertsCount: criticalEventsCount,
       },
       tracker: {
         versionDistribution,
         platformCounts,
         totalTrackedDevices: trackedDevices.length,
-        trackedDevices: trackedDevices.slice(0, 100),
+        installations: installations.slice(0, 120),
+        trackedDevices: trackedDevices.slice(0, 120),
       },
       users: usersList,
-      loginActivity: db.loginActivity.slice(0, 100),
+      loginActivity: db.loginActivity.slice(0, 150),
       activeSessions,
       securityChecks,
-      securityEvents: db.securityEvents.slice(0, 100),
+      securityEvents: db.securityEvents.slice(0, 150),
       secrets: [...envSecrets, ...vaultSecrets],
       releaseConfig: cfg,
       notificationsFeed: db.notificationsFeed,
-      adminAuditLogs: db.adminAuditLogs.slice(0, 120),
+      notificationChannelStatus: {
+        inAppBanner: true,
+        browserPush: vapidConfigured,
+        smtpEmailRelay: smtpConfigured,
+      },
+      adminAuditLogs: db.adminAuditLogs.slice(0, 150),
       systemSettings: db.systemSettings,
     });
   });
 
-  app.patch('/api/admin/users/:userId/status', requireAdmin, (req: AuthedRequest, res) => {
-    const userId = sanitizeText(req.params.userId, 80);
-    const nextStatus = req.body?.status === 'blocked' ? 'blocked' : 'active';
-    const reason = sanitizeText(req.body?.reason, 200);
+  // Admin Create User
+  app.post('/api/admin/users', requireAdmin, (req: AuthedRequest, res) => {
+    const name = sanitizeText(req.body?.name, 80);
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const status: UserAccountStatus =
+      req.body?.status === 'inactive' || req.body?.status === 'suspended'
+        ? req.body.status
+        : 'active';
+
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Full name must be at least 2 characters.' });
+      return;
+    }
+    if (!email) {
+      res.status(400).json({ error: 'Valid email address is required.' });
+      return;
+    }
+    const pwCheck = validateStrongPassword(password);
+    if (!pwCheck.valid) {
+      res.status(400).json({ error: pwCheck.reason });
+      return;
+    }
+
     const db = loadDb();
-    const target = db.users.find((u) => u.id === userId);
+    if (email === getAdminEmail() || db.users.some((u) => u.email === email)) {
+      res.status(409).json({ error: 'An account with this email already exists.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const user: ServerUser = {
+      id: `USR-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+      name,
+      email,
+      passwordHash: hashPasswordBcrypt(password),
+      avatarUrl: '',
+      role: 'user',
+      status,
+      emailVerified: true,
+      inactivityTimeoutMinutes: db.systemSettings.userSessionTimeoutMinutes || 60,
+      sessionVersion: 1,
+      notificationPrefs: { updates: true, announcements: true, pushEnabled: false },
+      createdAt: nowIso,
+      lastLoginAt: '',
+      lastActiveAt: nowIso,
+      lastSyncedAt: '',
+      loginCount: 0,
+      failedLoginCount: 0,
+      deviceDetails: {
+        deviceType: 'Desktop',
+        osInfo: 'Admin Provisioned',
+        browserInfo: 'Not signed in yet',
+        deviceInfo: 'Provisioned by administrator',
+        installStatus: 'Browser Visit',
+      },
+      appDetails: {
+        installedVersion: CLIENT_APP_VERSION,
+        lastVersionDetectedAt: nowIso,
+        lastActivityAt: nowIso,
+      },
+      versionHistory: [
+        {
+          version: CLIENT_APP_VERSION,
+          detectedAt: nowIso,
+          note: 'Account created by administrator',
+        },
+      ],
+    };
+
+    db.users.push(user);
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
+      action: 'user_created',
+      targetUserId: user.id,
+      affectedUser: user.email,
+      changesMade: `Created user ${user.name} (${user.email}) with status ${status}`,
+      outcome: 'success',
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: nowIso,
+    });
+    saveDb(db);
+    res.status(201).json({ ok: true, userId: user.id });
+  });
+
+  // Admin Edit User (name, email, status)
+  app.patch('/api/admin/users/:userId', requireAdmin, (req: AuthedRequest, res) => {
+    const userId = sanitizeText(req.params.userId, 80);
+    const db = loadDb();
+    const target = db.users.find((u) => u.id === userId && u.role === 'user');
     if (!target) {
       res.status(404).json({ error: 'User not found.' });
       return;
     }
-    if (target.id === req.authCtx!.user.id && nextStatus === 'blocked') {
-      res.status(400).json({ error: 'You cannot block your own active administrator account.' });
-      return;
+
+    const changes: string[] = [];
+    if (typeof req.body?.name === 'string') {
+      const nextName = sanitizeText(req.body.name, 80);
+      if (nextName.length < 2) {
+        res.status(400).json({ error: 'Full name must be at least 2 characters.' });
+        return;
+      }
+      if (nextName !== target.name) {
+        changes.push(`name "${target.name}" -> "${nextName}"`);
+        target.name = nextName;
+      }
     }
 
-    target.status = nextStatus;
-    target.blockedReason = nextStatus === 'blocked' ? reason || 'Suspended by administrator' : '';
-    if (nextStatus === 'blocked') {
-      target.sessionVersion += 1;
-      db.sessions = db.sessions.filter((s) => s.userId !== target.id);
+    if (typeof req.body?.email === 'string') {
+      const nextEmail = normalizeEmail(req.body.email);
+      if (!nextEmail) {
+        res.status(400).json({ error: 'Invalid email address.' });
+        return;
+      }
+      if (nextEmail !== target.email) {
+        if (db.users.some((u) => u.id !== target.id && u.email === nextEmail)) {
+          res.status(409).json({ error: 'Another user already uses that email.' });
+          return;
+        }
+        changes.push(`email "${target.email}" -> "${nextEmail}"`);
+        target.email = nextEmail;
+      }
+    }
+
+    if (typeof req.body?.status === 'string') {
+      const nextStatus: UserAccountStatus =
+        req.body.status === 'suspended'
+          ? 'suspended'
+          : req.body.status === 'inactive'
+          ? 'inactive'
+          : 'active';
+      const reason = sanitizeText(req.body?.statusReason, 200);
+      if (nextStatus !== target.status || reason) {
+        changes.push(`status ${target.status} -> ${nextStatus}`);
+        target.status = nextStatus;
+        target.statusReason = nextStatus === 'active' ? '' : reason || `Marked ${nextStatus} by admin`;
+        if (nextStatus !== 'active') {
+          target.sessionVersion += 1;
+          db.sessions = db.sessions.filter((s) => !(s.userId === target.id && s.role === 'user'));
+        }
+      }
     }
 
     const nowIso = new Date().toISOString();
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
-      actorEmail: req.authCtx!.user.email,
-      actorName: req.authCtx!.user.name,
-      action: nextStatus === 'blocked' ? 'user_blocked' : 'user_unblocked',
-      target: target.email || target.phone || target.name,
-      details:
-        nextStatus === 'blocked'
-          ? `Account blocked (${target.blockedReason})`
-          : 'Account restored to active status',
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
+      action: 'user_updated',
+      targetUserId: target.id,
+      affectedUser: target.email,
+      changesMade: changes.length > 0 ? changes.join('; ') : 'Updated user details',
+      outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: nowIso,
+    });
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
+  // Admin Initiate Password Reset for User
+  app.post(
+    '/api/admin/users/:userId/reset-password',
+    requireAdmin,
+    async (req: AuthedRequest, res) => {
+      const userId = sanitizeText(req.params.userId, 80);
+      const db = loadDb();
+      const target = db.users.find((u) => u.id === userId && u.role === 'user');
+      if (!target) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+
+      const dispatch = await createAndMaybeDispatchResetLink(db, target, req);
+      appendAdminAudit(db, {
+        id: crypto.randomUUID(),
+        adminId: req.authCtx!.adminId,
+        actorEmail: req.authCtx!.actorEmail,
+        actorName: req.authCtx!.actorName,
+        action: 'admin_initiated_password_reset',
+        targetUserId: target.id,
+        affectedUser: target.email,
+        changesMade: dispatch.emailSent
+          ? 'Sent password reset email to user'
+          : 'Generated 30-minute single-use password reset link',
+        outcome: 'success',
+        ipMasked: maskIpAddress(getClientIp(req)),
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+
+      res.json({
+        ok: true,
+        emailDeliveryConfigured: dispatch.emailDeliveryConfigured,
+        emailSent: dispatch.emailSent,
+        resetLink: dispatch.resetLink,
+      });
+    }
+  );
+
+  // Admin Delete User
+  app.delete('/api/admin/users/:userId', requireAdmin, (req: AuthedRequest, res) => {
+    const userId = sanitizeText(req.params.userId, 80);
+    const db = loadDb();
+    const target = db.users.find((u) => u.id === userId && u.role === 'user');
+    if (!target) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    db.users = db.users.filter((u) => u.id !== target.id);
+    db.sessions = db.sessions.filter((s) => !(s.userId === target.id && s.role === 'user'));
+    db.resetChallenges = db.resetChallenges.filter((c) => c.userId !== target.id);
+    delete db.userLists[target.id];
+
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
+      action: 'user_deleted',
+      targetUserId: target.id,
+      affectedUser: target.email,
+      changesMade: `Permanently deleted user ${target.name} (${target.email}) and isolated data`,
+      outcome: 'success',
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: new Date().toISOString(),
     });
     saveDb(db);
     res.json({ ok: true });
@@ -1541,7 +2413,7 @@ async function startServer() {
     (req: AuthedRequest, res) => {
       const userId = sanitizeText(req.params.userId, 80);
       const db = loadDb();
-      const target = db.users.find((u) => u.id === userId);
+      const target = db.users.find((u) => u.id === userId && u.role === 'user');
       if (!target) {
         res.status(404).json({ error: 'User not found.' });
         return;
@@ -1549,16 +2421,19 @@ async function startServer() {
 
       target.sessionVersion += 1;
       const before = db.sessions.length;
-      db.sessions = db.sessions.filter((s) => s.userId !== target.id);
+      db.sessions = db.sessions.filter((s) => !(s.userId === target.id && s.role === 'user'));
       const revokedCount = before - db.sessions.length;
 
       appendAdminAudit(db, {
         id: crypto.randomUUID(),
-        actorEmail: req.authCtx!.user.email,
-        actorName: req.authCtx!.user.name,
+        adminId: req.authCtx!.adminId,
+        actorEmail: req.authCtx!.actorEmail,
+        actorName: req.authCtx!.actorName,
         action: 'sessions_revoked',
-        target: target.email || target.phone || target.name,
-        details: `Terminated ${revokedCount} active session(s)`,
+        targetUserId: target.id,
+        affectedUser: target.email,
+        changesMade: `Force terminated ${revokedCount} active session(s)`,
+        outcome: 'success',
         ipMasked: maskIpAddress(getClientIp(req)),
         timestamp: new Date().toISOString(),
       });
@@ -1576,17 +2451,19 @@ async function startServer() {
       return;
     }
     if (targetSession.tokenHash === req.authCtx!.session.tokenHash) {
-      res.status(400).json({ error: 'Use Logout to end your current admin session.' });
+      res.status(400).json({ error: 'Use Logout to end your own active admin session.' });
       return;
     }
     db.sessions = db.sessions.filter((s) => s.tokenHash !== targetSession.tokenHash);
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
-      actorEmail: req.authCtx!.user.email,
-      actorName: req.authCtx!.user.name,
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
       action: 'session_terminated',
-      target: prefix,
-      details: `Terminated session on ${targetSession.deviceLabel}`,
+      affectedUser: targetSession.userId,
+      changesMade: `Terminated session (${prefix}) on ${targetSession.deviceLabel}`,
+      outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: new Date().toISOString(),
     });
@@ -1605,6 +2482,8 @@ async function startServer() {
     const announcementBody = sanitizeText(req.body?.announcementBody, 500);
     const apkRaw = sanitizeText(req.body?.apkDownloadUrl, 500);
     const apkDownloadUrl = apkRaw ? validateHttpsUrl(apkRaw) : '';
+    const iosRaw = sanitizeText(req.body?.iosStoreUrl, 500);
+    const iosStoreUrl = iosRaw ? validateHttpsUrl(iosRaw) : '';
     const apkSha256 = sanitizeText(req.body?.apkSha256, 80);
 
     if (!isValidSemver(currentVersion) || !isValidSemver(minSupportedVersion)) {
@@ -1618,7 +2497,11 @@ async function startServer() {
       return;
     }
     if (apkRaw && !apkDownloadUrl) {
-      res.status(400).json({ error: 'APK download link must be a valid public HTTPS URL.' });
+      res.status(400).json({ error: 'APK / Play Store download link must be a valid public HTTPS URL.' });
+      return;
+    }
+    if (iosRaw && !iosStoreUrl) {
+      res.status(400).json({ error: 'iOS App Store link must be a valid public HTTPS URL.' });
       return;
     }
     if (!isValidSha256(apkSha256)) {
@@ -1639,12 +2522,12 @@ async function startServer() {
       announcementBody,
       apkDownloadUrl,
       apkSha256: apkSha256.toLowerCase(),
+      iosStoreUrl,
       publishedAt: nowIso,
-      publishedBy: req.authCtx!.user.email || req.authCtx!.user.name,
+      publishedBy: req.authCtx!.actorEmail,
     };
 
-    const publishNotification = Boolean(req.body?.publishNotification);
-    if (publishNotification) {
+    if (req.body?.publishNotification) {
       db.notificationsFeed.unshift({
         id: crypto.randomUUID(),
         type: isMandatory ? 'mandatory_update' : 'optional_update',
@@ -1657,28 +2540,17 @@ async function startServer() {
           'A new version of Mana Grocery is available with improvements and security fixes.',
         createdAt: nowIso,
       });
-      db.notificationsFeed = db.notificationsFeed.slice(0, 40);
-    }
-
-    if (announcementTitle && announcementBody) {
-      db.notificationsFeed.unshift({
-        id: crypto.randomUUID(),
-        type: 'announcement',
-        version: currentVersion,
-        title: announcementTitle,
-        body: announcementBody,
-        createdAt: nowIso,
-      });
-      db.notificationsFeed = db.notificationsFeed.slice(0, 40);
+      db.notificationsFeed = db.notificationsFeed.slice(0, 50);
     }
 
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
-      actorEmail: req.authCtx!.user.email,
-      actorName: req.authCtx!.user.name,
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
       action: 'publish_release',
-      target: `v${currentVersion}`,
-      details: `${isMandatory ? 'Mandatory' : 'Optional'} release published (min v${minSupportedVersion})`,
+      changesMade: `Published v${currentVersion} (${isMandatory ? 'Mandatory' : 'Optional'}, min v${minSupportedVersion})`,
+      outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: nowIso,
     });
@@ -1689,12 +2561,17 @@ async function startServer() {
   app.post('/api/admin/notifications', requireAdmin, (req: AuthedRequest, res) => {
     const title = sanitizeText(req.body?.title, 140);
     const body = sanitizeText(req.body?.body, 500);
-    const type: 'optional_update' | 'mandatory_update' | 'announcement' =
-      req.body?.type === 'mandatory_update'
-        ? 'mandatory_update'
-        : req.body?.type === 'optional_update'
-        ? 'optional_update'
-        : 'announcement';
+    const allowedTypes: BroadcastNotificationType[] = [
+      'optional_update',
+      'mandatory_update',
+      'security_alert',
+      'maintenance',
+      'announcement',
+      'user_message',
+    ];
+    const type: BroadcastNotificationType = allowedTypes.includes(req.body?.type)
+      ? req.body.type
+      : 'announcement';
 
     if (title.length < 3 || body.length < 5) {
       res.status(400).json({ error: 'Notification title and message are required.' });
@@ -1712,9 +2589,9 @@ async function startServer() {
       createdAt: nowIso,
     };
     db.notificationsFeed.unshift(event);
-    db.notificationsFeed = db.notificationsFeed.slice(0, 40);
+    db.notificationsFeed = db.notificationsFeed.slice(0, 50);
 
-    if (type === 'announcement') {
+    if (type === 'announcement' || type === 'security_alert' || type === 'maintenance') {
       db.releaseConfig.announcementTitle = title;
       db.releaseConfig.announcementBody = body;
       db.releaseConfig.publishedAt = nowIso;
@@ -1722,11 +2599,12 @@ async function startServer() {
 
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
-      actorEmail: req.authCtx!.user.email,
-      actorName: req.authCtx!.user.name,
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
       action: 'publish_notification',
-      target: title,
-      details: `Broadcasted ${type} notification`,
+      changesMade: `Broadcasted ${type}: "${title}"`,
+      outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: nowIso,
     });
@@ -1740,11 +2618,12 @@ async function startServer() {
     db.notificationsFeed = db.notificationsFeed.filter((n) => n.id !== id);
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
-      actorEmail: req.authCtx!.user.email,
-      actorName: req.authCtx!.user.name,
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
       action: 'delete_notification',
-      target: id,
-      details: 'Removed notification from broadcast feed',
+      changesMade: `Deleted notification ${id}`,
+      outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: new Date().toISOString(),
     });
@@ -1778,11 +2657,12 @@ async function startServer() {
 
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
-      actorEmail: req.authCtx!.user.email,
-      actorName: req.authCtx!.user.name,
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
       action: 'secret_rotated',
-      target: secret.name,
-      details: `Rotated backend vault secret (rotation #${secret.rotationCount}; value masked)`,
+      changesMade: `Rotated backend vault secret ${secret.name} (#${secret.rotationCount})`,
+      outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: nowIso,
     });
@@ -1790,14 +2670,13 @@ async function startServer() {
       id: crypto.randomUUID(),
       severity: 'info',
       category: 'secrets',
-      message: `Vault secret ${secret.name} rotated by administrator`,
-      actor: req.authCtx!.user.email,
+      message: `Vault secret ${secret.name} rotated by admin`,
+      actor: req.authCtx!.actorEmail,
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: nowIso,
     });
     saveDb(db);
 
-    // NEVER return the unmasked secret value
     res.json({
       ok: true,
       secret: {
@@ -1833,13 +2712,29 @@ async function startServer() {
       db.systemSettings.enableUsageTelemetry = req.body.enableUsageTelemetry;
     }
 
+    // Optional Admin MFA Passkey rotation (cannot set empty)
+    if (typeof req.body?.newMfaPasskey === 'string' && req.body.newMfaPasskey.trim()) {
+      const mfaVal = req.body.newMfaPasskey.trim();
+      if (mfaVal.length < 6 || mfaVal.length > 64) {
+        res.status(400).json({ error: 'MFA Security Passkey must be 6–64 characters.' });
+        return;
+      }
+      if (db.adminAccount) {
+        const { hash, salt } = hashSecret(mfaVal);
+        db.adminAccount.passkeyHash = hash;
+        db.adminAccount.passkeySalt = salt;
+        db.adminAccount.mfaEnabled = true;
+      }
+    }
+
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
-      actorEmail: req.authCtx!.user.email,
-      actorName: req.authCtx!.user.name,
+      adminId: req.authCtx!.adminId,
+      actorEmail: req.authCtx!.actorEmail,
+      actorName: req.authCtx!.actorName,
       action: 'settings_updated',
-      target: 'System Settings',
-      details: `Updated timeouts & security policies (admin idle ${db.systemSettings.adminSessionTimeoutMinutes}m, rate limit ${db.systemSettings.rateLimitMaxPerWindow}/15m)`,
+      changesMade: `Updated session/security settings (user idle ${db.systemSettings.userSessionTimeoutMinutes}m, admin idle ${db.systemSettings.adminSessionTimeoutMinutes}m, rate limit ${db.systemSettings.rateLimitMaxPerWindow}/15m)`,
+      outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: new Date().toISOString(),
     });

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import bcrypt from 'bcryptjs';
 
 const FALLBACK_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
@@ -18,12 +19,30 @@ export function getAdminEmail(): string {
   return (process.env.ADMIN_EMAIL?.trim() || 'webistehosting@gmail.com').toLowerCase();
 }
 
-export function getConfiguredAdminAccessKey(): string {
+export function getConfiguredAdminPassword(): string {
   return (
+    process.env.ADMIN_PASSWORD?.trim() ||
     process.env.ADMIN_ACCESS_KEY?.trim() ||
     process.env.ADMIN_PASSCODE?.trim() ||
     ''
   );
+}
+
+export function getConfiguredAdminMfaKey(): string {
+  return process.env.ADMIN_MFA_KEY?.trim() || '';
+}
+
+export function hashPasswordBcrypt(plain: string): string {
+  return bcrypt.hashSync(plain, 12);
+}
+
+export function verifyPasswordBcrypt(plain: string, hash: string): boolean {
+  if (!plain || !hash) return false;
+  try {
+    return bcrypt.compareSync(plain, hash);
+  } catch {
+    return false;
+  }
 }
 
 export function hashSecret(plain: string, existingSalt?: string): { hash: string; salt: string } {
@@ -61,32 +80,40 @@ export function normalizeEmail(value: unknown): string {
   return emailRegex.test(s) ? s : '';
 }
 
-export function normalizePhone(value: unknown): string {
-  const raw = sanitizeText(value, 30).replace(/[\s\-().]/g, '');
-  if (!raw) return '';
-  if (/^[6-9]\d{9}$/.test(raw)) {
-    return `+91${raw}`;
+export function validateStrongPassword(password: unknown): { valid: boolean; reason?: string } {
+  if (typeof password !== 'string') {
+    return { valid: false, reason: 'Password is required.' };
   }
-  if (/^\+[1-9]\d{7,14}$/.test(raw)) {
-    return raw;
+  if (password.length < 8 || password.length > 128) {
+    return { valid: false, reason: 'Password must be between 8 and 128 characters.' };
   }
-  return '';
-}
-
-export function validateAdminKeyStrength(key: unknown): { valid: boolean; reason?: string } {
-  if (typeof key !== 'string') {
-    return { valid: false, reason: 'Admin access key is required.' };
+  if (!/[A-Z]/.test(password)) {
+    return { valid: false, reason: 'Password must include at least one uppercase letter.' };
   }
-  if (key.length < 10 || key.length > 128) {
-    return { valid: false, reason: 'Admin access key must be between 10 and 128 characters.' };
+  if (!/[a-z]/.test(password)) {
+    return { valid: false, reason: 'Password must include at least one lowercase letter.' };
   }
-  if (!/[A-Za-z]/.test(key) || !/\d/.test(key)) {
+  if (!/\d/.test(password)) {
+    return { valid: false, reason: 'Password must include at least one number.' };
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
     return {
       valid: false,
-      reason: 'Admin access key must include both letters and numbers.',
+      reason: 'Password must include at least one special character (e.g. !@#$%).',
     };
   }
   return { valid: true };
+}
+
+export function sanitizeAvatarUrl(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 200000) return '';
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return validateHttpsUrl(trimmed);
 }
 
 export function isValidSemver(version: unknown): version is string {
@@ -158,7 +185,6 @@ export function maskIpAddress(ip: string): string {
   return clean;
 }
 
-// AES-256-GCM encryption for backend-stored integration secrets
 function deriveVaultKey(): Buffer {
   return crypto.createHash('sha256').update(getSessionSecret()).digest();
 }
@@ -195,7 +221,7 @@ export function checkRateLimit(key: string, maxRequests: number, windowMs: numbe
   return true;
 }
 
-// Cryptographic Firebase Google ID Token RS256 verification
+// Cryptographic Firebase Google ID Token RS256 verification (for optional Admin MFA)
 let cachedCerts: Record<string, string> = {};
 let certsExpiresAt = 0;
 
@@ -220,7 +246,7 @@ async function fetchGoogleSecureTokenCerts(): Promise<Record<string, string>> {
     'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
   );
   if (!resp.ok) {
-    throw new Error('Unable to fetch Google public verification certificates.');
+    throw new Error('Unable to fetch Google verification certificates.');
   }
   const certs = (await resp.json()) as Record<string, string>;
   const cc = resp.headers.get('cache-control') || '';
@@ -278,7 +304,7 @@ export async function verifyFirebaseGoogleIdToken(idToken: string): Promise<{
   verifier.end();
   const signatureValid = verifier.verify(certPem, Buffer.from(signatureB64, 'base64url'));
   if (!signatureValid) {
-    throw new Error('Invalid token cryptographic signature.');
+    throw new Error('Invalid token signature.');
   }
 
   const nowSec = Math.floor(Date.now() / 1000);

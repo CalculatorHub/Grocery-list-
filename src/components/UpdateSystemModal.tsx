@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Clock, Download, RefreshCw, ShieldAlert } from 'lucide-react';
+import { ArrowUpCircle, Clock, Download, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react';
 import { VersionCheckResult } from '../types/appSecurity';
 import { LanguageCode } from '../types/grocery';
 
@@ -81,9 +81,13 @@ export function UpdateSystemModal({
           {(versionInfo.releaseNotesEn || versionInfo.releaseNotesTe) && (
             <div className="text-xs text-[#425749] dark:text-[#b2c7b9] bg-[#f8faf8] dark:bg-[#16241c] rounded-xl p-3 border border-[#dce5dd] dark:border-[#24372c]">
               <p className="font-semibold text-[#142018] dark:text-[#e7efe9] mb-1">
-                What’s in v{versionInfo.latestVersion}:
+                What’s New in v{versionInfo.latestVersion}:
               </p>
-              <p>{lang === 'te' && versionInfo.releaseNotesTe ? versionInfo.releaseNotesTe : versionInfo.releaseNotesEn}</p>
+              <p>
+                {lang === 'te' && versionInfo.releaseNotesTe
+                  ? versionInfo.releaseNotesTe
+                  : versionInfo.releaseNotesEn}
+              </p>
             </div>
           )}
 
@@ -102,8 +106,8 @@ export function UpdateSystemModal({
                 {isUpdating
                   ? 'Updating & Verifying...'
                   : lang === 'te'
-                  ? 'ఇప్పుడే అప్‌డేట్ చేయండి (Update Application)'
-                  : 'Update Application'}
+                  ? 'ఇప్పుడే అప్‌డేట్ చేయండి (Update Now)'
+                  : 'Update Now'}
               </span>
             </button>
 
@@ -115,7 +119,19 @@ export function UpdateSystemModal({
                 className="min-h-[44px] w-full px-4 rounded-xl border border-[#b9d9c6] dark:border-[#2a593f] text-[#146c43] dark:text-[#44c783] text-xs font-semibold inline-flex items-center justify-center gap-2"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
-                <span>Download Latest Android APK (v{versionInfo.latestVersion})</span>
+                <span>Android APK / Play Store (v{versionInfo.latestVersion})</span>
+              </a>
+            )}
+
+            {versionInfo.iosStoreUrl && (
+              <a
+                href={versionInfo.iosStoreUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] w-full px-4 rounded-xl border border-[#b9d9c6] dark:border-[#2a593f] text-[#146c43] dark:text-[#44c783] text-xs font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                <span>iOS App Store Update (v{versionInfo.latestVersion})</span>
               </a>
             )}
           </div>
@@ -149,14 +165,16 @@ export function UpdateSystemModal({
           </span>
           <div>
             <h3 className="text-base font-bold text-[#142018] dark:text-[#e7efe9]">
-              {lang === 'te' ? 'కొత్త అప్‌డేట్ అందుబాటులో ఉంది! (New Update Available!)' : 'New Update Available!'}
+              {lang === 'te'
+                ? 'కొత్త అప్‌డేట్ అందుబాటులో ఉంది! (New Update Available!)'
+                : 'New Update Available!'}
             </h3>
             <p className="text-xs sm:text-sm text-[#425749] dark:text-[#b2c7b9] mt-0.5 leading-relaxed">
               {lang === 'te'
                 ? 'మన సరుకులు యాప్ కొత్త వెర్షన్ అందుబాటులో ఉంది. కొత్త ఫీచర్లు మరియు భద్రతా మెరుగుదలల కోసం అప్‌డేట్ చేయండి.'
                 : 'A new version of Mana Grocery is available. Please update to enjoy the latest features, security improvements, and bug fixes.'}
             </p>
-            <div className="flex flex-wrap items-center gap-3 mt-2 text-xs font-mono">
+            <div className="flex flex-wrap items-center gap-2.5 mt-2 text-xs font-mono">
               <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#193023] border border-[#cde6d5] dark:border-[#2a593f] text-[#526658] dark:text-[#96ab9c]">
                 Current: v{versionInfo.installedVersion}
               </span>
@@ -165,11 +183,12 @@ export function UpdateSystemModal({
               </span>
             </div>
             {(versionInfo.releaseNotesEn || versionInfo.releaseNotesTe) && (
-              <p className="text-xs text-[#425749] dark:text-[#b2c7b9] mt-2">
+              <div className="mt-2 rounded-xl bg-white/80 dark:bg-[#182c21] border border-[#cde6d5] dark:border-[#2a593f] px-3 py-2 text-xs text-[#425749] dark:text-[#b2c7b9]">
+                <strong className="text-[#142018] dark:text-[#e7efe9]">What’s New: </strong>
                 {lang === 'te' && versionInfo.releaseNotesTe
                   ? versionInfo.releaseNotesTe
                   : versionInfo.releaseNotesEn}
-              </p>
+              </div>
             )}
           </div>
         </div>
@@ -212,7 +231,7 @@ export function UpdateSystemModal({
             className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#182920] border border-[#cde6d5] dark:border-[#2a593f] text-[#146c43] dark:text-[#44c783] text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
-            <span>APK</span>
+            <span>APK / Store</span>
           </a>
         )}
       </div>

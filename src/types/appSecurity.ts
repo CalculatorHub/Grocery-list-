@@ -6,20 +6,52 @@ export interface NotificationPrefs {
   pushEnabled: boolean;
 }
 
-export interface SimpleAccountUser {
+export type DeviceTypeLabel = 'Android' | 'iOS' | 'Desktop';
+export type InstallStatusLabel = 'PWA Installed' | 'Browser Visit';
+export type UserAccountStatus = 'active' | 'inactive' | 'suspended';
+export type UserUpdateStatus = 'up_to_date' | 'update_available' | 'update_required';
+
+export interface UserDeviceDetails {
+  deviceType: DeviceTypeLabel;
+  osInfo: string;
+  browserInfo: string;
+  deviceInfo: string;
+  installStatus: InstallStatusLabel;
+}
+
+export interface UserVersionHistoryEntry {
+  version: string;
+  detectedAt: string;
+  note: string;
+}
+
+export interface UserAccountProfile {
   id: string;
   name: string;
   email: string;
-  phone: string;
-  authMethod: 'quick' | 'google' | 'admin-key';
+  avatarUrl: string;
+  emailVerified: boolean;
+  status: UserAccountStatus;
   notificationPrefs: NotificationPrefs;
   createdAt: string;
   lastLoginAt: string;
+  lastActiveAt: string;
+  lastSyncedAt: string;
+  installedVersion: string;
+  deviceDetails: UserDeviceDetails;
 }
+
+export type BroadcastNotificationType =
+  | 'optional_update'
+  | 'mandatory_update'
+  | 'security_alert'
+  | 'maintenance'
+  | 'announcement'
+  | 'user_message';
 
 export interface ReleaseNotificationEvent {
   id: string;
-  type: 'optional_update' | 'mandatory_update' | 'announcement';
+  type: BroadcastNotificationType;
   version: string;
   title: string;
   body: string;
@@ -40,6 +72,7 @@ export interface VersionCheckResult {
   announcementBody: string;
   apkDownloadUrl: string;
   apkSha256: string;
+  iosStoreUrl: string;
   publishedAt: string;
   notificationsFeed: ReleaseNotificationEvent[];
 }
@@ -55,6 +88,7 @@ export interface ReleaseConfigPayload {
   announcementBody: string;
   apkDownloadUrl: string;
   apkSha256: string;
+  iosStoreUrl: string;
   publishedAt?: string;
   publishedBy?: string;
 }
@@ -73,27 +107,39 @@ export interface AdminManagedUser {
   id: string;
   name: string;
   email: string;
-  phone: string;
-  authMethod: 'quick' | 'google' | 'admin-key';
-  role: 'user' | 'admin';
-  status: 'active' | 'blocked';
-  blockedReason: string;
+  avatarUrl: string;
+  status: UserAccountStatus;
+  statusReason: string;
+  emailVerified: boolean;
   createdAt: string;
   lastLoginAt: string;
-  lastDeviceLabel: string;
+  lastActiveAt: string;
+  lastSyncedAt: string;
   loginCount: number;
+  failedLoginCount: number;
   activeSessionsCount: number;
-  isCurrentlyActive: boolean;
+  deviceDetails: UserDeviceDetails;
+  installedVersion: string;
+  latestVersion: string;
+  minSupportedVersion: string;
+  lastVersionDetectedAt: string;
+  lastActivityAt: string;
+  updateStatus: UserUpdateStatus;
+  versionHistory: UserVersionHistoryEntry[];
+  savedMonthsCount: number;
 }
 
 export interface AdminLoginActivity {
   id: string;
   userId?: string;
-  identifier: string;
   userName: string;
-  method: 'quick' | 'google' | 'admin-key';
-  outcome: 'success' | 'failed' | 'blocked';
+  email: string;
+  role: 'user' | 'admin';
+  outcome: 'success' | 'failed' | 'suspended';
+  suspicious?: boolean;
   reason?: string;
+  deviceType: DeviceTypeLabel;
+  browserInfo: string;
   deviceLabel: string;
   ipMasked: string;
   timestamp: string;
@@ -103,9 +149,11 @@ export interface AdminActiveSession {
   sessionPrefix: string;
   userId: string;
   userName: string;
-  userContact: string;
+  email: string;
   role: 'user' | 'admin';
-  deviceLabel: string;
+  rememberMe: boolean;
+  deviceType: DeviceTypeLabel;
+  browserInfo: string;
   ipMasked: string;
   createdAt: string;
   lastActivityAt: string;
@@ -124,11 +172,14 @@ export interface AdminSecurityEvent {
 
 export interface AdminAuditLog {
   id: string;
+  adminId: string;
   actorEmail: string;
   actorName: string;
   action: string;
-  target: string;
-  details: string;
+  targetUserId?: string;
+  affectedUser?: string;
+  changesMade: string;
+  outcome: 'success' | 'failure';
   ipMasked: string;
   timestamp: string;
 }
@@ -145,6 +196,18 @@ export interface AdminMaskedSecret {
   rotationCount: number;
 }
 
+export interface AdminInstallationRecord {
+  key: string;
+  userId: string | null;
+  userName: string;
+  deviceType: DeviceTypeLabel;
+  channel: 'pwa' | 'apk';
+  version: string;
+  installedAt: string;
+  lastActiveAt: string;
+  lastVersionDetected: string;
+}
+
 export interface AdminSystemSettings {
   userSessionTimeoutMinutes: number;
   adminSessionTimeoutMinutes: number;
@@ -158,29 +221,40 @@ export interface AdminDashboardData {
     totalUsers: number;
     activeUsers: number;
     inactiveUsers: number;
-    blockedUsers: number;
+    suspendedUsers: number;
+    newRegistrations7d: number;
+    totalActiveSessions: number;
     totalDownloads: number;
     pwaInstalls: number;
     apkDownloads: number;
-    installedAppVersion: string;
-    latestVersion: string;
+    usersOnLatestVersion: number;
+    usersRequiringUpdates: number;
+    usersOnUnsupportedVersion: number;
+    currentApplicationVersion: string;
+    latestAvailableVersion: string;
     minSupportedVersion: string;
-    updateStatus: 'up_to_date' | 'update_available' | 'mandatory_enforced';
+    overallSecurityStatus: SecurityIndicatorStatus;
+    overallSecurityLabel: string;
     lastUpdateDate: string;
-    criticalSecurityAlertsCount: number;
     failedLoginsCount: number;
-    activeSessionsCount: number;
+    criticalSecurityAlertsCount: number;
   };
   tracker: {
     versionDistribution: Record<string, number>;
     platformCounts: Record<string, number>;
     totalTrackedDevices: number;
+    installations: AdminInstallationRecord[];
     trackedDevices: Array<{
       deviceHash: string;
+      userId: string | null;
+      userName: string;
+      deviceType: DeviceTypeLabel;
+      osInfo: string;
+      browserInfo: string;
+      installStatus: InstallStatusLabel;
       version: string;
-      platform: string;
+      firstSeenAt: string;
       lastSeenAt: string;
-      active: boolean;
     }>;
   };
   users: AdminManagedUser[];
@@ -191,14 +265,21 @@ export interface AdminDashboardData {
   secrets: AdminMaskedSecret[];
   releaseConfig: ReleaseConfigPayload;
   notificationsFeed: ReleaseNotificationEvent[];
+  notificationChannelStatus: {
+    inAppBanner: boolean;
+    browserPush: boolean;
+    smtpEmailRelay: boolean;
+  };
   adminAuditLogs: AdminAuditLog[];
   systemSettings: AdminSystemSettings;
 }
 
 export interface AdminAuthStatus {
   authenticated: boolean;
-  adminProfile: { name: string; email: string } | null;
-  hasEnvAccessKey: boolean;
+  adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean } | null;
+  hasEnvPassword: boolean;
+  hasEnvMfa: boolean;
   needsFirstRunSetup: boolean;
+  mfaRequired: boolean;
   authorizedEmailHint: string;
 }

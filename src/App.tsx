@@ -18,18 +18,18 @@ import { CustomItemModal } from './components/CustomItemModal';
 import { HomeView } from './components/HomeView';
 import { MyListView } from './components/MyListView';
 import { PrintableSheet } from './components/PrintableSheet';
+import { ProfileView } from './components/ProfileView';
 import { ShareListModal } from './components/ShareListModal';
 import { ShoppingModeView } from './components/ShoppingModeView';
 import { UpdateSystemModal } from './components/UpdateSystemModal';
-import { UserAccountModal } from './components/UserAccountModal';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { auth, googleProvider } from './firebase';
 import {
   checkApplicationVersion,
+  checkinDeviceTelemetry,
   fetchCurrentSession,
   fetchUserCloudList,
   registerInactivityHandler,
-  reportDeviceVersion,
   saveUserCloudList,
   sendSessionHeartbeat,
 } from './services/apiClient';
@@ -43,7 +43,7 @@ import {
 import {
   CLIENT_APP_VERSION,
   NotificationPrefs,
-  SimpleAccountUser,
+  UserAccountProfile,
   VersionCheckResult,
 } from './types/appSecurity';
 import {
@@ -84,12 +84,28 @@ import {
 } from './utils/storage';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [resetToken, setResetToken] = useState<string | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('resetToken');
+    } catch {
+      return null;
+    }
+  });
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('resetToken')) return 'profile';
+    } catch {
+      // ignore
+    }
+    return 'home';
+  });
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [monthKey, setMonthKey] = useState<string>(() => getCurrentMonthKey());
   const [monthlyBudget, setMonthlyBudget] = useState<number>(() =>
-    getMonthlyBudget(getCurrentMonthKey())
+    getMonthlyBudget(getCurrentMonthKey(), null)
   );
   const [lang, setLang] = useState<LanguageCode>(() => getLanguagePreference());
   const [isDark, setIsDark] = useState<boolean>(() => getDarkModePreference());
@@ -100,7 +116,6 @@ export default function App() {
     const p = window.location.pathname;
     return p === '/admin' || p.startsWith('/admin/');
   });
-  const [isAccountModalOpen, setIsAccountModalOpen] = useState<boolean>(false);
   const [isShoppingMode, setIsShoppingMode] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -112,8 +127,8 @@ export default function App() {
     getLocalNotificationPrefs()
   );
 
-  // Simple Passwordless User Account state
-  const [accountUser, setAccountUser] = useState<SimpleAccountUser | null>(null);
+  // Authenticated User Account state
+  const [accountUser, setAccountUser] = useState<UserAccountProfile | null>(null);
   const lastHeartbeatRef = useRef<number>(0);
 
   useEffect(() => {
@@ -189,15 +204,16 @@ export default function App() {
     saveDarkModePreference(isDark);
   }, [isDark]);
 
-  // Load local items & budget whenever monthKey changes
+  // Load isolated local items & budget whenever monthKey or signed-in user changes
+  const accountScopeId = accountUser?.id || null;
   useEffect(() => {
-    const result = getStoredItems(monthKey);
+    const result = getStoredItems(monthKey, accountScopeId);
     setLocalItems(result.items);
-    setMonthlyBudget(getMonthlyBudget(monthKey));
+    setMonthlyBudget(getMonthlyBudget(monthKey, accountScopeId));
     if (result.error) {
       showToast('లిస్ట్ లోడ్ చేయలేకపోయాము. / Unable to load list.');
     }
-  }, [monthKey, showToast]);
+  }, [accountScopeId, monthKey, showToast]);
 
   useEffect(() => {
     return () => {
@@ -249,20 +265,9 @@ export default function App() {
     void handleCheckUpdatesNow();
   });
 
-  // Startup: report anonymous device version, check successful update, check server version & session
+  // Startup: check successful update, fetch session, report version & device telemetry
   useEffect(() => {
     try {
-      let deviceId = localStorage.getItem('manaGrocery_device_id');
-      if (!deviceId) {
-        deviceId = createUniqueId();
-        localStorage.setItem('manaGrocery_device_id', deviceId);
-      }
-      const isStandalone =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-      const platform = isStandalone ? 'pwa-standalone' : 'web';
-      void reportDeviceVersion(deviceId, CLIENT_APP_VERSION, platform).catch(() => {});
-
       const prevVer = localStorage.getItem('manaGrocery_last_version');
       if (prevVer && prevVer !== CLIENT_APP_VERSION) {
         showToast(
@@ -291,6 +296,9 @@ export default function App() {
       })
       .catch(() => {
         // Not logged in
+      })
+      .finally(() => {
+        void checkinDeviceTelemetry(CLIENT_APP_VERSION).catch(() => {});
       });
   }, [handleCheckUpdatesNow, isAdminRoute, lang, showToast]);
 
@@ -320,7 +328,7 @@ export default function App() {
     };
   }, [accountUser, isAdminRoute]);
 
-  // Protected cloud list merge/restore on login or month change (preserves all local lists)
+  // Protected cloud list restore/sync scoped strictly to the signed-in user
   useEffect(() => {
     if (!accountUser || activeSharedList || isAdminRoute) return;
     let cancelled = false;
@@ -328,10 +336,10 @@ export default function App() {
     void fetchUserCloudList(monthKey)
       .then(({ record }) => {
         if (cancelled || !record) return;
-        const currentLocal = getStoredItems(monthKey).items;
+        const currentLocal = getStoredItems(monthKey, accountUser.id).items;
         if (currentLocal.length === 0 && record.items.length > 0) {
-          saveStoredItems(monthKey, record.items);
-          saveMonthlyBudget(monthKey, record.monthlyBudget);
+          saveStoredItems(monthKey, record.items, accountUser.id);
+          saveMonthlyBudget(monthKey, record.monthlyBudget, accountUser.id);
           setLocalItems(record.items);
           setMonthlyBudget(record.monthlyBudget);
         }
@@ -467,7 +475,7 @@ export default function App() {
 
   const persistLocalItems = useCallback(
     (nextItems: GroceryItem[]): boolean => {
-      const ok = saveStoredItems(monthKey, nextItems);
+      const ok = saveStoredItems(monthKey, nextItems, accountScopeId);
       if (!ok) {
         showToast('సేవ్ చేయలేకపోయాము! / Unable to save. Check storage.');
         return false;
@@ -478,7 +486,7 @@ export default function App() {
       }
       return true;
     },
-    [accountUser, monthKey, monthlyBudget, showToast]
+    [accountScopeId, accountUser, monthKey, monthlyBudget, showToast]
   );
 
   const handleUpdateBudget = useCallback(
@@ -490,12 +498,12 @@ export default function App() {
         return;
       }
       setMonthlyBudget(nextBudget);
-      saveMonthlyBudget(monthKey, nextBudget);
+      saveMonthlyBudget(monthKey, nextBudget, accountScopeId);
       if (accountUser) {
         void saveUserCloudList(monthKey, localItems, nextBudget).catch(() => {});
       }
     },
-    [accountUser, activeSharedList, localItems, monthKey, user]
+    [accountScopeId, accountUser, activeSharedList, localItems, monthKey, user]
   );
 
   const handleAddOrUpdateItem = useCallback(
@@ -532,7 +540,7 @@ export default function App() {
         return true;
       }
 
-      const current = getStoredItems(monthKey).items;
+      const current = getStoredItems(monthKey, accountScopeId).items;
       const existingIndex = current.findIndex(
         (item) =>
           item.en &&
@@ -583,7 +591,7 @@ export default function App() {
       }
       return false;
     },
-    [activeSharedList, lang, liveItems, monthKey, persistLocalItems, showToast, user]
+    [accountScopeId, activeSharedList, lang, liveItems, monthKey, persistLocalItems, showToast, user]
   );
 
   const handleTogglePurchased = useCallback(
@@ -864,6 +872,8 @@ export default function App() {
         return lang === 'te' ? 'హోమ్ · మన సరుకుల జాబితా' : 'Home · Mana Grocery';
       case 'list':
         return lang === 'te' ? 'నా జాబితా (My List)' : 'My List';
+      case 'profile':
+        return lang === 'te' ? 'నా ప్రొఫైల్ (Profile)' : 'Profile';
     }
   }, [activeTab, lang]);
 
@@ -972,8 +982,8 @@ export default function App() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setIsAccountModalOpen(true)}
-                aria-label={lang === 'te' ? 'నా ఖాతా & యాప్ అప్‌డేట్లు' : 'My Account & App Updates'}
+                onClick={() => setActiveTab('profile')}
+                aria-label={lang === 'te' ? 'నా ప్రొఫైల్' : 'My Profile'}
                 className="relative min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-[#f5f7f5] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#24372c] text-[#142018] dark:text-[#e7efe9] inline-flex items-center justify-center gap-1.5 hover:bg-[#eaf2ec] dark:hover:bg-[#1b2c22] transition-colors shrink-0"
               >
                 {accountUser ? (
@@ -1116,18 +1126,51 @@ export default function App() {
               onOpenCustomModal={() => setIsCustomModalOpen(true)}
             />
           )}
+          {activeTab === 'profile' && (
+            <ProfileView
+              lang={lang}
+              user={accountUser}
+              versionInfo={versionInfo}
+              notificationPrefs={notificationPrefs}
+              resetToken={resetToken}
+              onClearResetToken={() => {
+                setResetToken(null);
+                window.history.replaceState({}, '', window.location.pathname);
+              }}
+              onUserChanged={(nextUser) => {
+                setAccountUser(nextUser);
+                if (nextUser) {
+                  setNotificationPrefs(nextUser.notificationPrefs);
+                  saveLocalNotificationPrefs(nextUser.notificationPrefs);
+                }
+              }}
+              onPrefsChanged={(prefs) => {
+                setNotificationPrefs(prefs);
+                saveLocalNotificationPrefs(prefs);
+              }}
+              onOpenMonthInList={(mk) => {
+                setMonthKey(mk);
+                setActiveSharedListId(null);
+                setActiveTab('list');
+              }}
+              onCheckUpdates={handleCheckUpdatesNow}
+              onUpdateAppNow={handleUpdateNow}
+              onNotify={showToast}
+            />
+          )}
         </main>
 
-        {/* Fixed 2-Option Bottom Navigation (Home – హోమ్, My List – నా జాబితా) */}
+        {/* Fixed 3-Option Bottom Navigation (Home – హోమ్, My List – నా జాబితా, Profile – ప్రొఫైల్) */}
         <nav
           aria-label={lang === 'te' ? 'బాటమ్ నావిగేషన్' : 'Bottom navigation'}
           className="fixed bottom-0 left-0 right-0 z-40 w-full bg-white/95 dark:bg-[#0f1914]/95 backdrop-blur-md border-t border-[#dce5dd] dark:border-[#203027] shadow-[0_-4px_16px_rgba(20,32,24,0.05)]"
         >
-          <div className="w-full grid grid-cols-2 items-stretch gap-2 px-2.5 py-2">
+          <div className="w-full grid grid-cols-3 items-stretch gap-1.5 px-2 py-2">
             {(
               [
                 { id: 'home', label: 'Home – హోమ్', Icon: Home },
                 { id: 'list', label: 'My List – నా జాబితా', Icon: ListChecks },
+                { id: 'profile', label: 'Profile – ప్రొఫైల్', Icon: UserIcon },
               ] as const
             ).map(({ id, label, Icon }) => {
               const active = activeTab === id;
@@ -1143,13 +1186,13 @@ export default function App() {
                       setSearchQuery('');
                     }
                   }}
-                  className={`min-h-[48px] w-full rounded-xl flex items-center justify-center gap-2 px-3 py-2 text-xs sm:text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43] ${
+                  className={`min-h-[48px] w-full rounded-xl flex items-center justify-center gap-1.5 px-2 py-2 text-[11px] sm:text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43] ${
                     active
                       ? 'bg-[#dcfce7] text-[#146c43] border border-[#bbf7d0] dark:bg-[#193827] dark:text-[#44c783] dark:border-[#2a593f]'
                       : 'text-[#526658] dark:text-[#96ab9c] hover:bg-[#f4f8f5] dark:hover:bg-[#16251d]'
                   }`}
                 >
-                  <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <Icon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" aria-hidden="true" />
                   <span className="truncate">
                     {id === 'list' && items.length > 0
                       ? `${label} (${items.length})`
@@ -1212,39 +1255,6 @@ export default function App() {
             showToast('Family member removed');
           }}
           onJoinByLinkInput={handleJoinByLinkInput}
-        />
-
-        {/* Simple User Account & App Updates Modal */}
-        <UserAccountModal
-          isOpen={isAccountModalOpen}
-          lang={lang}
-          accountUser={accountUser}
-          notificationPrefs={notificationPrefs}
-          versionInfo={versionInfo}
-          onClose={() => setIsAccountModalOpen(false)}
-          onAuthSuccess={(u) => {
-            setAccountUser(u);
-            setNotificationPrefs(u.notificationPrefs);
-            saveLocalNotificationPrefs(u.notificationPrefs);
-          }}
-          onLoggedOut={() => {
-            setAccountUser(null);
-          }}
-          onUpdateLocalNotifyPrefs={(prefs) => {
-            setNotificationPrefs(prefs);
-            saveLocalNotificationPrefs(prefs);
-          }}
-          onSyncListToCloud={async () => {
-            if (!accountUser) return;
-            await saveUserCloudList(monthKey, localItems, monthlyBudget);
-            showToast(
-              lang === 'te'
-                ? 'మీ జాబితా సురక్షితంగా బ్యాకప్ చేయబడింది!'
-                : 'Current month list backed up to your account!'
-            );
-          }}
-          onCheckUpdatesNow={handleCheckUpdatesNow}
-          onNotify={showToast}
         />
 
         {/* Toast Notification */}

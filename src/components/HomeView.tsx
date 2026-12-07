@@ -1,6 +1,5 @@
 import { ArrowRight } from 'lucide-react';
 import { GroceryItem, LanguageCode } from '../types/grocery';
-import { formatMonthLabel } from '../utils/storage';
 import { CategoriesView } from './CategoriesView';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -45,15 +44,7 @@ export function HomeView({
       {!isDrilledIn && (
         <section className="rounded-2xl bg-[#f3f8f4] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#23352a] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#146c43] dark:text-[#44c783]">
-              {formatMonthLabel(monthKey, lang)}
-            </p>
-            <h2 className="text-lg sm:text-xl font-bold text-[#142018] dark:text-[#e7efe9] mt-0.5">
-              {lang === 'te'
-                ? 'మీ ఇంటి నెలవారీ కిరాణా ప్రణాళిక'
-                : 'Your Monthly Indian Kitchen Planner'}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#526658] dark:text-[#96ab9c] mt-1 tabular-nums">
+            <p className="text-sm font-medium text-[#425749] dark:text-[#b2c7b9] tabular-nums">
               {lang === 'te'
                 ? `${items.length} సరుకులు జాబితాలో ఉన్నాయి · ${pendingCount} కొనాల్సినవి · అంచనా ₹${totalSpend.toLocaleString('en-IN')}`
                 : `${items.length} items in list · ${pendingCount} remaining · Est. ₹${totalSpend.toLocaleString('en-IN')}`}

@@ -7,31 +7,42 @@ import {
   Bell,
   CheckCircle2,
   ClipboardList,
+  Download,
+  Edit3,
+  Eye,
+  EyeOff,
+  History,
   KeyRound,
   LayoutDashboard,
   Lock,
   LogOut,
-  Menu,
+  MonitorSmartphone,
   RefreshCw,
   Rocket,
   Search,
+  Server,
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Trash2,
   UserCheck,
-  UserX,
+  UserPlus,
   Users,
+  UserX,
   X,
 } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import {
-  adminClaimFirstRunKey,
+  adminFirstRunSetup,
+  adminInitiateUserPasswordReset,
   adminLogout,
+  adminSignInWithCredentials,
   adminSignInWithGoogle,
-  adminSignInWithKey,
   broadcastAdminNotification,
+  createAdminUser,
   deleteAdminNotification,
+  deleteAdminUser,
   fetchAdminAuthStatus,
   fetchAdminDashboard,
   publishAdminRelease,
@@ -39,14 +50,16 @@ import {
   rotateAdminVaultSecret,
   terminateSessionAdmin,
   updateAdminSystemSettings,
-  updateAdminUserStatus,
+  updateAdminUser,
 } from '../services/apiClient';
 import {
   AdminAuthStatus,
   AdminDashboardData,
-  AdminSystemSettings,
+  AdminManagedUser,
+  BroadcastNotificationType,
   ReleaseConfigPayload,
   SecurityIndicatorStatus,
+  UserAccountStatus,
 } from '../types/appSecurity';
 
 type AdminSection =
@@ -54,91 +67,79 @@ type AdminSection =
   | 'tracker'
   | 'users'
   | 'logins'
+  | 'versions'
   | 'security'
   | 'api'
-  | 'updates'
   | 'notifications'
-  | 'logs'
+  | 'audit'
   | 'settings';
 
-const NAV_ITEMS: Array<{ id: AdminSection; label: string; Icon: typeof LayoutDashboard }> = [
-  { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
-  { id: 'tracker', label: 'Application Tracker', Icon: Activity },
-  { id: 'users', label: 'User Management', Icon: Users },
-  { id: 'logins', label: 'Login Activity', Icon: UserCheck },
-  { id: 'security', label: 'Security Monitoring', Icon: ShieldCheck },
-  { id: 'api', label: 'API Management', Icon: KeyRound },
-  { id: 'updates', label: 'Application Updates', Icon: Rocket },
-  { id: 'notifications', label: 'Notifications', Icon: Bell },
-  { id: 'logs', label: 'Admin Activity Logs', Icon: ClipboardList },
-  { id: 'settings', label: 'Settings', Icon: Settings },
-];
-
-function StatusBadge({
-  status,
-  label,
-}: {
-  status: SecurityIndicatorStatus;
-  label: string;
-}) {
-  if (status === 'secure') {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#16A34A] dark:text-[#4ade80]">
-        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span>{label}</span>
-      </span>
-    );
-  }
-  if (status === 'critical') {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#DC2626] dark:text-[#f87171]">
-        <ShieldAlert className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span>{label}</span>
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D97706] dark:text-[#fbbf24]">
-      <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-      <span>{label}</span>
-    </span>
-  );
+function formatDateTime(iso: string | undefined): string {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString();
 }
 
-function formatTs(iso: string | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function SecurityBadge({ status, label }: { status: SecurityIndicatorStatus; label: string }) {
+  const styles =
+    status === 'secure'
+      ? 'bg-[#dcfce7] text-[#146c43] border-[#bbf7d0]'
+      : status === 'warning'
+      ? 'bg-[#fef3c7] text-[#92400e] border-[#fde68a]'
+      : status === 'critical'
+      ? 'bg-[#fee2e2] text-[#b91c1c] border-[#fecaca]'
+      : 'bg-[#f1f5f9] text-[#475569] border-[#cbd5e1]';
+  return (
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-bold border ${styles}`}>
+      {label}
+    </span>
+  );
 }
 
 export function AdminDashboardView() {
   const [authStatus, setAuthStatus] = useState<AdminAuthStatus | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
-  const [accessKeyInput, setAccessKeyInput] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState('');
-
+  const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
+  const [loadingDash, setLoadingDash] = useState(false);
   const [section, setSection] = useState<AdminSection>('overview');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [data, setData] = useState<AdminDashboardData | null>(null);
-  const [loadingData, setLoadingData] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
-  // Filters & Interactive Forms
+  // Admin Login / First-Run Setup state
+  const [setupName, setSetupName] = useState('Primary Administrator');
+  const [adminEmailInput, setAdminEmailInput] = useState('');
+  const [adminPasswordInput, setAdminPasswordInput] = useState('');
+  const [adminMfaInput, setAdminMfaInput] = useState('');
+  const [showAdminPw, setShowAdminPw] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [actionBanner, setActionBanner] = useState<string | null>(null);
+
+  // User Management filters & actions
   const [userSearch, setUserSearch] = useState('');
-  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'blocked'>('all');
-  const [blockingUserId, setBlockingUserId] = useState<string | null>(null);
-  const [blockReason, setBlockReason] = useState('');
-  const [loginFilter, setLoginFilter] = useState<'all' | 'success' | 'failed'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | UserAccountStatus>('all');
+  const [deviceFilter, setDeviceFilter] = useState<'all' | 'Android' | 'iOS' | 'Desktop'>('all');
+  const [updateFilter, setUpdateFilter] = useState<
+    'all' | 'up_to_date' | 'update_available' | 'update_required'
+  >('all');
+  const [versionFilter, setVersionFilter] = useState<string>('all');
+  const [regWindowFilter, setRegWindowFilter] = useState<'all' | '7d' | '30d'>('all');
 
-  const [releaseForm, setReleaseForm] = useState<ReleaseConfigPayload>({
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [showCreateUserModal, setShowCreateUserModal] = useState(false);
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserStatus, setNewUserStatus] = useState<UserAccountStatus>('active');
+
+  const [editUserName, setEditUserName] = useState('');
+  const [editUserEmail, setEditUserEmail] = useState('');
+  const [suspendReasonInput, setSuspendReasonInput] = useState('');
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [adminGeneratedResetLink, setAdminGeneratedResetLink] = useState<string | null>(null);
+
+  // Release form state
+  const [releaseForm, setReleaseForm] = useState<
+    ReleaseConfigPayload & { publishNotification: boolean }
+  >({
     currentVersion: '2.1.0',
     minSupportedVersion: '2.0.0',
     isMandatory: false,
@@ -149,1664 +150,2056 @@ export function AdminDashboardView() {
     announcementBody: '',
     apkDownloadUrl: '',
     apkSha256: '',
+    iosStoreUrl: '',
+    publishNotification: true,
   });
-  const [publishNotifyFlag, setPublishNotifyFlag] = useState(true);
-  const [publishing, setPublishing] = useState(false);
 
-  const [notifTitle, setNotifTitle] = useState('');
-  const [notifBody, setNotifBody] = useState('');
-  const [notifType, setNotifType] = useState<'announcement' | 'optional_update' | 'mandatory_update'>(
-    'announcement'
-  );
-  const [sendingNotif, setSendingNotif] = useState(false);
+  // Notification Composer state
+  const [notifyType, setNotifyType] = useState<BroadcastNotificationType>('announcement');
+  const [notifyTitle, setNotifyTitle] = useState('');
+  const [notifyBody, setNotifyBody] = useState('');
 
-  const [rotatingId, setRotatingId] = useState<string | null>(null);
-  const [customSecretDrafts, setCustomSecretDrafts] = useState<Record<string, string>>({});
-
-  const [settingsForm, setSettingsForm] = useState<AdminSystemSettings>({
+  // Settings form state
+  const [settingsForm, setSettingsForm] = useState({
     userSessionTimeoutMinutes: 60,
     adminSessionTimeoutMinutes: 15,
     rateLimitMaxPerWindow: 25,
     enforceHttpsInProd: true,
     enableUsageTelemetry: true,
+    newMfaPasskey: '',
   });
-  const [savingSettings, setSavingSettings] = useState(false);
 
-  const showNotice = useCallback((msg: string) => {
-    setNotice(msg);
-    setTimeout(() => {
-      setNotice((prev) => (prev === msg ? null : prev));
-    }, 3200);
+  // Secret custom value
+  const [secretInputId, setSecretInputId] = useState<string | null>(null);
+  const [secretCustomValue, setSecretCustomValue] = useState('');
+
+  const loadDashboardData = useCallback(async () => {
+    setLoadingDash(true);
+    try {
+      const data = await fetchAdminDashboard();
+      setDashboard(data);
+      setReleaseForm((prev) => ({
+        ...data.releaseConfig,
+        publishNotification: prev.publishNotification,
+      }));
+      setSettingsForm((prev) => ({
+        ...data.systemSettings,
+        newMfaPasskey: prev.newMfaPasskey,
+      }));
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to load Admin Dashboard.');
+    } finally {
+      setLoadingDash(false);
+    }
   }, []);
 
-  const loadDashboard = useCallback(async () => {
-    setLoadingData(true);
-    try {
-      const payload = await fetchAdminDashboard();
-      setData(payload);
-      setReleaseForm({
-        currentVersion: payload.releaseConfig.currentVersion,
-        minSupportedVersion: payload.releaseConfig.minSupportedVersion,
-        isMandatory: payload.releaseConfig.isMandatory,
-        mandatoryReason: payload.releaseConfig.mandatoryReason || '',
-        releaseNotesEn: payload.releaseConfig.releaseNotesEn || '',
-        releaseNotesTe: payload.releaseConfig.releaseNotesTe || '',
-        announcementTitle: payload.releaseConfig.announcementTitle || '',
-        announcementBody: payload.releaseConfig.announcementBody || '',
-        apkDownloadUrl: payload.releaseConfig.apkDownloadUrl || '',
-        apkSha256: payload.releaseConfig.apkSha256 || '',
-      });
-      setSettingsForm(payload.systemSettings);
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Unable to load dashboard data.');
-    } finally {
-      setLoadingData(false);
-    }
-  }, [showNotice]);
-
-  const checkAdminSession = useCallback(async () => {
+  const refreshStatus = useCallback(async () => {
     setLoadingAuth(true);
     try {
       const status = await fetchAdminAuthStatus();
       setAuthStatus(status);
       if (status.authenticated) {
-        await loadDashboard();
+        await loadDashboardData();
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to check admin session.');
     } finally {
       setLoadingAuth(false);
     }
-  }, [loadDashboard]);
+  }, [loadDashboardData]);
 
   useEffect(() => {
-    void checkAdminSession();
-  }, [checkAdminSession]);
+    void refreshStatus();
+  }, [refreshStatus]);
+
+  const notifyAction = (msg: string) => {
+    setActionBanner(msg);
+    setTimeout(() => setActionBanner(null), 4000);
+  };
+
+  const handleFirstRunSetup = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    try {
+      await adminFirstRunSetup({
+        name: setupName.trim(),
+        email: adminEmailInput.trim(),
+        password: adminPasswordInput,
+        mfaPasskey: adminMfaInput,
+      });
+      setAdminPasswordInput('');
+      setAdminMfaInput('');
+      await refreshStatus();
+      notifyAction('Administrator account initialized with bcrypt + MFA passkey.');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Setup failed.');
+    }
+  };
+
+  const handleAdminCredentialLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    try {
+      await adminSignInWithCredentials({
+        email: adminEmailInput.trim(),
+        password: adminPasswordInput,
+        mfaPasskey: adminMfaInput,
+      });
+      setAdminPasswordInput('');
+      setAdminMfaInput('');
+      await refreshStatus();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Administrator authentication failed.');
+    }
+  };
 
   const handleGoogleAdminLogin = async () => {
-    setAuthError('');
-    setAuthBusy(true);
+    setAuthError(null);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       const idToken = await cred.user.getIdToken();
       await adminSignInWithGoogle(idToken);
-      await checkAdminSession();
-      showNotice('Administrator authenticated via Google.');
-    } catch (error) {
-      setAuthError(
-        error instanceof Error ? error.message : 'Google administrator verification failed.'
-      );
-    } finally {
-      setAuthBusy(false);
+      await refreshStatus();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Google Admin verification failed.');
     }
   };
 
-  const handleAccessKeySubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    setAuthBusy(true);
-    try {
-      if (authStatus?.needsFirstRunSetup) {
-        await adminClaimFirstRunKey(accessKeyInput);
-        showNotice('Admin access key saved and console unlocked.');
-      } else {
-        await adminSignInWithKey(accessKeyInput);
-        showNotice('Administrator console unlocked.');
-      }
-      setAccessKeyInput('');
-      await checkAdminSession();
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Authentication failed.');
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleAdminSignOut = async () => {
+  const handleLogoutAdmin = async () => {
     await adminLogout();
-    setData(null);
-    await checkAdminSession();
-    showNotice('Signed out from Admin Console.');
+    setDashboard(null);
+    await refreshStatus();
   };
 
-  const handleToggleBlockUser = async (
-    userId: string,
-    targetStatus: 'active' | 'blocked',
-    reason?: string
-  ) => {
-    try {
-      await updateAdminUserStatus(userId, targetStatus, reason);
-      setBlockingUserId(null);
-      setBlockReason('');
-      await loadDashboard();
-      showNotice(
-        targetStatus === 'blocked'
-          ? 'User account suspended and active sessions terminated.'
-          : 'User account reactivated.'
-      );
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Action failed.');
-    }
-  };
+  const selectedUser: AdminManagedUser | null = useMemo(() => {
+    if (!dashboard || !selectedUserId) return null;
+    return dashboard.users.find((u) => u.id === selectedUserId) || null;
+  }, [dashboard, selectedUserId]);
 
-  const handleRevokeUserSessions = async (userId: string) => {
-    try {
-      const res = await revokeUserSessionsAdmin(userId);
-      await loadDashboard();
-      showNotice(`Terminated ${res.revokedCount} active session(s).`);
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Unable to revoke sessions.');
+  useEffect(() => {
+    if (selectedUser) {
+      setEditUserName(selectedUser.name);
+      setEditUserEmail(selectedUser.email);
+      setSuspendReasonInput(selectedUser.statusReason || '');
+      setConfirmDeleteUserId(null);
+      setAdminGeneratedResetLink(null);
     }
-  };
+  }, [selectedUser]);
 
-  const handleTerminateSession = async (prefix: string) => {
-    try {
-      await terminateSessionAdmin(prefix);
-      await loadDashboard();
-      showNotice('Session terminated.');
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Unable to terminate session.');
-    }
-  };
-
-  const handlePublishRelease = async (e: FormEvent) => {
-    e.preventDefault();
-    setPublishing(true);
-    try {
-      await publishAdminRelease({
-        ...releaseForm,
-        publishNotification: publishNotifyFlag,
-      });
-      await loadDashboard();
-      showNotice(`Release v${releaseForm.currentVersion} published to users.`);
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Failed to publish release.');
-    } finally {
-      setPublishing(false);
-    }
-  };
-
-  const handleSendNotification = async (e: FormEvent) => {
-    e.preventDefault();
-    setSendingNotif(true);
-    try {
-      await broadcastAdminNotification({
-        title: notifTitle,
-        body: notifBody,
-        type: notifType,
-      });
-      setNotifTitle('');
-      setNotifBody('');
-      await loadDashboard();
-      showNotice('Notification published to all users.');
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Failed to send notification.');
-    } finally {
-      setSendingNotif(false);
-    }
-  };
-
-  const handleDeleteNotification = async (id: string) => {
-    try {
-      await deleteAdminNotification(id);
-      await loadDashboard();
-      showNotice('Notification deleted.');
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Unable to delete notification.');
-    }
-  };
-
-  const handleRotateSecret = async (secretId: string) => {
-    setRotatingId(secretId);
-    try {
-      const customVal = customSecretDrafts[secretId] || '';
-      const res = await rotateAdminVaultSecret(secretId, customVal);
-      setCustomSecretDrafts((prev) => ({ ...prev, [secretId]: '' }));
-      await loadDashboard();
-      showNotice(
-        `Rotated ${res.secret.name} (masked preview: ${res.secret.maskedPreview}).`
-      );
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Failed to rotate secret.');
-    } finally {
-      setRotatingId(null);
-    }
-  };
-
-  const handleSaveSettings = async (e: FormEvent) => {
-    e.preventDefault();
-    setSavingSettings(true);
-    try {
-      await updateAdminSystemSettings(settingsForm);
-      await loadDashboard();
-      showNotice('System security & telemetry policies updated.');
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Unable to save settings.');
-    } finally {
-      setSavingSettings(false);
-    }
-  };
+  const detectedVersionsList = useMemo(() => {
+    if (!dashboard) return [];
+    const set = new Set<string>();
+    dashboard.users.forEach((u) => {
+      if (u.installedVersion) set.add(u.installedVersion);
+    });
+    return Array.from(set).sort().reverse();
+  }, [dashboard]);
 
   const filteredUsers = useMemo(() => {
-    if (!data) return [];
+    if (!dashboard) return [];
     const q = userSearch.trim().toLowerCase();
-    return data.users.filter((u) => {
-      if (userStatusFilter !== 'all' && u.status !== userStatusFilter) return false;
+    const now = Date.now();
+    return dashboard.users.filter((u) => {
+      if (statusFilter !== 'all' && u.status !== statusFilter) return false;
+      if (deviceFilter !== 'all' && u.deviceDetails?.deviceType !== deviceFilter) return false;
+      if (updateFilter !== 'all' && u.updateStatus !== updateFilter) return false;
+      if (versionFilter !== 'all' && u.installedVersion !== versionFilter) return false;
+      if (regWindowFilter !== 'all') {
+        const days = regWindowFilter === '7d' ? 7 : 30;
+        const createdMs = Date.parse(u.createdAt) || 0;
+        if (now - createdMs > days * 24 * 60 * 60 * 1000) return false;
+      }
       if (!q) return true;
       return (
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
-        u.phone.toLowerCase().includes(q)
+        u.id.toLowerCase().includes(q)
       );
     });
-  }, [data, userSearch, userStatusFilter]);
+  }, [dashboard, deviceFilter, regWindowFilter, statusFilter, updateFilter, userSearch, versionFilter]);
 
-  const filteredLogins = useMemo(() => {
-    if (!data) return [];
-    return data.loginActivity.filter((l) => {
-      if (loginFilter === 'success') return l.outcome === 'success';
-      if (loginFilter === 'failed') return l.outcome !== 'success';
-      return true;
-    });
-  }, [data, loginFilter]);
+  const usersNotUpdated = useMemo(() => {
+    if (!dashboard) return [];
+    return dashboard.users.filter((u) => u.updateStatus !== 'up_to_date');
+  }, [dashboard]);
+
+  const selectedUserLoginHistory = useMemo(() => {
+    if (!dashboard || !selectedUser) return [];
+    return dashboard.loginActivity.filter(
+      (l) => l.userId === selectedUser.id || l.email === selectedUser.email
+    );
+  }, [dashboard, selectedUser]);
+
+  const handleCreateUserSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await createAdminUser({
+        name: newUserName.trim(),
+        email: newUserEmail.trim(),
+        password: newUserPassword,
+        status: newUserStatus,
+      });
+      setShowCreateUserModal(false);
+      setNewUserName('');
+      setNewUserEmail('');
+      setNewUserPassword('');
+      await loadDashboardData();
+      notifyAction('New user account created.');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to create user.');
+    }
+  };
+
+  const handleSaveUserEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedUser) return;
+    try {
+      await updateAdminUser(selectedUser.id, {
+        name: editUserName.trim(),
+        email: editUserEmail.trim(),
+      });
+      await loadDashboardData();
+      notifyAction(`Updated profile details for ${editUserName.trim()}.`);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to update user.');
+    }
+  };
+
+  const handleSetUserStatus = async (
+    userId: string,
+    status: UserAccountStatus,
+    reason?: string
+  ) => {
+    try {
+      await updateAdminUser(userId, { status, statusReason: reason });
+      await loadDashboardData();
+      notifyAction(`User status set to "${status}".`);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Failed to change user status.');
+    }
+  };
+
+  const handleInitiateReset = async (userId: string) => {
+    try {
+      const res = await adminInitiateUserPasswordReset(userId);
+      setAdminGeneratedResetLink(res.resetLink);
+      await loadDashboardData();
+      notifyAction(
+        res.emailSent
+          ? 'Password reset email dispatched to user.'
+          : 'Single-use password reset link generated.'
+      );
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Failed to initiate reset.');
+    }
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+    try {
+      await deleteAdminUser(userId);
+      setSelectedUserId(null);
+      setConfirmDeleteUserId(null);
+      await loadDashboardData();
+      notifyAction('User account permanently deleted.');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to delete user.');
+    }
+  };
 
   // =========================================================
-  // RENDER: LOADING STATE
+  // RENDER 1: ADMIN LOGIN / FIRST-RUN SETUP GATE (/admin)
   // =========================================================
-  if (loadingAuth) {
+  if (loadingAuth && !authStatus) {
     return (
-      <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0b1117] flex items-center justify-center p-6 text-sm text-[#475569] dark:text-[#94a3b8]">
-        Verifying administrator session...
+      <div className="min-h-screen bg-[#0c1410] text-[#e7efe9] flex items-center justify-center p-6">
+        <p className="text-sm font-medium">Verifying administrator gate...</p>
+      </div>
+    );
+  }
+
+  if (!authStatus?.authenticated || !dashboard) {
+    return (
+      <div className="min-h-screen bg-[#f5f8f6] dark:bg-[#0b130f] text-[#142018] dark:text-[#e7efe9] flex flex-col justify-center items-center p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#23362a] p-6 sm:p-7 shadow-xl flex flex-col gap-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <span className="w-11 h-11 rounded-2xl bg-[#146c43] text-white inline-flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-6 h-6" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#146c43] dark:text-[#44c783]">
+                  Mana Grocery Security Gate
+                </p>
+                <h1 className="text-lg font-bold">
+                  {authStatus?.needsFirstRunSetup
+                    ? 'Initialize Administrator Account'
+                    : 'Administrator Login'}
+                </h1>
+              </div>
+            </div>
+            <a
+              href="/"
+              className="text-xs font-semibold text-[#526658] hover:text-[#146c43] inline-flex items-center gap-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>App</span>
+            </a>
+          </div>
+
+          {authError && (
+            <div className="rounded-xl bg-[#fef2f2] dark:bg-[#2a1212] border border-[#fecaca] dark:border-[#5b2121] p-3 text-xs text-[#b91c1c] dark:text-[#fca5a5]">
+              {authError}
+            </div>
+          )}
+
+          {authStatus?.needsFirstRunSetup ? (
+            <form onSubmit={(e) => void handleFirstRunSetup(e)} className="flex flex-col gap-3.5">
+              <div className="rounded-xl bg-[#ecfdf3] dark:bg-[#14291d] border border-[#bbf7d0] dark:border-[#2a593f] p-3 text-xs text-[#146c43] dark:text-[#44c783]">
+                First-run setup: configure your authorized Admin Email, strong Password (stored with
+                bcrypt), and MFA Security Passkey.
+              </div>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-semibold">Administrator Name</span>
+                <input
+                  type="text"
+                  required
+                  value={setupName}
+                  onChange={(e) => setSetupName(e.target.value)}
+                  className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-semibold">
+                  Authorized Admin Email ({authStatus.authorizedEmailHint})
+                </span>
+                <input
+                  type="email"
+                  required
+                  value={adminEmailInput}
+                  onChange={(e) => setAdminEmailInput(e.target.value)}
+                  placeholder="Enter authorized admin email"
+                  className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-semibold">
+                  Admin Password (8+ chars, upper, lower, digit, symbol)
+                </span>
+                <div className="relative">
+                  <input
+                    type={showAdminPw ? 'text' : 'password'}
+                    required
+                    value={adminPasswordInput}
+                    onChange={(e) => setAdminPasswordInput(e.target.value)}
+                    className="w-full min-h-[42px] pl-3 pr-10 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPw((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#526658]"
+                  >
+                    {showAdminPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-semibold">
+                  MFA Security Passkey (minimum 6 characters)
+                </span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={adminMfaInput}
+                  onChange={(e) => setAdminMfaInput(e.target.value)}
+                  placeholder="Second-factor admin security key"
+                  className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="min-h-[44px] rounded-xl bg-[#146c43] text-white text-sm font-bold"
+              >
+                Create Admin Credentials & Enter Dashboard
+              </button>
+            </form>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <form
+                onSubmit={(e) => void handleAdminCredentialLogin(e)}
+                className="flex flex-col gap-3"
+              >
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-semibold">
+                    Admin Email ({authStatus?.authorizedEmailHint})
+                  </span>
+                  <input
+                    type="email"
+                    required
+                    value={adminEmailInput}
+                    onChange={(e) => setAdminEmailInput(e.target.value)}
+                    placeholder="Enter administrator email"
+                    className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-semibold">Admin Password</span>
+                  <div className="relative">
+                    <input
+                      type={showAdminPw ? 'text' : 'password'}
+                      required
+                      value={adminPasswordInput}
+                      onChange={(e) => setAdminPasswordInput(e.target.value)}
+                      placeholder="Enter administrator password"
+                      className="w-full min-h-[42px] pl-3 pr-10 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPw((v) => !v)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#526658]"
+                    >
+                      {showAdminPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </label>
+
+                {authStatus?.mfaRequired && (
+                  <label className="flex flex-col gap-1">
+                    <span className="text-xs font-semibold">MFA Security Passkey</span>
+                    <input
+                      type="password"
+                      required
+                      value={adminMfaInput}
+                      onChange={(e) => setAdminMfaInput(e.target.value)}
+                      placeholder="Enter 2FA / MFA passkey"
+                      className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                    />
+                  </label>
+                )}
+
+                <button
+                  type="submit"
+                  className="min-h-[44px] rounded-xl bg-[#146c43] text-white text-sm font-bold inline-flex items-center justify-center gap-2"
+                >
+                  <Lock className="w-4 h-4" />
+                  <span>Verify & Open Admin Dashboard</span>
+                </button>
+              </form>
+
+              <div className="relative flex py-1 items-center">
+                <div className="flex-grow border-t border-[#dce5dd] dark:border-[#253a2e]" />
+                <span className="mx-3 text-[11px] text-[#526658]">OR</span>
+                <div className="flex-grow border-t border-[#dce5dd] dark:border-[#253a2e]" />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleGoogleAdminLogin()}
+                className="min-h-[42px] rounded-xl border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold hover:bg-[#f4f8f5] dark:hover:bg-[#18271e]"
+              >
+                Verify Authorized Google SSO Identity
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
 
   // =========================================================
-  // RENDER: DEDICATED ADMIN AUTHENTICATION GATE
+  // RENDER 2: 10-SECTION ADMIN DASHBOARD CONSOLE
   // =========================================================
-  if (!authStatus?.authenticated) {
-    return (
-      <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0b1117] text-[#0f172a] dark:text-[#f1f5f9] flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-2xl p-6 sm:p-8 flex flex-col gap-5">
-          <div className="flex items-center gap-3">
-            <span className="w-11 h-11 rounded-xl bg-[#0f172a] text-white dark:bg-[#1e293b] inline-flex items-center justify-center shrink-0">
-              <Lock className="w-5 h-5" aria-hidden="true" />
+  const navItems: Array<{ id: AdminSection; label: string; Icon: typeof LayoutDashboard }> = [
+    { id: 'overview', label: 'Dashboard Overview', Icon: LayoutDashboard },
+    { id: 'tracker', label: 'Application Tracker', Icon: Smartphone },
+    { id: 'users', label: 'User Management', Icon: Users },
+    { id: 'logins', label: 'User Login Activity', Icon: Activity },
+    { id: 'versions', label: 'Version Management', Icon: Rocket },
+    { id: 'security', label: 'Security Monitoring', Icon: ShieldAlert },
+    { id: 'api', label: 'API Management', Icon: KeyRound },
+    { id: 'notifications', label: 'Notifications', Icon: Bell },
+    { id: 'audit', label: 'Admin Activity Logs', Icon: ClipboardList },
+    { id: 'settings', label: 'Settings', Icon: Settings },
+  ];
+
+  const ov = dashboard.overview;
+
+  return (
+    <div className="min-h-screen bg-[#f4f7f5] dark:bg-[#0b120e] text-[#142018] dark:text-[#e7efe9] flex flex-col md:flex-row">
+      {/* Left Sidebar Navigation */}
+      <aside className="w-full md:w-64 bg-white dark:bg-[#101c16] border-b md:border-b-0 md:border-r border-[#dce5dd] dark:border-[#223429] p-4 flex flex-col gap-4 shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-xl bg-[#146c43] text-white inline-flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" />
             </span>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight">Mana Grocery Admin Console</h1>
-              <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-                Restricted server-verified administrator access
+            <div className="min-w-0">
+              <h1 className="text-sm font-bold truncate">Mana Grocery Admin</h1>
+              <p className="text-[11px] text-[#526658] dark:text-[#96ab9c] truncate">
+                {authStatus.adminProfile?.email}
               </p>
             </div>
           </div>
-
           <button
             type="button"
-            disabled={authBusy}
-            onClick={() => void handleGoogleAdminLogin()}
-            className="min-h-[44px] w-full rounded-xl bg-white dark:bg-[#18222d] border border-[#cbd5e1] dark:border-[#334155] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] transition-colors disabled:opacity-60"
+            onClick={() => void loadDashboardData()}
+            aria-label="Refresh Dashboard"
+            className="p-2 rounded-lg text-[#526658] hover:bg-[#f2f6f3] dark:hover:bg-[#1a2b22]"
           >
-            <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-              />
-            </svg>
-            <span>Sign in with Authorized Google Account</span>
+            <RefreshCw className={`w-4 h-4 ${loadingDash ? 'animate-spin' : ''}`} />
           </button>
-
-          <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8] text-center">
-            Authorized identity:{' '}
-            <span className="font-mono font-semibold">{authStatus?.authorizedEmailHint}</span>
-          </p>
-
-          <div className="flex items-center gap-2 text-xs text-[#64748b]">
-            <span className="flex-1 h-px bg-[#e2e8f0] dark:bg-[#1e293b]" />
-            <span>or server access key</span>
-            <span className="flex-1 h-px bg-[#e2e8f0] dark:bg-[#1e293b]" />
-          </div>
-
-          <form onSubmit={(e) => void handleAccessKeySubmit(e)} className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1 text-xs font-semibold text-[#334155] dark:text-[#cbd5e1]">
-              <span>
-                {authStatus?.needsFirstRunSetup
-                  ? 'Set Initial Admin Access Key (min 10 chars, letters + numbers)'
-                  : 'Server Admin Access Key'}
-              </span>
-              <input
-                type="password"
-                required
-                minLength={authStatus?.needsFirstRunSetup ? 10 : 4}
-                value={accessKeyInput}
-                onChange={(e) => setAccessKeyInput(e.target.value)}
-                placeholder={
-                  authStatus?.needsFirstRunSetup
-                    ? 'Create strong admin access key...'
-                    : 'Enter ADMIN_ACCESS_KEY...'
-                }
-                className="min-h-[42px] rounded-xl bg-[#f8fafc] dark:bg-[#0b1117] border border-[#cbd5e1] dark:border-[#334155] px-3 text-sm"
-              />
-            </label>
-
-            {authError && (
-              <p className="text-xs font-semibold text-[#DC2626] dark:text-[#f87171]">
-                {authError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={authBusy}
-              className="min-h-[44px] w-full rounded-xl bg-[#0f172a] text-white dark:bg-[#16a34a] dark:text-white text-sm font-semibold hover:opacity-95 disabled:opacity-60"
-            >
-              {authBusy
-                ? 'Verifying...'
-                : authStatus?.needsFirstRunSetup
-                ? 'Claim Key & Open Admin Dashboard'
-                : 'Authenticate & Open Dashboard'}
-            </button>
-          </form>
-
-          <div className="border-t border-[#e2e8f0] dark:border-[#1e293b] pt-3 flex items-center justify-between text-xs">
-            <a
-              href="/"
-              className="inline-flex items-center gap-1.5 text-[#475569] dark:text-[#94a3b8] hover:underline"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Return to Mana Grocery App</span>
-            </a>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const activeNav = NAV_ITEMS.find((n) => n.id === section) || NAV_ITEMS[0];
-  const ov = data?.overview;
-
-  return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0b1117] text-[#0f172a] dark:text-[#f1f5f9] flex">
-      {/* Desktop Sidebar (260px) */}
-      <aside className="hidden lg:flex w-[260px] shrink-0 flex-col bg-white dark:bg-[#111820] border-r border-[#e2e8f0] dark:border-[#1e293b] sticky top-0 h-screen">
-        <div className="h-16 px-5 border-b border-[#e2e8f0] dark:border-[#1e293b] flex items-center gap-2.5">
-          <span className="w-8 h-8 rounded-lg bg-[#146c43] text-white inline-flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold truncate">Mana Grocery Admin</p>
-            <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8] truncate">
-              Control & Security
-            </p>
-          </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3 flex flex-col gap-1" aria-label="Admin sections">
-          {NAV_ITEMS.map(({ id, label, Icon }) => {
+        <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-1 md:pb-0">
+          {navItems.map(({ id, label, Icon }) => {
             const active = section === id;
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => setSection(id)}
-                className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold flex items-center gap-2.5 text-left transition-colors whitespace-nowrap ${
+                onClick={() => {
+                  setSection(id);
+                  setSelectedUserId(null);
+                }}
+                className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-2.5 whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-[#ecfdf3] text-[#146c43] dark:bg-[#143322] dark:text-[#4ade80]'
-                    : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#18222d]'
+                    ? 'bg-[#dcfce7] text-[#146c43] dark:bg-[#193827] dark:text-[#44c783]'
+                    : 'text-[#425749] dark:text-[#b2c7b9] hover:bg-[#f4f8f5] dark:hover:bg-[#17261e]'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{label}</span>
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="p-3 border-t border-[#e2e8f0] dark:border-[#1e293b] flex flex-col gap-2">
-          <div className="px-2 py-1 text-[11px] text-[#64748b] dark:text-[#94a3b8] truncate">
-            Signed in: <strong className="text-[#0f172a] dark:text-[#f1f5f9]">{authStatus.adminProfile?.email}</strong>
-          </div>
+        <div className="hidden md:flex flex-col gap-2 mt-auto pt-4 border-t border-[#eef2ee] dark:border-[#213328]">
           <a
             href="/"
-            className="min-h-[36px] px-3 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] text-xs font-semibold inline-flex items-center gap-2 text-[#475569] dark:text-[#cbd5e1] hover:bg-[#f1f5f9] dark:hover:bg-[#18222d]"
+            className="min-h-[38px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#f4f8f5]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>View User App</span>
+            <span>Open User App</span>
           </a>
+          <button
+            type="button"
+            onClick={() => void handleLogoutAdmin()}
+            className="min-h-[38px] px-3 rounded-xl bg-[#fee2e2] dark:bg-[#3a1616] text-[#b91c1c] dark:text-[#fca5a5] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Admin Logout</span>
+          </button>
         </div>
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setMobileMenuOpen(false);
-          }}
-          className="fixed inset-0 z-50 bg-black/50 lg:hidden flex"
-        >
-          <div className="w-64 bg-white dark:bg-[#111820] h-full p-4 flex flex-col gap-2 border-r border-[#e2e8f0] dark:border-[#1e293b]">
-            <div className="flex items-center justify-between pb-3 border-b border-[#e2e8f0] dark:border-[#1e293b]">
-              <span className="text-sm font-bold">Admin Navigation</span>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg"
-                aria-label="Close menu"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      {/* Main Content Area */}
+      <main className="flex-1 p-4 sm:p-6 lg:p-8 flex flex-col gap-6 max-w-6xl w-full">
+        {actionBanner && (
+          <div className="rounded-xl bg-[#dcfce7] dark:bg-[#173624] border border-[#86efac] dark:border-[#2a593f] px-4 py-3 text-xs sm:text-sm font-semibold text-[#146c43] dark:text-[#44c783]">
+            {actionBanner}
+          </div>
+        )}
+        {authError && (
+          <div className="rounded-xl bg-[#fef2f2] dark:bg-[#2a1212] border border-[#fecaca] dark:border-[#5b2121] px-4 py-3 text-xs sm:text-sm text-[#b91c1c] dark:text-[#fca5a5] flex items-center justify-between">
+            <span>{authError}</span>
+            <button type="button" onClick={() => setAuthError(null)} className="text-xs underline">
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* ===================================================== */}
+        {/* 1. DASHBOARD OVERVIEW (12 KPI METRICS + INDICATORS)   */}
+        {/* ===================================================== */}
+        {section === 'overview' && (
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold">Dashboard Overview</h2>
+                <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
+                  Real-time telemetry across registered accounts, app versions, downloads, and
+                  security controls.
+                </p>
+              </div>
+              <SecurityBadge status={ov.overallSecurityStatus} label={ov.overallSecurityLabel} />
             </div>
-            <div className="flex-1 overflow-y-auto flex flex-col gap-1">
-              {NAV_ITEMS.map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => {
-                    setSection(id);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold flex items-center gap-2.5 text-left ${
-                    section === id
-                      ? 'bg-[#ecfdf3] text-[#146c43] dark:bg-[#143322] dark:text-[#4ade80]'
-                      : 'text-[#475569] dark:text-[#94a3b8]'
-                  }`}
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+              {[
+                { label: 'Total Registered Users', val: ov.totalUsers },
+                { label: 'Active Users (7d)', val: ov.activeUsers },
+                { label: 'Inactive / Dormant', val: ov.inactiveUsers },
+                { label: 'New Registrations (7d)', val: ov.newRegistrations7d },
+                { label: 'Total Active Sessions', val: ov.totalActiveSessions },
+                {
+                  label: 'Total App Installs / APK',
+                  val: `${ov.totalDownloads} (${ov.pwaInstalls} PWA / ${ov.apkDownloads} APK)`,
+                },
+                { label: 'Users on Latest Version', val: ov.usersOnLatestVersion },
+                { label: 'Users Requiring Updates', val: ov.usersRequiringUpdates },
+                { label: 'Unsupported Versions', val: ov.usersOnUnsupportedVersion },
+                { label: 'Latest App Version', val: `v${ov.latestAvailableVersion}` },
+                { label: 'Failed Login Attempts', val: ov.failedLoginsCount },
+                { label: 'Critical Security Alerts', val: ov.criticalSecurityAlertsCount },
+              ].map((kpi) => (
+                <div
+                  key={kpi.label}
+                  className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 flex flex-col gap-1"
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{label}</span>
-                </button>
+                  <span className="text-[11px] font-medium text-[#526658] dark:text-[#96ab9c]">
+                    {kpi.label}
+                  </span>
+                  <strong className="text-xl font-extrabold text-[#142018] dark:text-[#e7efe9] tabular-nums">
+                    {kpi.val}
+                  </strong>
+                </div>
               ))}
             </div>
-            <a
-              href="/"
-              className="min-h-[38px] px-3 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] text-xs font-semibold inline-flex items-center gap-2"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>View User App</span>
-            </a>
-          </div>
-        </div>
-      )}
 
-      {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar Contract: Breadcrumb Left, Max 2 Actions Right */}
-        <header className="h-16 bg-white dark:bg-[#111820] border-b border-[#e2e8f0] dark:border-[#1e293b] px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation"
-              className="lg:hidden min-w-[40px] min-h-[40px] rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] inline-flex items-center justify-center"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-            <div className="text-xs sm:text-sm font-medium text-[#64748b] dark:text-[#94a3b8] truncate">
-              <span>Mana Grocery</span>
-              <span className="mx-1.5">/</span>
-              <span>Admin</span>
-              <span className="mx-1.5">/</span>
-              <strong className="text-[#0f172a] dark:text-[#f1f5f9]">{activeNav.label}</strong>
+            {/* Version & Platform Distribution */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5">
+                <h3 className="text-sm font-bold mb-3">Detected Client Versions</h3>
+                {Object.keys(dashboard.tracker.versionDistribution).length === 0 ? (
+                  <p className="text-xs text-[#526658]">No device telemetry recorded yet.</p>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {Object.entries(dashboard.tracker.versionDistribution).map(([ver, count]) => (
+                      <div key={ver} className="flex items-center justify-between">
+                        <span className="font-mono font-semibold">v{ver}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#ecfdf3] dark:bg-[#193827] text-[#146c43] dark:text-[#44c783] font-bold">
+                          {count} device(s)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5">
+                <h3 className="text-sm font-bold mb-3">Device Platforms</h3>
+                {Object.keys(dashboard.tracker.platformCounts).length === 0 ? (
+                  <p className="text-xs text-[#526658]">No platform telemetry recorded yet.</p>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {Object.entries(dashboard.tracker.platformCounts).map(([plat, count]) => (
+                      <div key={plat} className="flex items-center justify-between">
+                        <span className="font-semibold">{plat}</span>
+                        <span className="font-mono font-bold">{count}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
+        )}
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void loadDashboard()}
-              className="min-h-[38px] px-3 rounded-lg border border-[#e2e8f0] dark:border-[#334155] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#f1f5f9] dark:hover:bg-[#18222d] whitespace-nowrap shrink-0"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleAdminSignOut()}
-              className="min-h-[38px] px-3 rounded-lg bg-[#0f172a] text-white dark:bg-[#1e293b] text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 whitespace-nowrap shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </header>
-
-        <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto flex flex-col gap-6">
-          {notice && (
-            <div
-              role="status"
-              className="rounded-xl bg-[#ecfdf3] dark:bg-[#143322] border border-[#bbf7d0] dark:border-[#24593a] px-4 py-2.5 text-xs font-semibold text-[#146c43] dark:text-[#4ade80]"
-            >
-              {notice}
+        {/* ===================================================== */}
+        {/* 2. APPLICATION TRACKER (INSTALLS VS BROWSER VISITS)   */}
+        {/* ===================================================== */}
+        {section === 'tracker' && (
+          <div className="flex flex-col gap-5">
+            <div>
+              <h2 className="text-xl font-bold">Application Tracker</h2>
+              <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
+                Separates actual PWA standalone installations and APK downloads from regular
+                browser visits.
+              </p>
             </div>
-          )}
 
-          {!data ? (
-            <div className="py-12 text-center text-sm text-[#64748b]">Loading live telemetry...</div>
-          ) : (
-            <>
-              {/* ================================================= */}
-              {/* 1. OVERVIEW                                       */}
-              {/* ================================================= */}
-              {section === 'overview' && (
-                <div className="flex flex-col gap-6">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">System Overview</h2>
-                    <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-0.5">
-                      Live server metrics, user status, version state, and real security diagnostics
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
+                <span className="text-xs text-[#526658]">Total Confirmed Installations</span>
+                <strong className="block text-2xl font-extrabold mt-1">
+                  {ov.totalDownloads}
+                </strong>
+                <span className="text-[11px] text-[#146c43] font-semibold">
+                  {ov.pwaInstalls} PWA · {ov.apkDownloads} APK
+                </span>
+              </div>
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
+                <span className="text-xs text-[#526658]">Tracked Client Devices</span>
+                <strong className="block text-2xl font-extrabold mt-1">
+                  {dashboard.tracker.totalTrackedDevices}
+                </strong>
+                <span className="text-[11px] text-[#526658]">Browser + Installed Check-ins</span>
+              </div>
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
+                <span className="text-xs text-[#526658]">Latest Release Version</span>
+                <strong className="block text-2xl font-extrabold mt-1 font-mono">
+                  v{ov.latestAvailableVersion}
+                </strong>
+                <span className="text-[11px] text-[#526658]">
+                  Min supported v{ov.minSupportedVersion}
+                </span>
+              </div>
+            </div>
+
+            {/* Installation Records Table */}
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <h3 className="text-sm font-bold mb-3 inline-flex items-center gap-2">
+                <Download className="w-4 h-4 text-[#146c43]" />
+                <span>Recorded App Installations (PWA & APK)</span>
+              </h3>
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] dark:border-[#24372c] text-[#526658]">
+                    <th className="py-2 pr-3">User / Visitor</th>
+                    <th className="py-2 pr-3">Device Type</th>
+                    <th className="py-2 pr-3">Channel</th>
+                    <th className="py-2 pr-3">Installed Version</th>
+                    <th className="py-2 pr-3">Installed At</th>
+                    <th className="py-2 pr-3">Last Active</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.tracker.installations.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-5 text-center text-[#526658]">
+                        No confirmed PWA installations or APK downloads recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    dashboard.tracker.installations.map((inst) => (
+                      <tr
+                        key={inst.key}
+                        className="border-b border-[#f0f4f1] dark:border-[#1c2b22]"
+                      >
+                        <td className="py-2.5 pr-3 font-semibold">{inst.userName}</td>
+                        <td className="py-2.5 pr-3">{inst.deviceType}</td>
+                        <td className="py-2.5 pr-3 uppercase font-mono">{inst.channel}</td>
+                        <td className="py-2.5 pr-3 font-mono">v{inst.version}</td>
+                        <td className="py-2.5 pr-3">{formatDateTime(inst.installedAt)}</td>
+                        <td className="py-2.5 pr-3">{formatDateTime(inst.lastActiveAt)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Active Device Telemetry Check-ins */}
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <h3 className="text-sm font-bold mb-3">Tracked Device Check-Ins</h3>
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] dark:border-[#24372c] text-[#526658]">
+                    <th className="py-2 pr-3">User</th>
+                    <th className="py-2 pr-3">Device / OS</th>
+                    <th className="py-2 pr-3">Browser</th>
+                    <th className="py-2 pr-3">Install Status</th>
+                    <th className="py-2 pr-3">Version</th>
+                    <th className="py-2 pr-3">Last Seen</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.tracker.trackedDevices.map((d) => (
+                    <tr key={d.deviceHash} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
+                      <td className="py-2 pr-3 font-semibold">{d.userName}</td>
+                      <td className="py-2 pr-3">
+                        {d.deviceType} · {d.osInfo}
+                      </td>
+                      <td className="py-2 pr-3">{d.browserInfo}</td>
+                      <td className="py-2 pr-3">{d.installStatus}</td>
+                      <td className="py-2 pr-3 font-mono font-bold">v{d.version}</td>
+                      <td className="py-2 pr-3">{formatDateTime(d.lastSeenAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================== */}
+        {/* 3. USER MANAGEMENT (FILTERS, CRUD, DETAIL, TIMELINE)  */}
+        {/* ===================================================== */}
+        {section === 'users' && (
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold">User Management</h2>
+                <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
+                  Manage registered accounts, device metadata, version compliance, and access
+                  controls. Private grocery lists & passwords are never visible.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateUserModal(true)}
+                className="min-h-[40px] px-4 rounded-xl bg-[#146c43] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Create User</span>
+              </button>
+            </div>
+
+            {/* Search & 5 Filter Controls */}
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
+              <div className="relative lg:col-span-2">
+                <Search className="w-4 h-4 text-[#526658] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Search Name, Email, or User ID..."
+                  className="w-full min-h-[38px] pl-9 pr-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                />
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | UserAccountStatus)}
+                aria-label="Filter by account status"
+                className="min-h-[38px] px-2.5 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+              >
+                <option value="all">Status: All</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="suspended">Suspended</option>
+              </select>
+
+              <select
+                value={deviceFilter}
+                onChange={(e) =>
+                  setDeviceFilter(e.target.value as 'all' | 'Android' | 'iOS' | 'Desktop')
+                }
+                aria-label="Filter by device type"
+                className="min-h-[38px] px-2.5 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+              >
+                <option value="all">Device: All</option>
+                <option value="Android">Android</option>
+                <option value="iOS">iOS</option>
+                <option value="Desktop">Desktop</option>
+              </select>
+
+              <select
+                value={updateFilter}
+                onChange={(e) =>
+                  setUpdateFilter(
+                    e.target.value as 'all' | 'up_to_date' | 'update_available' | 'update_required'
+                  )
+                }
+                aria-label="Filter by update status"
+                className="min-h-[38px] px-2.5 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+              >
+                <option value="all">Updates: All</option>
+                <option value="up_to_date">Up to date</option>
+                <option value="update_available">Update Available</option>
+                <option value="update_required">Update Required</option>
+              </select>
+
+              <div className="flex gap-2">
+                <select
+                  value={versionFilter}
+                  onChange={(e) => setVersionFilter(e.target.value)}
+                  aria-label="Filter by app version"
+                  className="flex-1 min-h-[38px] px-2 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                >
+                  <option value="all">Ver: All</option>
+                  {detectedVersionsList.map((v) => (
+                    <option key={v} value={v}>
+                      v{v}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={regWindowFilter}
+                  onChange={(e) => setRegWindowFilter(e.target.value as 'all' | '7d' | '30d')}
+                  aria-label="Filter by registration date"
+                  className="flex-1 min-h-[38px] px-2 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                >
+                  <option value="all">Reg: All</option>
+                  <option value="7d">Last 7d</option>
+                  <option value="30d">Last 30d</option>
+                </select>
+              </div>
+            </div>
+
+            {/* User Detail View OR Users Table */}
+            {selectedUser ? (
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2ee] dark:border-[#213328] pb-3">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedUserId(null)}
+                      className="min-h-[36px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold inline-flex items-center gap-1"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>All Users</span>
+                    </button>
+                    <div>
+                      <h3 className="text-base font-bold">{selectedUser.name}</h3>
+                      <p className="text-xs text-[#526658]">
+                        {selectedUser.email} · {selectedUser.id}
+                      </p>
+                    </div>
+                  </div>
+
+                  <SecurityBadge
+                    status={
+                      selectedUser.status === 'active'
+                        ? 'secure'
+                        : selectedUser.status === 'inactive'
+                        ? 'warning'
+                        : 'critical'
+                    }
+                    label={selectedUser.status.toUpperCase()}
+                  />
+                </div>
+
+                {/* Section A, B, C Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                  {/* Account Details */}
+                  <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-4 space-y-2">
+                    <h4 className="font-bold text-sm text-[#146c43] dark:text-[#44c783]">
+                      Account Details
+                    </h4>
+                    <p>Name: <strong>{selectedUser.name}</strong></p>
+                    <p>Email: <strong>{selectedUser.email}</strong></p>
+                    <p>User ID: <strong className="font-mono">{selectedUser.id}</strong></p>
+                    <p>Registered: <strong>{formatDateTime(selectedUser.createdAt)}</strong></p>
+                    <p>Logins / Failed: <strong>{selectedUser.loginCount} / {selectedUser.failedLoginCount}</strong></p>
+                    <p>Active Sessions: <strong>{selectedUser.activeSessionsCount}</strong></p>
+                    <p>Saved Months: <strong>{selectedUser.savedMonthsCount}</strong> (items private)</p>
+                  </div>
+
+                  {/* Device Details */}
+                  <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-4 space-y-2">
+                    <h4 className="font-bold text-sm text-[#146c43] dark:text-[#44c783]">
+                      Device Details
+                    </h4>
+                    <p>Device Type: <strong>{selectedUser.deviceDetails?.deviceType}</strong></p>
+                    <p>OS / Platform: <strong>{selectedUser.deviceDetails?.osInfo}</strong></p>
+                    <p>Browser / App: <strong>{selectedUser.deviceDetails?.browserInfo}</strong></p>
+                    <p>Install Status: <strong>{selectedUser.deviceDetails?.installStatus}</strong></p>
+                    <p>Last Login: <strong>{formatDateTime(selectedUser.lastLoginAt)}</strong></p>
+                  </div>
+
+                  {/* Application Details */}
+                  <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-4 space-y-2">
+                    <h4 className="font-bold text-sm text-[#146c43] dark:text-[#44c783]">
+                      Application Details
+                    </h4>
+                    <p>
+                      Installed App Version:{' '}
+                      <strong className="font-mono">v{selectedUser.installedVersion}</strong>
+                    </p>
+                    <p>
+                      Update Status:{' '}
+                      <strong className="uppercase">{selectedUser.updateStatus.replace(/_/g, ' ')}</strong>
+                    </p>
+                    <p>
+                      Version Detected:{' '}
+                      <strong>{formatDateTime(selectedUser.lastVersionDetectedAt)}</strong>
+                    </p>
+                    <p>
+                      Last Activity:{' '}
+                      <strong>{formatDateTime(selectedUser.lastActivityAt)}</strong>
                     </p>
                   </div>
+                </div>
 
-                  {/* 4-Column KPI Grid */}
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-4">
-                      <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">Registered Users</p>
-                      <p className="text-2xl font-bold font-mono tabular-nums mt-1">
-                        {ov?.totalUsers ?? 0}
-                      </p>
-                      <p className="text-[11px] text-[#64748b] mt-1 tabular-nums">
-                        {ov?.activeUsers ?? 0} active · {ov?.inactiveUsers ?? 0} inactive
-                      </p>
-                    </div>
-
-                    <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-4">
-                      <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">App Downloads</p>
-                      <p className="text-2xl font-bold font-mono tabular-nums mt-1">
-                        {ov?.totalDownloads ?? 0}
-                      </p>
-                      <p className="text-[11px] text-[#64748b] mt-1 tabular-nums">
-                        {ov?.pwaInstalls ?? 0} PWA · {ov?.apkDownloads ?? 0} APK
-                      </p>
-                    </div>
-
-                    <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-4">
-                      <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">Latest Version</p>
-                      <p className="text-2xl font-bold font-mono tabular-nums mt-1">
-                        v{ov?.latestVersion}
-                      </p>
-                      <div className="mt-1">
-                        <StatusBadge
-                          status={
-                            ov?.updateStatus === 'mandatory_enforced'
-                              ? 'critical'
-                              : ov?.updateStatus === 'update_available'
-                              ? 'warning'
-                              : 'secure'
-                          }
-                          label={
-                            ov?.updateStatus === 'mandatory_enforced'
-                              ? 'Mandatory Enforced'
-                              : ov?.updateStatus === 'update_available'
-                              ? 'Update Available'
-                              : 'Up to Date'
-                          }
-                        />
-                      </div>
-                    </div>
-
-                    <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-4">
-                      <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">Active Sessions</p>
-                      <p className="text-2xl font-bold font-mono tabular-nums mt-1">
-                        {ov?.activeSessionsCount ?? 0}
-                      </p>
-                      <p className="text-[11px] text-[#64748b] mt-1 tabular-nums">
-                        {ov?.failedLoginsCount ?? 0} failed logins ·{' '}
-                        {ov?.criticalSecurityAlertsCount ?? 0} critical alerts
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Real Security Health Summary */}
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-5">
-                    <h3 className="text-sm font-bold mb-3">Live Security & Configuration Status</h3>
-                    <div className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b]">
-                      {data.securityChecks.map((chk) => (
-                        <div
-                          key={chk.id}
-                          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                {/* Per-User Version History Timeline */}
+                <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4">
+                  <h4 className="text-sm font-bold mb-3 inline-flex items-center gap-2">
+                    <History className="w-4 h-4 text-[#146c43]" />
+                    <span>App Version History Timeline</span>
+                  </h4>
+                  {selectedUser.versionHistory.length === 0 ? (
+                    <p className="text-xs text-[#526658]">No version history entries recorded yet.</p>
+                  ) : (
+                    <ul className="space-y-2 text-xs">
+                      {selectedUser.versionHistory.map((vh, idx) => (
+                        <li
+                          key={`${vh.version}-${idx}`}
+                          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0f4f1] dark:border-[#1c2b22] pb-2"
                         >
                           <div>
-                            <p className="text-xs font-semibold">{chk.label}</p>
-                            <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-                              {chk.detail}
-                            </p>
+                            <span className="font-mono font-bold text-[#146c43] dark:text-[#44c783]">
+                              v{vh.version}
+                            </span>
+                            <span className="ml-2 text-[#425749] dark:text-[#b2c7b9]">{vh.note}</span>
                           </div>
-                          <div className="shrink-0">
-                            <StatusBadge status={chk.status} label={chk.statusText} />
-                          </div>
-                        </div>
+                          <span className="text-[#526658]">{formatDateTime(vh.detectedAt)}</span>
+                        </li>
                       ))}
-                    </div>
-                  </div>
+                    </ul>
+                  )}
                 </div>
-              )}
 
-              {/* ================================================= */}
-              {/* 2. APPLICATION TRACKER                            */}
-              {/* ================================================= */}
-              {section === 'tracker' && (
-                <div className="flex flex-col gap-5">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">Application Tracker</h2>
-                    <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-0.5">
-                      Real user adoption, PWA/APK downloads, version rollout, and device activity
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                    {[
-                      { label: 'Total Users', value: ov?.totalUsers ?? 0 },
-                      { label: 'Active Users', value: ov?.activeUsers ?? 0 },
-                      { label: 'Inactive Users', value: ov?.inactiveUsers ?? 0 },
-                      { label: 'Total Downloads', value: ov?.totalDownloads ?? 0 },
-                      { label: 'Client Build', value: `v${ov?.installedAppVersion}` },
-                      { label: 'Latest Release', value: `v${ov?.latestVersion}` },
-                    ].map((stat) => (
-                      <div
-                        key={stat.label}
-                        className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-3.5"
-                      >
-                        <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                          {stat.label}
-                        </p>
-                        <p className="text-lg font-bold font-mono tabular-nums mt-1">
-                          {stat.value}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-5 flex flex-col gap-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-bold">Release & Distribution Telemetry</h3>
-                        <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-                          Last update published: {formatTs(ov?.lastUpdateDate)}
-                        </p>
-                      </div>
-                      <StatusBadge
-                        status={
-                          ov?.updateStatus === 'mandatory_enforced'
-                            ? 'critical'
-                            : ov?.updateStatus === 'update_available'
-                            ? 'warning'
-                            : 'secure'
-                        }
-                        label={
-                          ov?.updateStatus === 'mandatory_enforced'
-                            ? 'Mandatory Update Active'
-                            : ov?.updateStatus === 'update_available'
-                            ? 'Update Available'
-                            : 'All Clients Current'
-                        }
-                      />
-                    </div>
-
-                    {Object.keys(data.tracker.versionDistribution).length > 0 ? (
-                      <div className="flex flex-col gap-2.5">
-                        {Object.entries(data.tracker.versionDistribution).map(([ver, count]) => {
-                          const total = Math.max(1, data.tracker.totalTrackedDevices);
-                          const pct = Math.round((count / total) * 100);
-                          return (
-                            <div key={ver} className="text-xs">
-                              <div className="flex justify-between font-mono tabular-nums mb-1">
-                                <span className="font-semibold">v{ver}</span>
-                                <span className="text-[#64748b]">
-                                  {count} device(s) · {pct}%
-                                </span>
-                              </div>
-                              <div className="w-full h-2 rounded-full bg-[#e2e8f0] dark:bg-[#1e293b] overflow-hidden">
-                                <div
-                                  className="h-full bg-[#146c43] dark:bg-[#22c55e]"
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-[#64748b]">
-                        No devices have checked in yet. Telemetry populates as devices connect.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl overflow-hidden">
-                    <div className="px-5 py-3.5 border-b border-[#e2e8f0] dark:border-[#1e293b]">
-                      <h3 className="text-sm font-bold">Tracked Devices</h3>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-[#f8fafc] dark:bg-[#161f29] text-[#64748b]">
-                          <tr>
-                            <th className="px-4 py-2.5 font-semibold">Device Hash</th>
-                            <th className="px-4 py-2.5 font-semibold">Platform</th>
-                            <th className="px-4 py-2.5 font-semibold">App Version</th>
-                            <th className="px-4 py-2.5 font-semibold">Status</th>
-                            <th className="px-4 py-2.5 font-semibold">Last Seen</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b] font-mono tabular-nums">
-                          {data.tracker.trackedDevices.length === 0 ? (
-                            <tr>
-                              <td colSpan={5} className="px-4 py-6 text-center text-[#64748b] font-sans">
-                                No device check-ins recorded yet.
-                              </td>
-                            </tr>
-                          ) : (
-                            data.tracker.trackedDevices.map((d) => (
-                              <tr key={d.deviceHash}>
-                                <td className="px-4 py-2.5">{d.deviceHash}</td>
-                                <td className="px-4 py-2.5 font-sans">{d.platform}</td>
-                                <td className="px-4 py-2.5">v{d.version}</td>
-                                <td className="px-4 py-2.5 font-sans">
-                                  <StatusBadge
-                                    status={d.active ? 'secure' : 'warning'}
-                                    label={d.active ? 'Active' : 'Inactive'}
-                                  />
-                                </td>
-                                <td className="px-4 py-2.5 font-sans">{formatTs(d.lastSeenAt)}</td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ================================================= */}
-              {/* 3. USER MANAGEMENT                                */}
-              {/* ================================================= */}
-              {section === 'users' && (
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-xl font-bold tracking-tight">User Management</h2>
-                      <p className="text-xs text-[#64748b] mt-0.5">
-                        View registered accounts, revoke active sessions, or suspend suspicious users
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="search"
-                          value={userSearch}
-                          onChange={(e) => setUserSearch(e.target.value)}
-                          placeholder="Search users..."
-                          className="min-h-[36px] pl-8 pr-3 rounded-lg bg-white dark:bg-[#111820] border border-[#cbd5e1] dark:border-[#334155] text-xs"
-                        />
-                      </div>
-                      <div className="flex rounded-lg bg-[#e2e8f0] dark:bg-[#1e293b] p-0.5 text-xs font-semibold">
-                        {(['all', 'active', 'blocked'] as const).map((f) => (
-                          <button
-                            key={f}
-                            type="button"
-                            onClick={() => setUserStatusFilter(f)}
-                            className={`px-2.5 py-1 rounded-md capitalize ${
-                              userStatusFilter === f
-                                ? 'bg-white dark:bg-[#0f172a] text-[#0f172a] dark:text-white'
-                                : 'text-[#475569] dark:text-[#94a3b8]'
-                            }`}
-                          >
-                            {f}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl overflow-hidden">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-[#f8fafc] dark:bg-[#161f29] text-[#64748b]">
-                          <tr>
-                            <th className="px-4 py-2.5 font-semibold">User</th>
-                            <th className="px-4 py-2.5 font-semibold">Method / Role</th>
-                            <th className="px-4 py-2.5 font-semibold">Status</th>
-                            <th className="px-4 py-2.5 font-semibold">Last Login & Device</th>
-                            <th className="px-4 py-2.5 font-semibold text-right">Logins / Sessions</th>
-                            <th className="px-4 py-2.5 font-semibold text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b]">
-                          {filteredUsers.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} className="px-4 py-8 text-center text-[#64748b]">
-                                No matching registered users found.
-                              </td>
-                            </tr>
-                          ) : (
-                            filteredUsers.map((u) => (
-                              <tr key={u.id}>
-                                <td className="px-4 py-3">
-                                  <p className="font-semibold">{u.name}</p>
-                                  <p className="text-[#64748b] font-mono text-[11px]">
-                                    {u.email || u.phone}
-                                  </p>
-                                </td>
-                                <td className="px-4 py-3">
-                                  <span className="capitalize">{u.authMethod}</span> ·{' '}
-                                  <span className="font-semibold uppercase">{u.role}</span>
-                                </td>
-                                <td className="px-4 py-3">
-                                  <StatusBadge
-                                    status={u.status === 'blocked' ? 'critical' : 'secure'}
-                                    label={u.status === 'blocked' ? 'Blocked' : 'Active'}
-                                  />
-                                  {u.blockedReason && (
-                                    <p className="text-[11px] text-[#DC2626] mt-0.5">
-                                      {u.blockedReason}
-                                    </p>
-                                  )}
-                                </td>
-                                <td className="px-4 py-3">
-                                  <p className="tabular-nums">{formatTs(u.lastLoginAt)}</p>
-                                  <p className="text-[11px] text-[#64748b] max-w-[220px] truncate">
-                                    {u.lastDeviceLabel}
-                                  </p>
-                                </td>
-                                <td className="px-4 py-3 text-right font-mono tabular-nums">
-                                  {u.loginCount} / {u.activeSessionsCount}
-                                </td>
-                                <td className="px-4 py-3 text-right">
-                                  <div className="inline-flex items-center gap-1.5">
-                                    {u.activeSessionsCount > 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleRevokeUserSessions(u.id)}
-                                        className="px-2.5 py-1 rounded-md border border-[#cbd5e1] dark:border-[#334155] text-[11px] font-semibold hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b]"
-                                      >
-                                        Revoke
-                                      </button>
-                                    )}
-                                    {u.status === 'active' ? (
-                                      blockingUserId === u.id ? (
-                                        <div className="inline-flex items-center gap-1">
-                                          <input
-                                            type="text"
-                                            value={blockReason}
-                                            onChange={(e) => setBlockReason(e.target.value)}
-                                            placeholder="Reason..."
-                                            className="w-28 px-2 py-1 rounded border border-[#fca5a5] text-[11px]"
-                                          />
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              void handleToggleBlockUser(u.id, 'blocked', blockReason)
-                                            }
-                                            className="px-2 py-1 rounded bg-[#DC2626] text-white text-[11px] font-semibold"
-                                          >
-                                            Confirm
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => setBlockingUserId(null)}
-                                            className="px-1.5 py-1 text-[11px]"
-                                          >
-                                            Cancel
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          onClick={() => setBlockingUserId(u.id)}
-                                          className="px-2.5 py-1 rounded-md bg-[#fef2f2] text-[#DC2626] border border-[#fecaca] text-[11px] font-semibold inline-flex items-center gap-1"
-                                        >
-                                          <UserX className="w-3 h-3" />
-                                          <span>Block</span>
-                                        </button>
-                                      )
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleToggleBlockUser(u.id, 'active')}
-                                        className="px-2.5 py-1 rounded-md bg-[#ecfdf3] text-[#16A34A] border border-[#bbf7d0] text-[11px] font-semibold"
-                                      >
-                                        Unblock
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ================================================= */}
-              {/* 4. LOGIN ACTIVITY & SESSIONS                      */}
-              {/* ================================================= */}
-              {section === 'logins' && (
-                <div className="flex flex-col gap-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-xl font-bold tracking-tight">Login Activity & Sessions</h2>
-                      <p className="text-xs text-[#64748b] mt-0.5">
-                        Authentication history, failed attempts, device info, and live sessions
-                      </p>
-                    </div>
-                    <div className="flex rounded-lg bg-[#e2e8f0] dark:bg-[#1e293b] p-0.5 text-xs font-semibold">
-                      {(['all', 'success', 'failed'] as const).map((f) => (
-                        <button
-                          key={f}
-                          type="button"
-                          onClick={() => setLoginFilter(f)}
-                          className={`px-3 py-1 rounded-md capitalize ${
-                            loginFilter === f
-                              ? 'bg-white dark:bg-[#0f172a]'
-                              : 'text-[#475569] dark:text-[#94a3b8]'
-                          }`}
-                        >
-                          {f === 'failed' ? 'Failed / Blocked' : f}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Active Sessions Table */}
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl overflow-hidden">
-                    <div className="px-5 py-3.5 border-b border-[#e2e8f0] dark:border-[#1e293b] flex items-center justify-between">
-                      <h3 className="text-sm font-bold">
-                        Active Sessions ({data.activeSessions.length})
-                      </h3>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-[#f8fafc] dark:bg-[#161f29] text-[#64748b]">
-                          <tr>
-                            <th className="px-4 py-2.5 font-semibold">User</th>
-                            <th className="px-4 py-2.5 font-semibold">Scope</th>
-                            <th className="px-4 py-2.5 font-semibold">Device</th>
-                            <th className="px-4 py-2.5 font-semibold">IP</th>
-                            <th className="px-4 py-2.5 font-semibold">Last Activity</th>
-                            <th className="px-4 py-2.5 font-semibold text-right">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b]">
-                          {data.activeSessions.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} className="px-4 py-6 text-center text-[#64748b]">
-                                No active sessions.
-                              </td>
-                            </tr>
-                          ) : (
-                            data.activeSessions.map((s) => (
-                              <tr key={s.sessionPrefix}>
-                                <td className="px-4 py-2.5">
-                                  <p className="font-semibold">{s.userName}</p>
-                                  <p className="text-[11px] text-[#64748b] font-mono">
-                                    {s.userContact}
-                                  </p>
-                                </td>
-                                <td className="px-4 py-2.5 uppercase font-mono">{s.role}</td>
-                                <td className="px-4 py-2.5 max-w-[220px] truncate">{s.deviceLabel}</td>
-                                <td className="px-4 py-2.5 font-mono">{s.ipMasked}</td>
-                                <td className="px-4 py-2.5 tabular-nums">{formatTs(s.lastActivityAt)}</td>
-                                <td className="px-4 py-2.5 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleTerminateSession(s.sessionPrefix)}
-                                    className="px-2.5 py-1 rounded border border-[#fecaca] text-[#DC2626] text-[11px] font-semibold"
-                                  >
-                                    Terminate
-                                  </button>
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {/* Login History Table */}
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl overflow-hidden">
-                    <div className="px-5 py-3.5 border-b border-[#e2e8f0] dark:border-[#1e293b]">
-                      <h3 className="text-sm font-bold">Recent Login History</h3>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-[#f8fafc] dark:bg-[#161f29] text-[#64748b]">
-                          <tr>
-                            <th className="px-4 py-2.5 font-semibold">Timestamp</th>
-                            <th className="px-4 py-2.5 font-semibold">Account</th>
-                            <th className="px-4 py-2.5 font-semibold">Method</th>
-                            <th className="px-4 py-2.5 font-semibold">Outcome</th>
-                            <th className="px-4 py-2.5 font-semibold">Device & IP</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b]">
-                          {filteredLogins.length === 0 ? (
-                            <tr>
-                              <td colSpan={5} className="px-4 py-6 text-center text-[#64748b]">
-                                No login activity recorded yet.
-                              </td>
-                            </tr>
-                          ) : (
-                            filteredLogins.map((l) => (
-                              <tr key={l.id}>
-                                <td className="px-4 py-2.5 tabular-nums">{formatTs(l.timestamp)}</td>
-                                <td className="px-4 py-2.5">
-                                  <p className="font-semibold">{l.userName}</p>
-                                  <p className="text-[11px] text-[#64748b] font-mono">
-                                    {l.identifier}
-                                  </p>
-                                </td>
-                                <td className="px-4 py-2.5 capitalize">{l.method}</td>
-                                <td className="px-4 py-2.5">
-                                  <StatusBadge
-                                    status={l.outcome === 'success' ? 'secure' : 'critical'}
-                                    label={l.outcome}
-                                  />
-                                  {l.reason && (
-                                    <p className="text-[11px] text-[#DC2626] mt-0.5">{l.reason}</p>
-                                  )}
-                                </td>
-                                <td className="px-4 py-2.5">
-                                  <p className="max-w-[220px] truncate">{l.deviceLabel}</p>
-                                  <p className="text-[11px] text-[#64748b] font-mono">{l.ipMasked}</p>
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ================================================= */}
-              {/* 5. SECURITY MONITORING                            */}
-              {/* ================================================= */}
-              {section === 'security' && (
-                <div className="flex flex-col gap-5">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">Security Monitoring</h2>
-                    <p className="text-xs text-[#64748b] mt-0.5">
-                      Real backend configuration diagnostics and security incident log
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {data.securityChecks.map((chk) => (
-                      <div
-                        key={chk.id}
-                        className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-4 flex flex-col justify-between gap-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-sm font-bold">{chk.label}</h3>
-                          <StatusBadge status={chk.status} label={chk.statusText} />
-                        </div>
-                        <p className="text-xs text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
-                          {chk.detail}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl overflow-hidden">
-                    <div className="px-5 py-3.5 border-b border-[#e2e8f0] dark:border-[#1e293b]">
-                      <h3 className="text-sm font-bold">
-                        Security Event Log ({data.securityEvents.length})
-                      </h3>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-[#f8fafc] dark:bg-[#161f29] text-[#64748b]">
-                          <tr>
-                            <th className="px-4 py-2.5 font-semibold">Timestamp</th>
-                            <th className="px-4 py-2.5 font-semibold">Severity</th>
-                            <th className="px-4 py-2.5 font-semibold">Category</th>
-                            <th className="px-4 py-2.5 font-semibold">Event</th>
-                            <th className="px-4 py-2.5 font-semibold">Actor / IP</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b]">
-                          {data.securityEvents.length === 0 ? (
-                            <tr>
-                              <td colSpan={5} className="px-4 py-6 text-center text-[#64748b]">
-                                No suspicious events or unauthorized attempts recorded.
-                              </td>
-                            </tr>
-                          ) : (
-                            data.securityEvents.map((ev) => (
-                              <tr key={ev.id}>
-                                <td className="px-4 py-2.5 tabular-nums">{formatTs(ev.timestamp)}</td>
-                                <td className="px-4 py-2.5">
-                                  <StatusBadge
-                                    status={
-                                      ev.severity === 'critical'
-                                        ? 'critical'
-                                        : ev.severity === 'warning'
-                                        ? 'warning'
-                                        : 'secure'
-                                    }
-                                    label={ev.severity.toUpperCase()}
-                                  />
-                                </td>
-                                <td className="px-4 py-2.5 font-mono uppercase">{ev.category}</td>
-                                <td className="px-4 py-2.5">{ev.message}</td>
-                                <td className="px-4 py-2.5 font-mono text-[11px]">
-                                  {ev.actor} · {ev.ipMasked}
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ================================================= */}
-              {/* 6. API MANAGEMENT & MASKED SECRETS                */}
-              {/* ================================================= */}
-              {section === 'api' && (
-                <div className="flex flex-col gap-5">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">
-                      API & Secrets Management
-                    </h2>
-                    <p className="text-xs text-[#64748b] mt-0.5">
-                      Environment credentials and AES-256-GCM encrypted vault keys. Complete key values are never exposed or displayed.
-                    </p>
-                  </div>
-
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl overflow-hidden">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-[#f8fafc] dark:bg-[#161f29] text-[#64748b]">
-                          <tr>
-                            <th className="px-4 py-2.5 font-semibold">Credential Name</th>
-                            <th className="px-4 py-2.5 font-semibold">Storage</th>
-                            <th className="px-4 py-2.5 font-semibold">Status</th>
-                            <th className="px-4 py-2.5 font-semibold">Masked Preview</th>
-                            <th className="px-4 py-2.5 font-semibold">Last Rotated</th>
-                            <th className="px-4 py-2.5 font-semibold text-right">Key Rotation</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b]">
-                          {data.secrets.map((sec) => (
-                            <tr key={sec.id}>
-                              <td className="px-4 py-3">
-                                <p className="font-mono font-bold">{sec.name}</p>
-                                <p className="text-[11px] text-[#64748b]">{sec.description}</p>
-                              </td>
-                              <td className="px-4 py-3 uppercase font-mono">{sec.scope}</td>
-                              <td className="px-4 py-3">
-                                <StatusBadge
-                                  status={sec.configured ? 'secure' : 'not_configured'}
-                                  label={sec.configured ? 'Configured' : 'Not Configured'}
-                                />
-                              </td>
-                              <td className="px-4 py-3 font-mono">{sec.maskedPreview}</td>
-                              <td className="px-4 py-3 tabular-nums">
-                                {sec.lastRotatedAt ? formatTs(sec.lastRotatedAt) : '—'}
-                              </td>
-                              <td className="px-4 py-3 text-right">
-                                {sec.scope === 'vault' ? (
-                                  <div className="inline-flex items-center gap-1.5">
-                                    <input
-                                      type="password"
-                                      value={customSecretDrafts[sec.id] || ''}
-                                      onChange={(e) =>
-                                        setCustomSecretDrafts((prev) => ({
-                                          ...prev,
-                                          [sec.id]: e.target.value,
-                                        }))
-                                      }
-                                      placeholder="Optional custom key..."
-                                      className="w-36 px-2.5 py-1.5 rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] text-[11px]"
-                                    />
-                                    <button
-                                      type="button"
-                                      disabled={rotatingId === sec.id}
-                                      onClick={() => void handleRotateSecret(sec.id)}
-                                      className="px-3 py-1.5 rounded-lg bg-[#0f172a] text-white dark:bg-[#16a34a] text-[11px] font-semibold whitespace-nowrap disabled:opacity-60"
-                                    >
-                                      {rotatingId === sec.id ? 'Rotating...' : 'Rotate Key'}
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <span className="text-[11px] text-[#64748b]">
-                                    Managed via Secrets Env
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ================================================= */}
-              {/* 7. APPLICATION UPDATES                            */}
-              {/* ================================================= */}
-              {section === 'updates' && (
-                <div className="flex flex-col gap-5">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">Application Update Management</h2>
-                    <p className="text-xs text-[#64748b] mt-0.5">
-                      Publish new versions, manage release notes, and enforce mandatory security updates
-                    </p>
-                  </div>
-
+                {/* Edit User Profile & Access Actions */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <form
-                    onSubmit={(e) => void handlePublishRelease(e)}
-                    className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-5 flex flex-col gap-4"
+                    onSubmit={(e) => void handleSaveUserEdit(e)}
+                    className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 flex flex-col gap-3"
                   >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <label className="flex flex-col gap-1 text-xs font-semibold">
-                        <span>Latest Application Version (SemVer)</span>
-                        <input
-                          type="text"
-                          required
-                          pattern="\d+\.\d+\.\d+"
-                          value={releaseForm.currentVersion}
-                          onChange={(e) =>
-                            setReleaseForm((f) => ({ ...f, currentVersion: e.target.value }))
-                          }
-                          className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 font-mono text-sm"
-                        />
-                      </label>
-                      <label className="flex flex-col gap-1 text-xs font-semibold">
-                        <span>Minimum Supported Version</span>
-                        <input
-                          type="text"
-                          required
-                          pattern="\d+\.\d+\.\d+"
-                          value={releaseForm.minSupportedVersion}
-                          onChange={(e) =>
-                            setReleaseForm((f) => ({ ...f, minSupportedVersion: e.target.value }))
-                          }
-                          className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 font-mono text-sm"
-                        />
-                      </label>
-                    </div>
-
-                    <label className="flex items-center justify-between gap-3 rounded-lg bg-[#fef2f2] dark:bg-[#2a1414] border border-[#fecaca] dark:border-[#5b2121] px-4 py-3 cursor-pointer">
-                      <span className="text-xs font-bold text-[#991b1b] dark:text-[#fca5a5]">
-                        Mandatory Security Update (Blocks older client versions until updated)
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={releaseForm.isMandatory}
-                        onChange={(e) =>
-                          setReleaseForm((f) => ({ ...f, isMandatory: e.target.checked }))
-                        }
-                        className="w-4 h-4 accent-[#DC2626]"
-                      />
-                    </label>
-
-                    {releaseForm.isMandatory && (
-                      <label className="flex flex-col gap-1 text-xs font-semibold">
-                        <span>Mandatory Security Reason</span>
-                        <input
-                          type="text"
-                          value={releaseForm.mandatoryReason}
-                          onChange={(e) =>
-                            setReleaseForm((f) => ({ ...f, mandatoryReason: e.target.value }))
-                          }
-                          placeholder="Critical security patch required for continued access."
-                          className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 text-xs"
-                        />
-                      </label>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <label className="flex flex-col gap-1 text-xs font-semibold">
-                        <span>Release Notes (English)</span>
-                        <textarea
-                          rows={3}
-                          value={releaseForm.releaseNotesEn}
-                          onChange={(e) =>
-                            setReleaseForm((f) => ({ ...f, releaseNotesEn: e.target.value }))
-                          }
-                          className="rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] p-2.5 text-xs"
-                        />
-                      </label>
-                      <label className="flex flex-col gap-1 text-xs font-semibold">
-                        <span>Release Notes (Telugu / తెలుగు)</span>
-                        <textarea
-                          rows={3}
-                          value={releaseForm.releaseNotesTe}
-                          onChange={(e) =>
-                            setReleaseForm((f) => ({ ...f, releaseNotesTe: e.target.value }))
-                          }
-                          className="rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] p-2.5 text-xs"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <label className="flex flex-col gap-1 text-xs font-semibold">
-                        <span>Android APK HTTPS Download Link</span>
-                        <input
-                          type="url"
-                          value={releaseForm.apkDownloadUrl}
-                          onChange={(e) =>
-                            setReleaseForm((f) => ({ ...f, apkDownloadUrl: e.target.value }))
-                          }
-                          placeholder="https://releases.example.com/managrocery.apk"
-                          className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 text-xs"
-                        />
-                      </label>
-                      <label className="flex flex-col gap-1 text-xs font-semibold">
-                        <span>APK SHA-256 Checksum</span>
-                        <input
-                          type="text"
-                          value={releaseForm.apkSha256}
-                          onChange={(e) =>
-                            setReleaseForm((f) => ({ ...f, apkSha256: e.target.value }))
-                          }
-                          placeholder="64 hex characters"
-                          className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 font-mono text-xs"
-                        />
-                      </label>
-                    </div>
-
-                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={publishNotifyFlag}
-                        onChange={(e) => setPublishNotifyFlag(e.target.checked)}
-                        className="w-4 h-4 accent-[#146c43]"
-                      />
-                      <span>Notify all users inside the app when this update is published</span>
-                    </label>
-
+                    <h4 className="text-sm font-bold inline-flex items-center gap-1.5">
+                      <Edit3 className="w-4 h-4 text-[#146c43]" />
+                      <span>Edit User Details</span>
+                    </h4>
+                    <input
+                      type="text"
+                      required
+                      value={editUserName}
+                      onChange={(e) => setEditUserName(e.target.value)}
+                      placeholder="Full Name"
+                      className="min-h-[38px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-xs"
+                    />
+                    <input
+                      type="email"
+                      required
+                      value={editUserEmail}
+                      onChange={(e) => setEditUserEmail(e.target.value)}
+                      placeholder="Email"
+                      className="min-h-[38px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-xs"
+                    />
                     <button
                       type="submit"
-                      disabled={publishing}
-                      className="min-h-[44px] px-5 rounded-lg bg-[#146c43] text-white text-sm font-bold self-start hover:opacity-95 disabled:opacity-60"
+                      className="min-h-[38px] px-4 rounded-xl bg-[#146c43] text-white text-xs font-bold self-start"
                     >
-                      {publishing ? 'Publishing Update...' : 'Publish Application Update'}
+                      Save Changes
                     </button>
                   </form>
-                </div>
-              )}
 
-              {/* ================================================= */}
-              {/* 8. NOTIFICATIONS                                  */}
-              {/* ================================================= */}
-              {section === 'notifications' && (
-                <div className="flex flex-col gap-5">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">User Notifications</h2>
-                    <p className="text-xs text-[#64748b] mt-0.5">
-                      Broadcast announcements and update alerts to active Mana Grocery users
-                    </p>
-                  </div>
-
-                  <form
-                    onSubmit={(e) => void handleSendNotification(e)}
-                    className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-5 flex flex-col gap-3"
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <label className="sm:col-span-2 flex flex-col gap-1 text-xs font-semibold">
-                        <span>Title</span>
-                        <input
-                          type="text"
-                          required
-                          value={notifTitle}
-                          onChange={(e) => setNotifTitle(e.target.value)}
-                          placeholder="Important festival schedule or release notice..."
-                          className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 text-xs"
-                        />
-                      </label>
-                      <label className="flex flex-col gap-1 text-xs font-semibold">
-                        <span>Type</span>
-                        <select
-                          value={notifType}
-                          onChange={(e) =>
-                            setNotifType(
-                              e.target.value as
-                                | 'announcement'
-                                | 'optional_update'
-                                | 'mandatory_update'
+                  <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 flex flex-col gap-3">
+                    <h4 className="text-sm font-bold">Account Controls & Security</h4>
+                    <input
+                      type="text"
+                      value={suspendReasonInput}
+                      onChange={(e) => setSuspendReasonInput(e.target.value)}
+                      placeholder="Optional status / suspension note"
+                      className="min-h-[36px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-xs"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      {selectedUser.status !== 'active' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleSetUserStatus(selectedUser.id, 'active')}
+                          className="min-h-[36px] px-3 rounded-xl bg-[#146c43] text-white text-xs font-semibold inline-flex items-center gap-1"
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Activate</span>
+                        </button>
+                      )}
+                      {selectedUser.status === 'active' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleSetUserStatus(
+                              selectedUser.id,
+                              'inactive',
+                              suspendReasonInput || 'Deactivated by admin'
                             )
                           }
-                          className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 text-xs"
+                          className="min-h-[36px] px-3 rounded-xl bg-[#fef3c7] text-[#92400e] text-xs font-semibold"
                         >
-                          <option value="announcement">Announcement</option>
-                          <option value="optional_update">Update Alert</option>
-                          <option value="mandatory_update">Security Notice</option>
-                        </select>
-                      </label>
+                          Deactivate
+                        </button>
+                      )}
+                      {selectedUser.status !== 'suspended' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleSetUserStatus(
+                              selectedUser.id,
+                              'suspended',
+                              suspendReasonInput || 'Suspended by admin'
+                            )
+                          }
+                          className="min-h-[36px] px-3 rounded-xl bg-[#fee2e2] text-[#b91c1c] text-xs font-semibold inline-flex items-center gap-1"
+                        >
+                          <UserX className="w-3.5 h-3.5" />
+                          <span>Suspend</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleInitiateReset(selectedUser.id)}
+                        className="min-h-[36px] px-3 rounded-xl border border-[#dce5dd] text-xs font-semibold"
+                      >
+                        Initiate Password Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await revokeUserSessionsAdmin(selectedUser.id);
+                          await loadDashboardData();
+                          notifyAction('Revoked all active sessions for user.');
+                        }}
+                        className="min-h-[36px] px-3 rounded-xl border border-[#dce5dd] text-xs font-semibold"
+                      >
+                        Revoke Sessions
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteUserId(selectedUser.id)}
+                        className="min-h-[36px] px-3 rounded-xl border border-[#fecaca] text-[#b91c1c] text-xs font-semibold inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete User</span>
+                      </button>
                     </div>
 
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      <span>Message</span>
-                      <textarea
-                        rows={2}
-                        required
-                        value={notifBody}
-                        onChange={(e) => setNotifBody(e.target.value)}
-                        placeholder="Write clear user-facing details..."
-                        className="rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] p-2.5 text-xs"
-                      />
-                    </label>
+                    {adminGeneratedResetLink && (
+                      <div className="rounded-xl bg-[#ecfdf3] border border-[#bbf7d0] p-2.5 text-[11px] text-[#146c43] break-all">
+                        <strong>Generated Single-Use Reset Link:</strong> {adminGeneratedResetLink}
+                      </div>
+                    )}
 
-                    <button
-                      type="submit"
-                      disabled={sendingNotif}
-                      className="min-h-[40px] px-4 rounded-lg bg-[#146c43] text-white text-xs font-bold self-start disabled:opacity-60"
-                    >
-                      {sendingNotif ? 'Publishing...' : 'Send Broadcast Notification'}
-                    </button>
-                  </form>
-
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl divide-y divide-[#e2e8f0] dark:divide-[#1e293b]">
-                    {data.notificationsFeed.length === 0 ? (
-                      <p className="p-6 text-center text-xs text-[#64748b]">
-                        No notifications published yet.
-                      </p>
-                    ) : (
-                      data.notificationsFeed.map((ev) => (
-                        <div key={ev.id} className="p-4 flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-xs font-bold">{ev.title}</p>
-                            <p className="text-xs text-[#64748b] mt-0.5">{ev.body}</p>
-                            <p className="text-[11px] text-[#64748b] font-mono mt-1">
-                              {ev.type} · v{ev.version} · {formatTs(ev.createdAt)}
-                            </p>
-                          </div>
+                    {confirmDeleteUserId === selectedUser.id && (
+                      <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] p-3 flex items-center justify-between gap-2 text-xs">
+                        <span className="text-[#b91c1c] font-semibold">
+                          Permanently delete {selectedUser.email} and their data?
+                        </span>
+                        <div className="flex gap-2">
                           <button
                             type="button"
-                            onClick={() => void handleDeleteNotification(ev.id)}
-                            aria-label="Delete notification"
-                            className="p-2 rounded-lg text-[#DC2626] hover:bg-[#fef2f2] dark:hover:bg-[#2a1414]"
+                            onClick={() => void handleDeleteUser(selectedUser.id)}
+                            className="px-3 py-1.5 rounded-lg bg-[#dc2626] text-white font-bold"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            Confirm Delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteUserId(null)}
+                            className="px-2.5 py-1.5 rounded-lg border text-[#526658]"
+                          >
+                            Cancel
                           </button>
                         </div>
-                      ))
+                      </div>
                     )}
                   </div>
                 </div>
-              )}
 
-              {/* ================================================= */}
-              {/* 9. ADMIN ACTIVITY LOGS                            */}
-              {/* ================================================= */}
-              {section === 'logs' && (
-                <div className="flex flex-col gap-4">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">Admin Activity Audit Logs</h2>
-                    <p className="text-xs text-[#64748b] mt-0.5">
-                      Server-recorded audit trail of administrator logins, user blocks, releases, and secret rotations
-                    </p>
-                  </div>
-
-                  <div className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl overflow-hidden">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-[#f8fafc] dark:bg-[#161f29] text-[#64748b]">
-                          <tr>
-                            <th className="px-4 py-2.5 font-semibold">Timestamp</th>
-                            <th className="px-4 py-2.5 font-semibold">Admin</th>
-                            <th className="px-4 py-2.5 font-semibold">Action</th>
-                            <th className="px-4 py-2.5 font-semibold">Target</th>
-                            <th className="px-4 py-2.5 font-semibold">Details</th>
-                            <th className="px-4 py-2.5 font-semibold">IP</th>
+                {/* User's Personal Login History */}
+                <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 overflow-x-auto">
+                  <h4 className="text-sm font-bold mb-2">User Login History</h4>
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#eef2ee] text-[#526658]">
+                        <th className="py-1.5 pr-3">Timestamp</th>
+                        <th className="py-1.5 pr-3">Outcome</th>
+                        <th className="py-1.5 pr-3">Device / Browser</th>
+                        <th className="py-1.5 pr-3">IP (Masked)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedUserLoginHistory.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-3 text-[#526658]">
+                            No login history recorded for this user.
+                          </td>
+                        </tr>
+                      ) : (
+                        selectedUserLoginHistory.slice(0, 20).map((entry) => (
+                          <tr key={entry.id} className="border-b border-[#f5f8f6]">
+                            <td className="py-1.5 pr-3">{formatDateTime(entry.timestamp)}</td>
+                            <td className="py-1.5 pr-3 font-semibold uppercase">{entry.outcome}</td>
+                            <td className="py-1.5 pr-3">{entry.deviceLabel}</td>
+                            <td className="py-1.5 pr-3 font-mono">{entry.ipMasked}</td>
                           </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b]">
-                          {data.adminAuditLogs.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} className="px-4 py-6 text-center text-[#64748b]">
-                                No admin actions logged yet.
-                              </td>
-                            </tr>
-                          ) : (
-                            data.adminAuditLogs.map((log) => (
-                              <tr key={log.id}>
-                                <td className="px-4 py-2.5 tabular-nums">{formatTs(log.timestamp)}</td>
-                                <td className="px-4 py-2.5 font-mono text-[11px]">{log.actorEmail}</td>
-                                <td className="px-4 py-2.5 font-mono font-semibold">{log.action}</td>
-                                <td className="px-4 py-2.5">{log.target}</td>
-                                <td className="px-4 py-2.5 text-[#475569] dark:text-[#94a3b8]">
-                                  {log.details}
-                                </td>
-                                <td className="px-4 py-2.5 font-mono text-[11px]">{log.ipMasked}</td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
-              )}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#dce5dd] dark:border-[#24372c] text-[#526658]">
+                      <th className="py-2 pr-3">User</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3">Device</th>
+                      <th className="py-2 pr-3">App Version</th>
+                      <th className="py-2 pr-3">Sessions</th>
+                      <th className="py-2 pr-3">Last Active</th>
+                      <th className="py-2 pr-3">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-6 text-center text-[#526658]">
+                          No users match your search or filter criteria.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredUsers.map((u) => (
+                        <tr key={u.id} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
+                          <td className="py-2.5 pr-3">
+                            <p className="font-bold">{u.name}</p>
+                            <p className="text-[11px] text-[#526658]">{u.email}</p>
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <SecurityBadge
+                              status={
+                                u.status === 'active'
+                                  ? 'secure'
+                                  : u.status === 'inactive'
+                                  ? 'warning'
+                                  : 'critical'
+                              }
+                              label={u.status}
+                            />
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <p>{u.deviceDetails?.deviceType}</p>
+                            <p className="text-[11px] text-[#526658]">
+                              {u.deviceDetails?.installStatus}
+                            </p>
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <span className="font-mono font-bold">v{u.installedVersion}</span>
+                            <p className="text-[11px] text-[#526658]">
+                              {u.updateStatus === 'up_to_date'
+                                ? 'Up to date'
+                                : u.updateStatus === 'update_required'
+                                ? 'Update Required'
+                                : 'Update Available'}
+                            </p>
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono">{u.activeSessionsCount}</td>
+                          <td className="py-2.5 pr-3">{formatDateTime(u.lastActivityAt)}</td>
+                          <td className="py-2.5 pr-3">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedUserId(u.id)}
+                              className="min-h-[32px] px-3 rounded-lg bg-[#ecfdf3] dark:bg-[#193827] text-[#146c43] dark:text-[#44c783] font-semibold"
+                            >
+                              View Details
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
 
-              {/* ================================================= */}
-              {/* 10. SETTINGS                                      */}
-              {/* ================================================= */}
-              {section === 'settings' && (
-                <div className="flex flex-col gap-5">
-                  <div>
-                    <h2 className="text-xl font-bold tracking-tight">Backend Security Settings</h2>
-                    <p className="text-xs text-[#64748b] mt-0.5">
-                      Configure session timeouts, rate limiting, HTTPS enforcement, and telemetry collection
-                    </p>
-                  </div>
+        {/* Create User Modal */}
+        {showCreateUserModal && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <form
+              onSubmit={(e) => void handleCreateUserSubmit(e)}
+              className="w-full max-w-md rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#24372c] p-5 flex flex-col gap-3 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold">Create Normal User Account</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateUserModal(false)}
+                  className="p-1 text-[#526658]"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <input
+                type="text"
+                required
+                placeholder="Full Name"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Email Address"
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+              />
+              <input
+                type="password"
+                required
+                placeholder="Strong Password (8+ chars, A-Z, a-z, 0-9, !@#)"
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+                className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+              />
+              <select
+                value={newUserStatus}
+                onChange={(e) => setNewUserStatus(e.target.value as UserAccountStatus)}
+                className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+              >
+                <option value="active">Status: Active</option>
+                <option value="inactive">Status: Inactive</option>
+              </select>
+              <button
+                type="submit"
+                className="min-h-[44px] rounded-xl bg-[#146c43] text-white text-sm font-bold"
+              >
+                Create User
+              </button>
+            </form>
+          </div>
+        )}
 
-                  <form
-                    onSubmit={(e) => void handleSaveSettings(e)}
-                    className="bg-white dark:bg-[#111820] border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl p-5 flex flex-col gap-4 max-w-2xl"
-                  >
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      <span>Normal User Idle Session Timeout (Minutes, 5–1440)</span>
-                      <input
-                        type="number"
-                        min={5}
-                        max={1440}
-                        value={settingsForm.userSessionTimeoutMinutes}
-                        onChange={(e) =>
-                          setSettingsForm((s) => ({
-                            ...s,
-                            userSessionTimeoutMinutes: Number(e.target.value),
-                          }))
-                        }
-                        className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 font-mono text-sm"
-                      />
-                    </label>
+        {/* ===================================================== */}
+        {/* 4. USER LOGIN ACTIVITY & ACTIVE SESSIONS              */}
+        {/* ===================================================== */}
+        {section === 'logins' && (
+          <div className="flex flex-col gap-5">
+            <h2 className="text-xl font-bold">User Login Activity & Sessions</h2>
 
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      <span>Admin Console Idle Timeout (Minutes, 5–120)</span>
-                      <input
-                        type="number"
-                        min={5}
-                        max={120}
-                        value={settingsForm.adminSessionTimeoutMinutes}
-                        onChange={(e) =>
-                          setSettingsForm((s) => ({
-                            ...s,
-                            adminSessionTimeoutMinutes: Number(e.target.value),
-                          }))
-                        }
-                        className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 font-mono text-sm"
-                      />
-                    </label>
+            {/* Active Sessions */}
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <h3 className="text-sm font-bold mb-3">
+                Active Sessions ({dashboard.activeSessions.length})
+              </h3>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] text-[#526658]">
+                    <th className="py-2 pr-3">User</th>
+                    <th className="py-2 pr-3">Role</th>
+                    <th className="py-2 pr-3">Device / Browser</th>
+                    <th className="py-2 pr-3">IP (Masked)</th>
+                    <th className="py-2 pr-3">Expires</th>
+                    <th className="py-2 pr-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.activeSessions.map((s) => (
+                    <tr key={s.sessionPrefix} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
+                      <td className="py-2 pr-3">
+                        <p className="font-semibold">{s.userName}</p>
+                        <p className="text-[11px] text-[#526658]">{s.email}</p>
+                      </td>
+                      <td className="py-2 pr-3 uppercase font-mono">{s.role}</td>
+                      <td className="py-2 pr-3">
+                        {s.deviceType} · {s.browserInfo}
+                      </td>
+                      <td className="py-2 pr-3 font-mono">{s.ipMasked}</td>
+                      <td className="py-2 pr-3">{formatDateTime(s.expiresAt)}</td>
+                      <td className="py-2 pr-3">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await terminateSessionAdmin(s.sessionPrefix);
+                            await loadDashboardData();
+                            notifyAction(`Session ${s.sessionPrefix} terminated.`);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#fee2e2] text-[#b91c1c] font-semibold"
+                        >
+                          Revoke
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      <span>Auth Rate Limit (Requests per 15 minutes per IP, 5–200)</span>
-                      <input
-                        type="number"
-                        min={5}
-                        max={200}
-                        value={settingsForm.rateLimitMaxPerWindow}
-                        onChange={(e) =>
-                          setSettingsForm((s) => ({
-                            ...s,
-                            rateLimitMaxPerWindow: Number(e.target.value),
-                          }))
-                        }
-                        className="min-h-[40px] rounded-lg border border-[#cbd5e1] dark:border-[#334155] bg-[#f8fafc] dark:bg-[#0b1117] px-3 font-mono text-sm"
-                      />
-                    </label>
-
-                    <label className="flex items-center justify-between text-xs font-semibold py-1">
-                      <span>Enforce HTTPS Security Headers in Production</span>
-                      <input
-                        type="checkbox"
-                        checked={settingsForm.enforceHttpsInProd}
-                        onChange={(e) =>
-                          setSettingsForm((s) => ({ ...s, enforceHttpsInProd: e.target.checked }))
-                        }
-                        className="w-4 h-4 accent-[#146c43]"
-                      />
-                    </label>
-
-                    <label className="flex items-center justify-between text-xs font-semibold py-1">
-                      <span>Collect Anonymous Version & Download Telemetry</span>
-                      <input
-                        type="checkbox"
-                        checked={settingsForm.enableUsageTelemetry}
-                        onChange={(e) =>
-                          setSettingsForm((s) => ({ ...s, enableUsageTelemetry: e.target.checked }))
-                        }
-                        className="w-4 h-4 accent-[#146c43]"
-                      />
-                    </label>
-
-                    <button
-                      type="submit"
-                      disabled={savingSettings}
-                      className="min-h-[42px] px-5 rounded-lg bg-[#146c43] text-white text-xs font-bold self-start disabled:opacity-60"
+            {/* Login History */}
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <h3 className="text-sm font-bold mb-3">Authentication History & Failed Logins</h3>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] text-[#526658]">
+                    <th className="py-2 pr-3">Time</th>
+                    <th className="py-2 pr-3">User / Email</th>
+                    <th className="py-2 pr-3">Outcome</th>
+                    <th className="py-2 pr-3">Device / Browser</th>
+                    <th className="py-2 pr-3">IP (Masked)</th>
+                    <th className="py-2 pr-3">Reason / Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.loginActivity.map((l) => (
+                    <tr
+                      key={l.id}
+                      className={`border-b border-[#f0f4f1] dark:border-[#1c2b22] ${
+                        l.suspicious ? 'bg-[#fef2f2]/60 dark:bg-[#2a1212]/40' : ''
+                      }`}
                     >
-                      {savingSettings ? 'Saving Policies...' : 'Save Security Settings'}
-                    </button>
-                  </form>
-                </div>
+                      <td className="py-2 pr-3">{formatDateTime(l.timestamp)}</td>
+                      <td className="py-2 pr-3">
+                        <p className="font-semibold">{l.userName}</p>
+                        <p className="text-[11px] text-[#526658]">{l.email}</p>
+                      </td>
+                      <td className="py-2 pr-3">
+                        <SecurityBadge
+                          status={
+                            l.outcome === 'success'
+                              ? 'secure'
+                              : l.suspicious
+                              ? 'critical'
+                              : 'warning'
+                          }
+                          label={l.suspicious ? `${l.outcome} (SUSPICIOUS)` : l.outcome}
+                        />
+                      </td>
+                      <td className="py-2 pr-3">{l.deviceLabel}</td>
+                      <td className="py-2 pr-3 font-mono">{l.ipMasked}</td>
+                      <td className="py-2 pr-3">
+                        <span>{l.reason || '—'}</span>
+                        {l.suspicious && l.userId && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleSetUserStatus(
+                                l.userId!,
+                                'suspended',
+                                'Suspicious failed login activity'
+                              )
+                            }
+                            className="ml-2 px-2 py-0.5 rounded bg-[#dc2626] text-white text-[10px] font-bold"
+                          >
+                            Suspend Account
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================== */}
+        {/* 5. APPLICATION VERSION MANAGEMENT                     */}
+        {/* ===================================================== */}
+        {section === 'versions' && (
+          <div className="flex flex-col gap-5">
+            <h2 className="text-xl font-bold">Application Version Management</h2>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await publishAdminRelease(releaseForm);
+                  await loadDashboardData();
+                  notifyAction(`Published v${releaseForm.currentVersion} successfully.`);
+                } catch (err) {
+                  setAuthError(err instanceof Error ? err.message : 'Failed to publish release.');
+                }
+              }}
+              className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs"
+            >
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold">Latest Version (SemVer)</span>
+                <input
+                  type="text"
+                  required
+                  value={releaseForm.currentVersion}
+                  onChange={(e) =>
+                    setReleaseForm((p) => ({ ...p, currentVersion: e.target.value }))
+                  }
+                  className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c] font-mono"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold">Minimum Supported Version</span>
+                <input
+                  type="text"
+                  required
+                  value={releaseForm.minSupportedVersion}
+                  onChange={(e) =>
+                    setReleaseForm((p) => ({ ...p, minSupportedVersion: e.target.value }))
+                  }
+                  className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c] font-mono"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 sm:col-span-2">
+                <span className="font-semibold">Release Notes (English)</span>
+                <textarea
+                  rows={2}
+                  value={releaseForm.releaseNotesEn}
+                  onChange={(e) =>
+                    setReleaseForm((p) => ({ ...p, releaseNotesEn: e.target.value }))
+                  }
+                  className="p-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 sm:col-span-2">
+                <span className="font-semibold">Release Notes (Telugu)</span>
+                <textarea
+                  rows={2}
+                  value={releaseForm.releaseNotesTe}
+                  onChange={(e) =>
+                    setReleaseForm((p) => ({ ...p, releaseNotesTe: e.target.value }))
+                  }
+                  className="p-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold">Android APK / Play Store HTTPS URL</span>
+                <input
+                  type="url"
+                  value={releaseForm.apkDownloadUrl}
+                  onChange={(e) =>
+                    setReleaseForm((p) => ({ ...p, apkDownloadUrl: e.target.value }))
+                  }
+                  placeholder="https://play.google.com/store/apps/..."
+                  className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold">iOS App Store HTTPS URL (Optional)</span>
+                <input
+                  type="url"
+                  value={releaseForm.iosStoreUrl}
+                  onChange={(e) =>
+                    setReleaseForm((p) => ({ ...p, iosStoreUrl: e.target.value }))
+                  }
+                  placeholder="https://apps.apple.com/..."
+                  className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                />
+              </label>
+
+              <div className="sm:col-span-2 flex flex-wrap gap-4 items-center">
+                <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={releaseForm.isMandatory}
+                    onChange={(e) =>
+                      setReleaseForm((p) => ({ ...p, isMandatory: e.target.checked }))
+                    }
+                    className="w-4 h-4 accent-[#dc2626]"
+                  />
+                  <span>Mandatory Security Update (Force Update Screen)</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={releaseForm.publishNotification}
+                    onChange={(e) =>
+                      setReleaseForm((p) => ({ ...p, publishNotification: e.target.checked }))
+                    }
+                    className="w-4 h-4 accent-[#146c43]"
+                  />
+                  <span>Broadcast Update Notification</span>
+                </label>
+              </div>
+
+              {releaseForm.isMandatory && (
+                <label className="flex flex-col gap-1 sm:col-span-2">
+                  <span className="font-semibold text-[#b91c1c]">Mandatory Security Reason</span>
+                  <input
+                    type="text"
+                    value={releaseForm.mandatoryReason}
+                    onChange={(e) =>
+                      setReleaseForm((p) => ({ ...p, mandatoryReason: e.target.value }))
+                    }
+                    placeholder="Reason displayed to users on mandatory update screen"
+                    className="min-h-[40px] px-3 rounded-xl border border-[#fecaca] bg-[#fef2f2] text-[#7f1d1d]"
+                  />
+                </label>
               )}
-            </>
-          )}
-        </main>
-      </div>
+
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-5 rounded-xl bg-[#146c43] text-white font-bold"
+                >
+                  Save & Publish Release
+                </button>
+              </div>
+            </form>
+
+            {/* Users Who Have Not Updated */}
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <h3 className="text-sm font-bold mb-3">
+                Users Who Have Not Updated ({usersNotUpdated.length})
+              </h3>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] text-[#526658]">
+                    <th className="py-2 pr-3">User</th>
+                    <th className="py-2 pr-3">Installed Version</th>
+                    <th className="py-2 pr-3">Required / Latest</th>
+                    <th className="py-2 pr-3">Device</th>
+                    <th className="py-2 pr-3">Last Activity</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usersNotUpdated.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-5 text-center text-[#146c43] font-semibold">
+                        All registered users are running the latest version!
+                      </td>
+                    </tr>
+                  ) : (
+                    usersNotUpdated.map((u) => (
+                      <tr key={u.id} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
+                        <td className="py-2 pr-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSection('users');
+                              setSelectedUserId(u.id);
+                            }}
+                            className="font-semibold text-[#146c43] hover:underline text-left"
+                          >
+                            {u.name} ({u.email})
+                          </button>
+                        </td>
+                        <td className="py-2 pr-3 font-mono font-bold text-[#b91c1c]">
+                          v{u.installedVersion}
+                        </td>
+                        <td className="py-2 pr-3 font-mono">v{u.latestVersion}</td>
+                        <td className="py-2 pr-3">{u.deviceDetails?.deviceType}</td>
+                        <td className="py-2 pr-3">{formatDateTime(u.lastActivityAt)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================== */}
+        {/* 6. SECURITY MONITORING                                */}
+        {/* ===================================================== */}
+        {section === 'security' && (
+          <div className="flex flex-col gap-5">
+            <h2 className="text-xl font-bold">Security Monitoring</h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {dashboard.securityChecks.map((chk) => (
+                <div
+                  key={chk.id}
+                  className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 flex flex-col gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-sm">{chk.label}</strong>
+                    <SecurityBadge status={chk.status} label={chk.statusText} />
+                  </div>
+                  <p className="text-xs text-[#526658] dark:text-[#96ab9c]">{chk.detail}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <h3 className="text-sm font-bold mb-3">
+                Security Event Logs & Unauthorized Access Attempts
+              </h3>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] text-[#526658]">
+                    <th className="py-2 pr-3">Time</th>
+                    <th className="py-2 pr-3">Severity</th>
+                    <th className="py-2 pr-3">Category</th>
+                    <th className="py-2 pr-3">Event Message</th>
+                    <th className="py-2 pr-3">Actor / IP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.securityEvents.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-5 text-center text-[#526658]">
+                        No security alerts recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    dashboard.securityEvents.map((ev) => (
+                      <tr key={ev.id} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
+                        <td className="py-2 pr-3">{formatDateTime(ev.timestamp)}</td>
+                        <td className="py-2 pr-3">
+                          <SecurityBadge
+                            status={
+                              ev.severity === 'critical'
+                                ? 'critical'
+                                : ev.severity === 'warning'
+                                ? 'warning'
+                                : 'secure'
+                            }
+                            label={ev.severity}
+                          />
+                        </td>
+                        <td className="py-2 pr-3 font-mono">{ev.category}</td>
+                        <td className="py-2 pr-3">{ev.message}</td>
+                        <td className="py-2 pr-3 font-mono">
+                          {ev.actor} ({ev.ipMasked})
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================== */}
+        {/* 7. API MANAGEMENT (MASKED SECRETS ONLY)               */}
+        {/* ===================================================== */}
+        {section === 'api' && (
+          <div className="flex flex-col gap-5">
+            <div>
+              <h2 className="text-xl font-bold">API Management & Secret Inventory</h2>
+              <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
+                All keys are stored strictly on the server. Full key strings are never transmitted
+                to browser clients.
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] text-[#526658]">
+                    <th className="py-2 pr-3">Secret Name</th>
+                    <th className="py-2 pr-3">Scope</th>
+                    <th className="py-2 pr-3">Masked Value</th>
+                    <th className="py-2 pr-3">Last Rotated</th>
+                    <th className="py-2 pr-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.secrets.map((sec) => (
+                    <tr key={sec.id} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
+                      <td className="py-2.5 pr-3">
+                        <p className="font-mono font-bold">{sec.name}</p>
+                        <p className="text-[11px] text-[#526658]">{sec.description}</p>
+                      </td>
+                      <td className="py-2.5 pr-3 uppercase font-mono">{sec.scope}</td>
+                      <td className="py-2.5 pr-3 font-mono font-bold">{sec.maskedPreview}</td>
+                      <td className="py-2.5 pr-3">
+                        {sec.lastRotatedAt ? formatDateTime(sec.lastRotatedAt) : '—'}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        {sec.scope === 'vault' ? (
+                          secretInputId === sec.id ? (
+                            <div className="flex gap-1.5 items-center">
+                              <input
+                                type="password"
+                                placeholder="Optional new secret"
+                                value={secretCustomValue}
+                                onChange={(e) => setSecretCustomValue(e.target.value)}
+                                className="min-h-[32px] px-2 rounded border text-xs w-36"
+                              />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await rotateAdminVaultSecret(sec.id, secretCustomValue);
+                                  setSecretInputId(null);
+                                  setSecretCustomValue('');
+                                  await loadDashboardData();
+                                  notifyAction(`Rotated ${sec.name} securely.`);
+                                }}
+                                className="px-2.5 py-1 rounded bg-[#146c43] text-white font-semibold"
+                              >
+                                Rotate
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setSecretInputId(sec.id)}
+                              className="px-2.5 py-1 rounded-lg border border-[#b9d9c6] text-[#146c43] font-semibold"
+                            >
+                              Rotate Key
+                            </button>
+                          )
+                        ) : (
+                          <span className="text-[11px] text-[#526658]">Env Managed</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================== */}
+        {/* 8. NOTIFICATIONS                                      */}
+        {/* ===================================================== */}
+        {section === 'notifications' && (
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xl font-bold">Notifications & Broadcast Center</h2>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <SecurityBadge status="secure" label="In-App Banner: Active" />
+                <SecurityBadge
+                  status={dashboard.notificationChannelStatus.browserPush ? 'secure' : 'not_configured'}
+                  label={
+                    dashboard.notificationChannelStatus.browserPush
+                      ? 'Web Push: Configured'
+                      : 'Web Push: Not Configured'
+                  }
+                />
+                <SecurityBadge
+                  status={
+                    dashboard.notificationChannelStatus.smtpEmailRelay ? 'secure' : 'not_configured'
+                  }
+                  label={
+                    dashboard.notificationChannelStatus.smtpEmailRelay
+                      ? 'SMTP Relay: Configured'
+                      : 'SMTP Relay: Not Configured'
+                  }
+                />
+              </div>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await broadcastAdminNotification({
+                  type: notifyType,
+                  title: notifyTitle,
+                  body: notifyBody,
+                });
+                setNotifyTitle('');
+                setNotifyBody('');
+                await loadDashboardData();
+                notifyAction('Broadcast notification published.');
+              }}
+              className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-3 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <select
+                  value={notifyType}
+                  onChange={(e) => setNotifyType(e.target.value as BroadcastNotificationType)}
+                  className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                >
+                  <option value="optional_update">Update Notification</option>
+                  <option value="mandatory_update">Critical Mandatory Update</option>
+                  <option value="security_alert">Security Alert</option>
+                  <option value="maintenance">Maintenance Notice</option>
+                  <option value="announcement">General Announcement</option>
+                  <option value="user_message">Important User Message</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  value={notifyTitle}
+                  onChange={(e) => setNotifyTitle(e.target.value)}
+                  placeholder="Notification Title"
+                  className="sm:col-span-2 min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                />
+              </div>
+              <textarea
+                rows={2}
+                required
+                value={notifyBody}
+                onChange={(e) => setNotifyBody(e.target.value)}
+                placeholder="Write message shown to users..."
+                className="p-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+              />
+              <button
+                type="submit"
+                className="min-h-[40px] px-5 rounded-xl bg-[#146c43] text-white font-bold self-start"
+              >
+                Send Broadcast Notification
+              </button>
+            </form>
+
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 space-y-2.5">
+              <h3 className="text-sm font-bold">Recent Broadcasts</h3>
+              {dashboard.notificationsFeed.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-3 flex items-start justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <span className="font-mono uppercase text-[10px] px-2 py-0.5 rounded bg-[#ecfdf3] text-[#146c43] font-bold">
+                      {ev.type.replace(/_/g, ' ')}
+                    </span>
+                    <p className="font-bold mt-1">{ev.title}</p>
+                    <p className="text-[#526658] mt-0.5">{ev.body}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteAdminNotification(ev.id);
+                      await loadDashboardData();
+                    }}
+                    className="p-1.5 text-[#b91c1c]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================== */}
+        {/* 9. ADMIN ACTIVITY LOGS                                */}
+        {/* ===================================================== */}
+        {section === 'audit' && (
+          <div className="flex flex-col gap-5">
+            <h2 className="text-xl font-bold">Admin Activity Logs</h2>
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] text-[#526658]">
+                    <th className="py-2 pr-3">Timestamp</th>
+                    <th className="py-2 pr-3">Admin</th>
+                    <th className="py-2 pr-3">Action</th>
+                    <th className="py-2 pr-3">Affected User / Target</th>
+                    <th className="py-2 pr-3">Changes Made</th>
+                    <th className="py-2 pr-3">Outcome</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.adminAuditLogs.map((log) => (
+                    <tr key={log.id} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
+                      <td className="py-2 pr-3">{formatDateTime(log.timestamp)}</td>
+                      <td className="py-2 pr-3">
+                        <p className="font-semibold">{log.actorName}</p>
+                        <p className="text-[11px] font-mono text-[#526658]">{log.adminId}</p>
+                      </td>
+                      <td className="py-2 pr-3 font-mono font-bold">{log.action}</td>
+                      <td className="py-2 pr-3">{log.affectedUser || 'System'}</td>
+                      <td className="py-2 pr-3">{log.changesMade}</td>
+                      <td className="py-2 pr-3">
+                        <SecurityBadge
+                          status={log.outcome === 'success' ? 'secure' : 'critical'}
+                          label={log.outcome}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================== */}
+        {/* 10. SETTINGS                                          */}
+        {/* ===================================================== */}
+        {section === 'settings' && (
+          <div className="flex flex-col gap-5 max-w-2xl">
+            <h2 className="text-xl font-bold">System Security & Session Settings</h2>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await updateAdminSystemSettings(settingsForm);
+                setSettingsForm((p) => ({ ...p, newMfaPasskey: '' }));
+                await loadDashboardData();
+                notifyAction('System security settings saved.');
+              }}
+              className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-4 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="flex flex-col gap-1">
+                  <span className="font-semibold">User Session Inactivity Timeout (minutes)</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={1440}
+                    value={settingsForm.userSessionTimeoutMinutes}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({
+                        ...p,
+                        userSessionTimeoutMinutes: Number(e.target.value),
+                      }))
+                    }
+                    className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="font-semibold">Admin Session Inactivity Timeout (minutes)</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={120}
+                    value={settingsForm.adminSessionTimeoutMinutes}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({
+                        ...p,
+                        adminSessionTimeoutMinutes: Number(e.target.value),
+                      }))
+                    }
+                    className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="font-semibold">Rate Limit Max Requests (per 15 min)</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={200}
+                    value={settingsForm.rateLimitMaxPerWindow}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({
+                        ...p,
+                        rateLimitMaxPerWindow: Number(e.target.value),
+                      }))
+                    }
+                    className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="font-semibold">Rotate Admin MFA Security Passkey</span>
+                  <input
+                    type="password"
+                    placeholder="Leave blank to keep current MFA passkey"
+                    value={settingsForm.newMfaPasskey}
+                    onChange={(e) =>
+                      setSettingsForm((p) => ({ ...p, newMfaPasskey: e.target.value }))
+                    }
+                    className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                  />
+                </label>
+              </div>
+
+              <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settingsForm.enforceHttpsInProd}
+                  onChange={(e) =>
+                    setSettingsForm((p) => ({ ...p, enforceHttpsInProd: e.target.checked }))
+                  }
+                  className="w-4 h-4 accent-[#146c43]"
+                />
+                <span>Enforce HTTPS & HSTS Security Headers in Production</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settingsForm.enableUsageTelemetry}
+                  onChange={(e) =>
+                    setSettingsForm((p) => ({ ...p, enableUsageTelemetry: e.target.checked }))
+                  }
+                  className="w-4 h-4 accent-[#146c43]"
+                />
+                <span>Collect Anonymous App Version & Device Compatibility Telemetry</span>
+              </label>
+
+              <button
+                type="submit"
+                className="min-h-[42px] px-5 rounded-xl bg-[#146c43] text-white font-bold self-start"
+              >
+                Save Security Settings
+              </button>
+            </form>
+          </div>
+        )}
+      </main>
     </div>
   );
 }
