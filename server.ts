@@ -7,21 +7,29 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import {
   checkRateLimit,
   compareSemver,
-  generateNumericOtp,
+  encryptVaultSecret,
   generateOpaqueToken,
   getAdminEmail,
+  getConfiguredAdminAccessKey,
   hashSecret,
   hashToken,
+  isSessionSecretFromEnv,
   isValidSemver,
   isValidSha256,
+  maskIpAddress,
+  maskSecretValue,
   normalizeEmail,
   normalizePhone,
   sanitizeText,
+  validateAdminKeyStrength,
   validateHttpsUrl,
-  validatePasswordStrength,
+  verifyFirebaseGoogleIdToken,
   verifySecret,
 } from './server/security.ts';
 import {
+  appendAdminAudit,
+  appendLoginActivity,
+  appendSecurityEvent,
   CLIENT_APP_VERSION,
   type DatabaseState,
   loadDb,
@@ -36,8 +44,6 @@ import {
 const PORT = Number(process.env.PORT) || 3000;
 const SESSION_COOKIE_NAME = 'mg_sid';
 const ABSOLUTE_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days max
-const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const MAX_OTP_ATTEMPTS = 5;
 
 interface AuthenticatedContext {
   user: ServerUser;
@@ -47,6 +53,14 @@ interface AuthenticatedContext {
 
 interface AuthedRequest extends Request {
   authCtx?: AuthenticatedContext;
+}
+
+function getClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.ip || 'unknown';
 }
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
@@ -118,15 +132,13 @@ function clearSessionCookie(req: Request, res: Response): void {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-function serializePublicUser(user: ServerUser) {
+function serializeNormalUser(user: ServerUser) {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     phone: user.phone,
-    role: user.role,
-    verified: user.verified,
-    inactivityTimeoutMinutes: user.inactivityTimeoutMinutes,
+    authMethod: user.authMethod,
     notificationPrefs: user.notificationPrefs,
     createdAt: user.createdAt,
     lastLoginAt: user.lastLoginAt,
@@ -136,6 +148,7 @@ function serializePublicUser(user: ServerUser) {
 function createSessionForUser(
   db: DatabaseState,
   user: ServerUser,
+  role: 'user' | 'admin',
   req: Request,
   res: Response
 ): string {
@@ -143,18 +156,20 @@ function createSessionForUser(
   const tokenHash = hashToken(rawToken);
   const now = Date.now();
   const ua = sanitizeText(req.headers['user-agent'], 120) || 'Web / Mobile Browser';
+  const ipMasked = maskIpAddress(getClientIp(req));
 
   db.sessions.push({
     tokenHash,
     userId: user.id,
+    role,
     sessionVersion: user.sessionVersion,
     createdAt: now,
     lastActivityAt: now,
     expiresAt: now + ABSOLUTE_SESSION_TTL_MS,
     deviceLabel: ua,
+    ipMasked,
   });
 
-  // Cap active sessions per user to last 10 devices
   const userSessions = db.sessions.filter((s) => s.userId === user.id);
   if (userSessions.length > 10) {
     const oldestTokenHash = userSessions[0].tokenHash;
@@ -163,45 +178,6 @@ function createSessionForUser(
 
   setSessionCookie(req, res, rawToken);
   return rawToken;
-}
-
-async function deliverOtpNotification(
-  channel: 'email' | 'phone',
-  destination: string,
-  otp: string,
-  purpose: string
-): Promise<{ deliveredExternally: boolean; previewOtpHint?: string }> {
-  const webhookRaw =
-    channel === 'email' ? process.env.SMTP_WEBHOOK_URL : process.env.SMS_WEBHOOK_URL;
-  const webhookUrl = validateHttpsUrl(webhookRaw);
-
-  if (webhookUrl) {
-    try {
-      const response = await fetch(webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          app: 'Mana Grocery',
-          channel,
-          to: destination,
-          purpose,
-          otp,
-          expiresMinutes: 5,
-        }),
-      });
-      if (response.ok) {
-        return { deliveredExternally: true };
-      }
-    } catch (error) {
-      console.error('External OTP webhook failed:', error);
-    }
-  }
-
-  // Preview / non-gateway mode fallback so OTP flow is testable end-to-end
-  return {
-    deliveredExternally: false,
-    previewOtpHint: otp,
-  };
 }
 
 function authenticateRequest(req: AuthedRequest, res: Response, next: NextFunction): void {
@@ -222,23 +198,27 @@ function authenticateRequest(req: AuthedRequest, res: Response, next: NextFuncti
   }
 
   const user = db.users.find((u) => u.id === session.userId);
-  if (!user || user.sessionVersion !== session.sessionVersion) {
+  if (!user || user.sessionVersion !== session.sessionVersion || user.status === 'blocked') {
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
     clearSessionCookie(req, res);
-    res.status(401).json({ error: 'Session invalidated. Please log in again.' });
+    res.status(401).json({ error: 'Session invalidated or account suspended.' });
     return;
   }
 
   const now = Date.now();
-  const idleLimitMs = Math.max(1, user.inactivityTimeoutMinutes) * 60 * 1000;
+  const idleMinutes =
+    session.role === 'admin'
+      ? db.systemSettings.adminSessionTimeoutMinutes
+      : db.systemSettings.userSessionTimeoutMinutes;
+  const idleLimitMs = Math.max(1, idleMinutes) * 60 * 1000;
   if (now - session.lastActivityAt > idleLimitMs) {
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
     clearSessionCookie(req, res);
     res.status(401).json({
       code: 'INACTIVITY_EXPIRED',
-      error: 'Automatically logged out due to inactivity.',
+      error: 'Session expired due to inactivity.',
     });
     return;
   }
@@ -252,21 +232,24 @@ function authenticateRequest(req: AuthedRequest, res: Response, next: NextFuncti
 
 function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
   authenticateRequest(req, res, () => {
-    const user = req.authCtx?.user;
-    if (!user || user.role !== 'admin') {
-      res.status(403).json({ error: 'Administrator access required.' });
+    const ctx = req.authCtx;
+    if (!ctx || ctx.user.role !== 'admin' || ctx.session.role !== 'admin') {
+      const db = loadDb();
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'critical',
+        category: 'admin',
+        message: `Unauthorized admin API access attempt on ${req.path}`,
+        actor: ctx?.user.email || ctx?.user.name || 'anonymous',
+        ipMasked: maskIpAddress(getClientIp(req)),
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+      res.status(403).json({ error: 'Administrator authorization required.' });
       return;
     }
     next();
   });
-}
-
-function getClientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim();
-  }
-  return req.ip || 'unknown';
 }
 
 function validateMonthKey(monthKey: string): boolean {
@@ -297,6 +280,27 @@ function sanitizeGroceryItems(rawItems: unknown): StoredGroceryItem[] | null {
     });
   }
   return clean;
+}
+
+function maskEmailPreview(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return '***';
+  const head = local.slice(0, Math.min(2, local.length));
+  return `${head}***@${domain}`;
+}
+
+function readFirebaseConfigStatus(): { configured: boolean; projectId: string } {
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
+      const pid = sanitizeText(parsed.projectId, 120);
+      return { configured: Boolean(pid), projectId: pid };
+    }
+  } catch {
+    // ignore
+  }
+  return { configured: false, projectId: '' };
 }
 
 async function startServer() {
@@ -333,6 +337,17 @@ async function startServer() {
         }
       }
       if (requestedWith !== 'ManaGrocery' && !sameOrigin) {
+        const db = loadDb();
+        appendSecurityEvent(db, {
+          id: crypto.randomUUID(),
+          severity: 'warning',
+          category: 'csrf',
+          message: `Blocked cross-origin ${req.method} request to ${req.path}`,
+          actor: sanitizeText(origin, 120) || 'unknown-origin',
+          ipMasked: maskIpAddress(getClientIp(req)),
+          timestamp: new Date().toISOString(),
+        });
+        saveDb(db);
         res.status(403).json({ error: 'Cross-site request blocked.' });
         return;
       }
@@ -341,425 +356,280 @@ async function startServer() {
   });
 
   // =========================================================
-  // 1. REGISTRATION WITH OTP VERIFICATION
+  // 1. SIMPLE PASSWORDLESS USER LOGIN (NO OTP, NO PASSWORD)
   // =========================================================
-  app.post('/api/auth/register/request-otp', async (req, res) => {
+  app.post('/api/auth/quick-login', (req, res) => {
     const ip = getClientIp(req);
-    if (!checkRateLimit(`reg:${ip}`, 10, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many requests. Please try again in a few minutes.' });
+    const db = loadDb();
+    pruneExpiredState(db);
+    const maxReq = db.systemSettings.rateLimitMaxPerWindow || 25;
+
+    if (!checkRateLimit(`quick-login:${ip}`, maxReq, 15 * 60 * 1000)) {
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'warning',
+        category: 'rate_limit',
+        message: 'Rate limit triggered on user quick-login endpoint.',
+        actor: 'client',
+        ipMasked: maskIpAddress(ip),
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+      res.status(429).json({ error: 'Too many login requests. Please wait a few minutes.' });
       return;
     }
 
     const name = sanitizeText(req.body?.name, 80);
-    const email = normalizeEmail(req.body?.email);
-    const phone = normalizePhone(req.body?.phone);
-    const password = req.body?.password;
-    const channel: 'email' | 'phone' = req.body?.channel === 'phone' ? 'phone' : 'email';
-
-    if (name.length < 2) {
-      res.status(400).json({ error: 'Please enter your full name (min 2 characters).' });
-      return;
-    }
-    if (!email && !phone) {
-      res.status(400).json({ error: 'Provide a valid email address or mobile number.' });
-      return;
-    }
-    if (channel === 'email' && !email) {
-      res.status(400).json({ error: 'Valid email address is required for Email OTP.' });
-      return;
-    }
-    if (channel === 'phone' && !phone) {
-      res.status(400).json({ error: 'Valid 10-digit or +country mobile number is required for SMS OTP.' });
-      return;
-    }
-
-    const pwCheck = validatePasswordStrength(password);
-    if (!pwCheck.valid) {
-      res.status(400).json({ error: pwCheck.reason });
-      return;
-    }
-
-    const db = loadDb();
-    pruneExpiredState(db);
-
-    const duplicate = db.users.find(
-      (u) => (email && u.email === email) || (phone && u.phone === phone)
-    );
-    if (duplicate) {
-      res.status(409).json({ error: 'An account with this email or mobile number already exists.' });
-      return;
-    }
-
-    const otp = generateNumericOtp();
-    const { hash: otpHash, salt: otpSalt } = hashSecret(otp);
-    const { hash: passwordHash, salt: passwordSalt } = hashSecret(password as string);
-    const challengeId = crypto.randomUUID();
-    const identifier = channel === 'email' ? email : phone;
-
-    db.otpChallenges.push({
-      id: challengeId,
-      identifier,
-      channel,
-      purpose: 'register',
-      otpHash,
-      otpSalt,
-      expiresAt: Date.now() + OTP_TTL_MS,
-      attempts: 0,
-      pendingName: name,
-      pendingEmail: email,
-      pendingPhone: phone,
-      pendingPasswordHash: passwordHash,
-      pendingPasswordSalt: passwordSalt,
-      createdAt: new Date().toISOString(),
-    });
-    saveDb(db);
-
-    const delivery = await deliverOtpNotification(channel, identifier, otp, 'register');
-    res.json({
-      challengeId,
-      channel,
-      destination: identifier,
-      expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
-      deliveredExternally: delivery.deliveredExternally,
-      previewOtpHint: delivery.previewOtpHint,
-    });
-  });
-
-  app.post('/api/auth/register/verify-otp', (req, res) => {
-    const challengeId = sanitizeText(req.body?.challengeId, 80);
-    const otp = sanitizeText(req.body?.otp, 10);
-
-    if (!challengeId || !/^\d{6}$/.test(otp)) {
-      res.status(400).json({ error: 'Valid 6-digit OTP is required.' });
-      return;
-    }
-
-    const db = loadDb();
-    pruneExpiredState(db);
-    const challenge = db.otpChallenges.find(
-      (c) => c.id === challengeId && c.purpose === 'register'
-    );
-    if (!challenge) {
-      res.status(400).json({ error: 'OTP expired or invalid. Please request a new code.' });
-      return;
-    }
-
-    if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
-      db.otpChallenges = db.otpChallenges.filter((c) => c.id !== challengeId);
-      saveDb(db);
-      res.status(429).json({ error: 'Too many failed OTP attempts. Please request a new code.' });
-      return;
-    }
-
-    challenge.attempts += 1;
-    if (!verifySecret(otp, challenge.otpHash, challenge.otpSalt)) {
-      saveDb(db);
-      res.status(400).json({ error: 'Incorrect OTP code.' });
-      return;
-    }
-
-    const duplicate = db.users.find(
-      (u) =>
-        (challenge.pendingEmail && u.email === challenge.pendingEmail) ||
-        (challenge.pendingPhone && u.phone === challenge.pendingPhone)
-    );
-    if (duplicate) {
-      res.status(409).json({ error: 'Account already exists.' });
-      return;
-    }
-
+    const identifierRaw = sanitizeText(req.body?.identifier, 160);
+    const email = normalizeEmail(identifierRaw);
+    const phone = normalizePhone(identifierRaw);
+    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Web / Mobile Browser';
+    const ipMasked = maskIpAddress(ip);
     const nowIso = new Date().toISOString();
-    const isAdminAccount =
-      Boolean(challenge.pendingEmail) && challenge.pendingEmail === getAdminEmail();
 
-    const newUser: ServerUser = {
-      id: crypto.randomUUID(),
-      name: challenge.pendingName || 'Mana Grocery User',
-      email: challenge.pendingEmail || '',
-      phone: challenge.pendingPhone || '',
-      passwordHash: challenge.pendingPasswordHash || '',
-      passwordSalt: challenge.pendingPasswordSalt || '',
-      role: isAdminAccount ? 'admin' : 'user',
-      verified: true,
-      inactivityTimeoutMinutes: 15,
-      sessionVersion: 1,
-      notificationPrefs: {
-        updates: true,
-        announcements: true,
-        pushEnabled: false,
-      },
-      createdAt: nowIso,
-      lastLoginAt: nowIso,
-    };
-
-    db.users.push(newUser);
-    db.otpChallenges = db.otpChallenges.filter((c) => c.id !== challengeId);
-    const rawToken = createSessionForUser(db, newUser, req, res);
-    saveDb(db);
-
-    res.status(201).json({
-      token: rawToken,
-      user: serializePublicUser(newUser),
-    });
-  });
-
-  // =========================================================
-  // 2. LOGIN WITH PASSWORD + OTP VERIFICATION
-  // =========================================================
-  app.post('/api/auth/login/request-otp', async (req, res) => {
-    const ip = getClientIp(req);
-    if (!checkRateLimit(`login:${ip}`, 15, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes.' });
-      return;
-    }
-
-    const identifierRaw = sanitizeText(req.body?.identifier, 160);
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const email = normalizeEmail(identifierRaw);
-    const phone = normalizePhone(identifierRaw);
-
-    if ((!email && !phone) || !password) {
-      res.status(400).json({ error: 'Enter your email or mobile number and password.' });
-      return;
-    }
-
-    const db = loadDb();
-    pruneExpiredState(db);
-
-    const user = db.users.find(
-      (u) => (email && u.email === email) || (phone && u.phone === phone)
-    );
-    if (!user || !verifySecret(password, user.passwordHash, user.passwordSalt)) {
-      res.status(401).json({ error: 'Invalid credentials.' });
-      return;
-    }
-
-    const channel: 'email' | 'phone' = email ? 'email' : 'phone';
-    const destination = email || phone;
-    const otp = generateNumericOtp();
-    const { hash: otpHash, salt: otpSalt } = hashSecret(otp);
-    const challengeId = crypto.randomUUID();
-
-    db.otpChallenges.push({
-      id: challengeId,
-      identifier: destination,
-      channel,
-      purpose: 'login',
-      otpHash,
-      otpSalt,
-      expiresAt: Date.now() + OTP_TTL_MS,
-      attempts: 0,
-      userId: user.id,
-      createdAt: new Date().toISOString(),
-    });
-    saveDb(db);
-
-    const delivery = await deliverOtpNotification(channel, destination, otp, 'login');
-    res.json({
-      challengeId,
-      channel,
-      destination,
-      expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
-      deliveredExternally: delivery.deliveredExternally,
-      previewOtpHint: delivery.previewOtpHint,
-    });
-  });
-
-  app.post('/api/auth/login/verify-otp', (req, res) => {
-    const challengeId = sanitizeText(req.body?.challengeId, 80);
-    const otp = sanitizeText(req.body?.otp, 10);
-
-    if (!challengeId || !/^\d{6}$/.test(otp)) {
-      res.status(400).json({ error: 'Valid 6-digit OTP is required.' });
-      return;
-    }
-
-    const db = loadDb();
-    pruneExpiredState(db);
-    const challenge = db.otpChallenges.find(
-      (c) => c.id === challengeId && c.purpose === 'login'
-    );
-    if (!challenge) {
-      res.status(400).json({ error: 'Login OTP expired or invalid.' });
-      return;
-    }
-
-    if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
-      db.otpChallenges = db.otpChallenges.filter((c) => c.id !== challengeId);
-      saveDb(db);
-      res.status(429).json({ error: 'Too many failed OTP attempts. Please log in again.' });
-      return;
-    }
-
-    challenge.attempts += 1;
-    if (!verifySecret(otp, challenge.otpHash, challenge.otpSalt)) {
-      saveDb(db);
-      res.status(400).json({ error: 'Incorrect OTP code.' });
-      return;
-    }
-
-    const user = db.users.find((u) => u.id === challenge.userId);
-    if (!user) {
-      res.status(401).json({ error: 'User account not found.' });
-      return;
-    }
-
-    // Re-sync admin role deterministically from server config
-    if (user.email && user.email === getAdminEmail()) {
-      user.role = 'admin';
-    }
-    user.lastLoginAt = new Date().toISOString();
-    db.otpChallenges = db.otpChallenges.filter((c) => c.id !== challengeId);
-    const rawToken = createSessionForUser(db, user, req, res);
-    saveDb(db);
-
-    res.json({
-      token: rawToken,
-      user: serializePublicUser(user),
-    });
-  });
-
-  // =========================================================
-  // 3. FORGOT PASSWORD & RESET
-  // =========================================================
-  app.post('/api/auth/forgot/request-otp', async (req, res) => {
-    const ip = getClientIp(req);
-    if (!checkRateLimit(`forgot:${ip}`, 8, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many reset requests. Please try later.' });
-      return;
-    }
-
-    const identifierRaw = sanitizeText(req.body?.identifier, 160);
-    const email = normalizeEmail(identifierRaw);
-    const phone = normalizePhone(identifierRaw);
     if (!email && !phone) {
-      res.status(400).json({ error: 'Enter a valid email or mobile number.' });
+      res.status(400).json({ error: 'Please enter a valid email address or mobile number.' });
       return;
     }
 
-    const db = loadDb();
-    pruneExpiredState(db);
-    const user = db.users.find(
-      (u) => (email && u.email === email) || (phone && u.phone === phone)
-    );
-
-    if (!user) {
-      // Do not leak whether account exists
-      res.json({
-        challengeId: crypto.randomUUID(),
-        channel: email ? 'email' : 'phone',
-        destination: email || phone,
-        expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
-        deliveredExternally: true,
+    // Never allow unverified Quick Sign-In to claim the admin email
+    if (email && email === getAdminEmail()) {
+      appendLoginActivity(db, {
+        id: crypto.randomUUID(),
+        identifier: email,
+        userName: name || 'Unknown',
+        method: 'quick',
+        outcome: 'failed',
+        reason: 'Attempted admin email via normal quick login',
+        deviceLabel: ua,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'warning',
+        category: 'auth',
+        message: 'Blocked quick-login attempt using protected administrator email.',
+        actor: email,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      saveDb(db);
+      res.status(403).json({
+        error: 'This email is reserved. Please use a personal email or mobile number.',
       });
       return;
     }
 
-    const channel: 'email' | 'phone' = email ? 'email' : 'phone';
-    const destination = email || phone;
-    const otp = generateNumericOtp();
-    const { hash: otpHash, salt: otpSalt } = hashSecret(otp);
-    const challengeId = crypto.randomUUID();
+    let user = db.users.find(
+      (u) => (email && u.email === email) || (phone && u.phone === phone)
+    );
 
-    db.otpChallenges.push({
-      id: challengeId,
-      identifier: destination,
-      channel,
-      purpose: 'reset',
-      otpHash,
-      otpSalt,
-      expiresAt: Date.now() + OTP_TTL_MS,
-      attempts: 0,
+    if (user) {
+      if (user.status === 'blocked') {
+        appendLoginActivity(db, {
+          id: crypto.randomUUID(),
+          userId: user.id,
+          identifier: email || phone,
+          userName: user.name,
+          method: 'quick',
+          outcome: 'blocked',
+          reason: user.blockedReason || 'Account suspended by administrator',
+          deviceLabel: ua,
+          ipMasked,
+          timestamp: nowIso,
+        });
+        appendSecurityEvent(db, {
+          id: crypto.randomUUID(),
+          severity: 'warning',
+          category: 'account',
+          message: `Suspended account login attempt (${user.email || user.phone})`,
+          actor: user.email || user.phone,
+          ipMasked,
+          timestamp: nowIso,
+        });
+        saveDb(db);
+        res.status(403).json({ error: 'Your account has been suspended by an administrator.' });
+        return;
+      }
+
+      if (name.length >= 2) {
+        user.name = name;
+      }
+      user.lastLoginAt = nowIso;
+      user.lastDeviceLabel = ua;
+      user.loginCount = (user.loginCount || 0) + 1;
+    } else {
+      if (name.length < 2) {
+        res.status(400).json({ error: 'Please enter your name (at least 2 characters).' });
+        return;
+      }
+      user = {
+        id: crypto.randomUUID(),
+        name,
+        email,
+        phone,
+        authMethod: 'quick',
+        role: 'user',
+        status: 'active',
+        inactivityTimeoutMinutes: db.systemSettings.userSessionTimeoutMinutes || 60,
+        sessionVersion: 1,
+        notificationPrefs: {
+          updates: true,
+          announcements: true,
+          pushEnabled: false,
+        },
+        createdAt: nowIso,
+        lastLoginAt: nowIso,
+        lastDeviceLabel: ua,
+        loginCount: 1,
+      };
+      db.users.push(user);
+    }
+
+    const rawToken = createSessionForUser(db, user, 'user', req, res);
+    appendLoginActivity(db, {
+      id: crypto.randomUUID(),
       userId: user.id,
-      createdAt: new Date().toISOString(),
+      identifier: user.email || user.phone,
+      userName: user.name,
+      method: 'quick',
+      outcome: 'success',
+      deviceLabel: ua,
+      ipMasked,
+      timestamp: nowIso,
     });
     saveDb(db);
 
-    const delivery = await deliverOtpNotification(channel, destination, otp, 'reset');
     res.json({
-      challengeId,
-      channel,
-      destination,
-      expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
-      deliveredExternally: delivery.deliveredExternally,
-      previewOtpHint: delivery.previewOtpHint,
+      token: rawToken,
+      user: serializeNormalUser(user),
     });
   });
 
-  app.post('/api/auth/forgot/reset', (req, res) => {
-    const challengeId = sanitizeText(req.body?.challengeId, 80);
-    const otp = sanitizeText(req.body?.otp, 10);
-    const newPassword = req.body?.newPassword;
-
-    if (!challengeId || !/^\d{6}$/.test(otp)) {
-      res.status(400).json({ error: 'Valid 6-digit OTP is required.' });
-      return;
-    }
-
-    const pwCheck = validatePasswordStrength(newPassword);
-    if (!pwCheck.valid) {
-      res.status(400).json({ error: pwCheck.reason });
+  app.post('/api/auth/google-login', async (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Web / Mobile Browser';
+    const idToken = sanitizeText(req.body?.idToken, 4096);
+    if (!idToken) {
+      res.status(400).json({ error: 'Google sign-in token is required.' });
       return;
     }
 
     const db = loadDb();
     pruneExpiredState(db);
-    const challenge = db.otpChallenges.find(
-      (c) => c.id === challengeId && c.purpose === 'reset'
-    );
-    if (!challenge) {
-      res.status(400).json({ error: 'Reset OTP expired or invalid.' });
+    if (!checkRateLimit(`google-login:${ip}`, 20, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many sign-in attempts. Please wait.' });
       return;
     }
 
-    if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
-      db.otpChallenges = db.otpChallenges.filter((c) => c.id !== challengeId);
+    try {
+      const verified = await verifyFirebaseGoogleIdToken(idToken);
+      const nowIso = new Date().toISOString();
+
+      let user = db.users.find(
+        (u) => u.firebaseUid === verified.uid || (u.email && u.email === verified.email)
+      );
+
+      if (user && user.status === 'blocked') {
+        appendLoginActivity(db, {
+          id: crypto.randomUUID(),
+          userId: user.id,
+          identifier: verified.email,
+          userName: user.name,
+          method: 'google',
+          outcome: 'blocked',
+          reason: user.blockedReason || 'Account suspended by administrator',
+          deviceLabel: ua,
+          ipMasked,
+          timestamp: nowIso,
+        });
+        saveDb(db);
+        res.status(403).json({ error: 'Your account has been suspended by an administrator.' });
+        return;
+      }
+
+      if (!user) {
+        user = {
+          id: crypto.randomUUID(),
+          name: verified.name,
+          email: verified.email,
+          phone: '',
+          authMethod: 'google',
+          firebaseUid: verified.uid,
+          role: 'user',
+          status: 'active',
+          inactivityTimeoutMinutes: db.systemSettings.userSessionTimeoutMinutes || 60,
+          sessionVersion: 1,
+          notificationPrefs: {
+            updates: true,
+            announcements: true,
+            pushEnabled: false,
+          },
+          createdAt: nowIso,
+          lastLoginAt: nowIso,
+          lastDeviceLabel: ua,
+          loginCount: 1,
+        };
+        db.users.push(user);
+      } else {
+        user.firebaseUid = verified.uid;
+        user.authMethod = 'google';
+        user.name = verified.name || user.name;
+        user.lastLoginAt = nowIso;
+        user.lastDeviceLabel = ua;
+        user.loginCount = (user.loginCount || 0) + 1;
+      }
+
+      // Normal user portal session always carries 'user' scope only
+      const rawToken = createSessionForUser(db, user, 'user', req, res);
+      appendLoginActivity(db, {
+        id: crypto.randomUUID(),
+        userId: user.id,
+        identifier: user.email,
+        userName: user.name,
+        method: 'google',
+        outcome: 'success',
+        deviceLabel: ua,
+        ipMasked,
+        timestamp: nowIso,
+      });
       saveDb(db);
-      res.status(429).json({ error: 'Too many failed attempts. Request a new reset code.' });
-      return;
-    }
 
-    challenge.attempts += 1;
-    if (!verifySecret(otp, challenge.otpHash, challenge.otpSalt)) {
+      res.json({
+        token: rawToken,
+        user: serializeNormalUser(user),
+      });
+    } catch (error) {
+      appendLoginActivity(db, {
+        id: crypto.randomUUID(),
+        identifier: 'google-sso',
+        userName: 'Unknown',
+        method: 'google',
+        outcome: 'failed',
+        reason: error instanceof Error ? error.message : 'Token verification failed',
+        deviceLabel: ua,
+        ipMasked,
+        timestamp: new Date().toISOString(),
+      });
       saveDb(db);
-      res.status(400).json({ error: 'Incorrect OTP code.' });
-      return;
+      res.status(401).json({ error: 'Unable to verify Google sign-in.' });
     }
-
-    const user = db.users.find((u) => u.id === challenge.userId);
-    if (!user) {
-      res.status(400).json({ error: 'Account not found.' });
-      return;
-    }
-
-    const { hash, salt } = hashSecret(newPassword as string);
-    user.passwordHash = hash;
-    user.passwordSalt = salt;
-    user.sessionVersion += 1; // Revoke all sessions everywhere on password reset
-    db.sessions = db.sessions.filter((s) => s.userId !== user.id);
-    db.otpChallenges = db.otpChallenges.filter((c) => c.id !== challengeId);
-    saveDb(db);
-
-    clearSessionCookie(req, res);
-    res.json({ ok: true, message: 'Password reset successful. Please log in.' });
   });
 
   // =========================================================
-  // 4. SESSION, SETTINGS, LOGOUT ALL & ACCOUNT DELETION
+  // 2. USER SESSION, NOTIFICATION PREFS, LOGOUT & DELETION
   // =========================================================
   app.get('/api/auth/session', authenticateRequest, (req: AuthedRequest, res) => {
     const user = req.authCtx!.user;
     res.json({
-      user: serializePublicUser(user),
-      activeDevicesCount: loadDb().sessions.filter((s) => s.userId === user.id).length,
+      user: serializeNormalUser(user),
     });
   });
 
-  app.post('/api/auth/heartbeat', authenticateRequest, (req: AuthedRequest, res) => {
-    res.json({
-      ok: true,
-      inactivityTimeoutMinutes: req.authCtx!.user.inactivityTimeoutMinutes,
-    });
+  app.post('/api/auth/heartbeat', authenticateRequest, (_req: AuthedRequest, res) => {
+    res.json({ ok: true });
   });
 
   app.patch('/api/auth/settings', authenticateRequest, (req: AuthedRequest, res) => {
@@ -768,15 +638,6 @@ async function startServer() {
     if (!user) {
       res.status(401).json({ error: 'User not found.' });
       return;
-    }
-
-    if (req.body?.inactivityTimeoutMinutes !== undefined) {
-      const mins = Number(req.body.inactivityTimeoutMinutes);
-      if (!Number.isFinite(mins) || mins < 1 || mins > 120) {
-        res.status(400).json({ error: 'Inactivity timeout must be between 1 and 120 minutes.' });
-        return;
-      }
-      user.inactivityTimeoutMinutes = Math.round(mins);
     }
 
     if (req.body?.notificationPrefs && typeof req.body.notificationPrefs === 'object') {
@@ -793,7 +654,7 @@ async function startServer() {
     }
 
     saveDb(db);
-    res.json({ user: serializePublicUser(user) });
+    res.json({ user: serializeNormalUser(user) });
   });
 
   app.post('/api/auth/logout', authenticateRequest, (req: AuthedRequest, res) => {
@@ -818,22 +679,25 @@ async function startServer() {
   });
 
   app.post('/api/auth/delete-account', authenticateRequest, (req: AuthedRequest, res) => {
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const db = loadDb();
     const user = db.users.find((u) => u.id === req.authCtx!.user.id);
     if (!user) {
       res.status(404).json({ error: 'Account not found.' });
       return;
     }
-    if (!verifySecret(password, user.passwordHash, user.passwordSalt)) {
-      res.status(403).json({ error: 'Incorrect password confirmation.' });
-      return;
-    }
 
     db.users = db.users.filter((u) => u.id !== user.id);
     db.sessions = db.sessions.filter((s) => s.userId !== user.id);
-    db.otpChallenges = db.otpChallenges.filter((c) => c.userId !== user.id);
     delete db.userLists[user.id];
+    appendSecurityEvent(db, {
+      id: crypto.randomUUID(),
+      severity: 'info',
+      category: 'account',
+      message: `User deleted their own account (${user.email || user.phone})`,
+      actor: user.email || user.phone || user.name,
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: new Date().toISOString(),
+    });
     saveDb(db);
 
     clearSessionCookie(req, res);
@@ -841,7 +705,7 @@ async function startServer() {
   });
 
   // =========================================================
-  // 5. PROTECTED USER GROCERY LIST SYNC (ISOLATED PER USER)
+  // 3. PROTECTED USER GROCERY LIST SYNC (ISOLATED PER USER)
   // =========================================================
   app.get('/api/user/lists/:monthKey', authenticateRequest, (req: AuthedRequest, res) => {
     const monthKey = sanitizeText(req.params.monthKey, 10);
@@ -884,7 +748,7 @@ async function startServer() {
   });
 
   // =========================================================
-  // 6. VERSION CHECK, MANDATORY UPDATES & TELEMETRY
+  // 4. PUBLIC VERSION CHECK & DOWNLOAD TELEMETRY
   // =========================================================
   app.get('/api/version/check', (req, res) => {
     const rawInstalled = sanitizeText(req.query.installedVersion, 24) || CLIENT_APP_VERSION;
@@ -920,6 +784,12 @@ async function startServer() {
   });
 
   app.post('/api/version/report', (req, res) => {
+    const db = loadDb();
+    if (!db.systemSettings.enableUsageTelemetry) {
+      res.json({ ok: true });
+      return;
+    }
+
     const rawDeviceId = sanitizeText(req.body?.deviceId, 128);
     const version = sanitizeText(req.body?.version, 24);
     const platform = sanitizeText(req.body?.platform, 32) || 'web';
@@ -930,7 +800,6 @@ async function startServer() {
     }
 
     const deviceKey = hashToken(rawDeviceId).slice(0, 24);
-    const db = loadDb();
     db.versionReports[deviceKey] = {
       version,
       platform,
@@ -940,102 +809,789 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // =========================================================
-  // 7. ADMIN VERSION MANAGEMENT DASHBOARD APIS
-  // =========================================================
-  app.get('/api/admin/status', authenticateRequest, (req: AuthedRequest, res) => {
+  app.post('/api/telemetry/download', (req, res) => {
     const db = loadDb();
-    const user = req.authCtx!.user;
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim() || '';
-    res.json({
-      isAdmin: user.role === 'admin',
-      hasEnvPasscode: Boolean(envPasscode),
-      needsFirstRunSetup: !envPasscode && !db.adminBootstrapHash,
-    });
-  });
-
-  app.post('/api/admin/claim-passcode', authenticateRequest, (req: AuthedRequest, res) => {
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim() || '';
-    if (envPasscode) {
-      res.status(400).json({ error: 'Admin passcode is managed via server environment.' });
+    if (!db.systemSettings.enableUsageTelemetry) {
+      res.json({ ok: true });
       return;
     }
 
-    const db = loadDb();
-    if (db.adminBootstrapHash) {
-      res.status(409).json({ error: 'Admin passcode has already been claimed.' });
+    const rawDeviceId = sanitizeText(req.body?.deviceId, 128);
+    const channel: 'pwa' | 'apk' = req.body?.channel === 'apk' ? 'apk' : 'pwa';
+    const version = sanitizeText(req.body?.version, 24) || CLIENT_APP_VERSION;
+    if (!rawDeviceId || !isValidSemver(version)) {
+      res.status(400).json({ error: 'Invalid download event.' });
       return;
     }
 
-    const passcode = req.body?.passcode;
-    const check = validatePasswordStrength(passcode);
-    if (!check.valid) {
-      res.status(400).json({ error: check.reason });
-      return;
-    }
-
-    const { hash, salt } = hashSecret(passcode as string);
-    db.adminBootstrapHash = hash;
-    db.adminBootstrapSalt = salt;
-
-    const user = db.users.find((u) => u.id === req.authCtx!.user.id);
-    if (user) user.role = 'admin';
-    saveDb(db);
-
-    res.json({ ok: true, isAdmin: true });
-  });
-
-  app.post('/api/admin/unlock', authenticateRequest, (req: AuthedRequest, res) => {
-    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
-    if (!passcode) {
-      res.status(400).json({ error: 'Passcode is required.' });
-      return;
-    }
-
-    const db = loadDb();
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim() || '';
-    let valid = false;
-
-    if (envPasscode) {
-      const a = Buffer.from(passcode);
-      const b = Buffer.from(envPasscode);
-      valid = a.length === b.length && crypto.timingSafeEqual(a, b);
-    } else if (db.adminBootstrapHash && db.adminBootstrapSalt) {
-      valid = verifySecret(passcode, db.adminBootstrapHash, db.adminBootstrapSalt);
-    }
-
-    if (!valid) {
-      res.status(403).json({ error: 'Invalid admin passcode.' });
-      return;
-    }
-
-    const user = db.users.find((u) => u.id === req.authCtx!.user.id);
-    if (user) {
-      user.role = 'admin';
+    const dedupeKey = `${hashToken(rawDeviceId).slice(0, 20)}:${channel}`;
+    if (!db.downloadStats.byDevice[dedupeKey]) {
+      db.downloadStats.totalDownloads += 1;
+      if (channel === 'apk') {
+        db.downloadStats.apkDownloads += 1;
+      } else {
+        db.downloadStats.pwaInstalls += 1;
+      }
+      db.downloadStats.byDevice[dedupeKey] = {
+        channel,
+        version,
+        timestamp: new Date().toISOString(),
+      };
       saveDb(db);
     }
 
-    res.json({ ok: true, isAdmin: true });
+    res.json({ ok: true });
   });
 
-  app.get('/api/admin/releases', requireAdmin, (_req: AuthedRequest, res) => {
+  // =========================================================
+  // 5. SEPARATE ADMIN AUTHENTICATION (STRICT RBAC)
+  // =========================================================
+  app.get('/api/admin/auth/status', (req: AuthedRequest, res) => {
     const db = loadDb();
-    const distribution: Record<string, number> = {};
-    const platformCounts: Record<string, number> = {};
+    pruneExpiredState(db);
+    const envKey = getConfiguredAdminAccessKey();
+    const rawToken = extractRawToken(req);
 
-    for (const rep of Object.values(db.versionReports)) {
-      distribution[rep.version] = (distribution[rep.version] || 0) + 1;
-      platformCounts[rep.platform] = (platformCounts[rep.platform] || 0) + 1;
+    let authenticated = false;
+    let adminProfile: { name: string; email: string } | null = null;
+
+    if (rawToken) {
+      const tokenHash = hashToken(rawToken);
+      const session = db.sessions.find((s) => s.tokenHash === tokenHash);
+      if (session && session.role === 'admin') {
+        const user = db.users.find((u) => u.id === session.userId);
+        if (
+          user &&
+          user.role === 'admin' &&
+          user.status === 'active' &&
+          user.sessionVersion === session.sessionVersion
+        ) {
+          const idleLimitMs = Math.max(1, db.systemSettings.adminSessionTimeoutMinutes) * 60 * 1000;
+          if (Date.now() - session.lastActivityAt <= idleLimitMs) {
+            authenticated = true;
+            adminProfile = { name: user.name, email: user.email };
+          }
+        }
+      }
     }
 
     res.json({
-      releaseConfig: db.releaseConfig,
-      versionDistribution: distribution,
-      platformCounts,
-      totalTrackedDevices: Object.keys(db.versionReports).length,
-      registeredUsersCount: db.users.length,
-      notificationsFeed: db.notificationsFeed.slice(0, 15),
+      authenticated,
+      adminProfile,
+      hasEnvAccessKey: Boolean(envKey),
+      needsFirstRunSetup: !envKey && !db.adminBootstrapHash,
+      authorizedEmailHint: maskEmailPreview(getAdminEmail()),
     });
+  });
+
+  app.post('/api/admin/auth/google', async (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Admin Browser';
+    const db = loadDb();
+    pruneExpiredState(db);
+
+    if (!checkRateLimit(`admin-google:${ip}`, 10, 15 * 60 * 1000)) {
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'critical',
+        category: 'rate_limit',
+        message: 'Admin Google sign-in rate limit exceeded.',
+        actor: 'admin-gate',
+        ipMasked,
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+      res.status(429).json({ error: 'Too many admin sign-in attempts. Wait 15 minutes.' });
+      return;
+    }
+
+    const idToken = sanitizeText(req.body?.idToken, 4096);
+    if (!idToken) {
+      res.status(400).json({ error: 'Google ID token required.' });
+      return;
+    }
+
+    try {
+      const verified = await verifyFirebaseGoogleIdToken(idToken);
+      const nowIso = new Date().toISOString();
+
+      if (verified.email !== getAdminEmail()) {
+        appendLoginActivity(db, {
+          id: crypto.randomUUID(),
+          identifier: verified.email,
+          userName: verified.name,
+          method: 'google',
+          outcome: 'failed',
+          reason: 'Unauthorized email attempted Admin Console sign-in',
+          deviceLabel: ua,
+          ipMasked,
+          timestamp: nowIso,
+        });
+        appendSecurityEvent(db, {
+          id: crypto.randomUUID(),
+          severity: 'critical',
+          category: 'admin',
+          message: `Unauthorized account (${verified.email}) blocked at Admin Google gate.`,
+          actor: verified.email,
+          ipMasked,
+          timestamp: nowIso,
+        });
+        saveDb(db);
+        res.status(403).json({ error: 'This Google account is not authorized as an administrator.' });
+        return;
+      }
+
+      let adminUser = db.users.find((u) => u.email === verified.email);
+      if (!adminUser) {
+        adminUser = {
+          id: crypto.randomUUID(),
+          name: verified.name,
+          email: verified.email,
+          phone: '',
+          authMethod: 'google',
+          firebaseUid: verified.uid,
+          role: 'admin',
+          status: 'active',
+          inactivityTimeoutMinutes: db.systemSettings.adminSessionTimeoutMinutes,
+          sessionVersion: 1,
+          notificationPrefs: { updates: true, announcements: true, pushEnabled: false },
+          createdAt: nowIso,
+          lastLoginAt: nowIso,
+          lastDeviceLabel: ua,
+          loginCount: 1,
+        };
+        db.users.push(adminUser);
+      } else {
+        adminUser.role = 'admin';
+        adminUser.status = 'active';
+        adminUser.firebaseUid = verified.uid;
+        adminUser.lastLoginAt = nowIso;
+        adminUser.lastDeviceLabel = ua;
+        adminUser.loginCount = (adminUser.loginCount || 0) + 1;
+      }
+
+      const rawToken = createSessionForUser(db, adminUser, 'admin', req, res);
+      appendLoginActivity(db, {
+        id: crypto.randomUUID(),
+        userId: adminUser.id,
+        identifier: adminUser.email,
+        userName: adminUser.name,
+        method: 'google',
+        outcome: 'success',
+        deviceLabel: ua,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      appendAdminAudit(db, {
+        id: crypto.randomUUID(),
+        actorEmail: adminUser.email,
+        actorName: adminUser.name,
+        action: 'admin_login',
+        target: 'Admin Console',
+        details: 'Verified administrator Google SSO login',
+        ipMasked,
+        timestamp: nowIso,
+      });
+      saveDb(db);
+
+      res.json({
+        token: rawToken,
+        adminProfile: { name: adminUser.name, email: adminUser.email },
+      });
+    } catch (error) {
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'warning',
+        category: 'admin',
+        message: 'Failed Google token verification on Admin gate.',
+        actor: 'admin-gate',
+        ipMasked,
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+      res.status(401).json({ error: error instanceof Error ? error.message : 'Admin verification failed.' });
+    }
+  });
+
+  app.post('/api/admin/auth/claim-key', (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Admin Browser';
+    const envKey = getConfiguredAdminAccessKey();
+    if (envKey) {
+      res.status(400).json({ error: 'Admin access key is configured via server environment.' });
+      return;
+    }
+
+    const db = loadDb();
+    pruneExpiredState(db);
+    if (db.adminBootstrapHash) {
+      res.status(409).json({ error: 'Admin access key has already been set up.' });
+      return;
+    }
+
+    const accessKey = req.body?.accessKey;
+    const strength = validateAdminKeyStrength(accessKey);
+    if (!strength.valid) {
+      res.status(400).json({ error: strength.reason });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const { hash, salt } = hashSecret(accessKey as string);
+    db.adminBootstrapHash = hash;
+    db.adminBootstrapSalt = salt;
+
+    const adminEmail = getAdminEmail();
+    let adminUser = db.users.find((u) => u.email === adminEmail);
+    if (!adminUser) {
+      adminUser = {
+        id: crypto.randomUUID(),
+        name: 'Primary Administrator',
+        email: adminEmail,
+        phone: '',
+        authMethod: 'admin-key',
+        role: 'admin',
+        status: 'active',
+        inactivityTimeoutMinutes: db.systemSettings.adminSessionTimeoutMinutes,
+        sessionVersion: 1,
+        notificationPrefs: { updates: true, announcements: true, pushEnabled: false },
+        createdAt: nowIso,
+        lastLoginAt: nowIso,
+        lastDeviceLabel: ua,
+        loginCount: 1,
+      };
+      db.users.push(adminUser);
+    } else {
+      adminUser.role = 'admin';
+      adminUser.status = 'active';
+      adminUser.lastLoginAt = nowIso;
+      adminUser.lastDeviceLabel = ua;
+      adminUser.loginCount = (adminUser.loginCount || 0) + 1;
+    }
+
+    const rawToken = createSessionForUser(db, adminUser, 'admin', req, res);
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: adminUser.email,
+      actorName: adminUser.name,
+      action: 'admin_key_claimed',
+      target: 'Admin Console',
+      details: 'First-run admin access key configured and session opened',
+      ipMasked,
+      timestamp: nowIso,
+    });
+    saveDb(db);
+
+    res.json({
+      token: rawToken,
+      adminProfile: { name: adminUser.name, email: adminUser.email },
+    });
+  });
+
+  app.post('/api/admin/auth/key', (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const ua = sanitizeText(req.headers['user-agent'], 120) || 'Admin Browser';
+    const db = loadDb();
+    pruneExpiredState(db);
+
+    if (!checkRateLimit(`admin-key:${ip}`, 10, 15 * 60 * 1000)) {
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'critical',
+        category: 'rate_limit',
+        message: 'Brute-force rate limit triggered on Admin access key gate.',
+        actor: 'admin-gate',
+        ipMasked,
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+      res.status(429).json({ error: 'Too many failed attempts. Try again in 15 minutes.' });
+      return;
+    }
+
+    const accessKey = typeof req.body?.accessKey === 'string' ? req.body.accessKey : '';
+    if (!accessKey) {
+      res.status(400).json({ error: 'Admin access key is required.' });
+      return;
+    }
+
+    const envKey = getConfiguredAdminAccessKey();
+    let valid = false;
+    if (envKey) {
+      const a = Buffer.from(accessKey);
+      const b = Buffer.from(envKey);
+      valid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    } else if (db.adminBootstrapHash && db.adminBootstrapSalt) {
+      valid = verifySecret(accessKey, db.adminBootstrapHash, db.adminBootstrapSalt);
+    }
+
+    const nowIso = new Date().toISOString();
+    if (!valid) {
+      appendLoginActivity(db, {
+        id: crypto.randomUUID(),
+        identifier: getAdminEmail(),
+        userName: 'Admin Gate',
+        method: 'admin-key',
+        outcome: 'failed',
+        reason: 'Invalid administrator access key',
+        deviceLabel: ua,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'critical',
+        category: 'admin',
+        message: 'Failed administrator access key authentication attempt.',
+        actor: 'admin-gate',
+        ipMasked,
+        timestamp: nowIso,
+      });
+      saveDb(db);
+      res.status(403).json({ error: 'Invalid administrator access key.' });
+      return;
+    }
+
+    const adminEmail = getAdminEmail();
+    let adminUser = db.users.find((u) => u.email === adminEmail);
+    if (!adminUser) {
+      adminUser = {
+        id: crypto.randomUUID(),
+        name: 'Primary Administrator',
+        email: adminEmail,
+        phone: '',
+        authMethod: 'admin-key',
+        role: 'admin',
+        status: 'active',
+        inactivityTimeoutMinutes: db.systemSettings.adminSessionTimeoutMinutes,
+        sessionVersion: 1,
+        notificationPrefs: { updates: true, announcements: true, pushEnabled: false },
+        createdAt: nowIso,
+        lastLoginAt: nowIso,
+        lastDeviceLabel: ua,
+        loginCount: 1,
+      };
+      db.users.push(adminUser);
+    } else {
+      adminUser.role = 'admin';
+      adminUser.status = 'active';
+      adminUser.lastLoginAt = nowIso;
+      adminUser.lastDeviceLabel = ua;
+      adminUser.loginCount = (adminUser.loginCount || 0) + 1;
+    }
+
+    const rawToken = createSessionForUser(db, adminUser, 'admin', req, res);
+    appendLoginActivity(db, {
+      id: crypto.randomUUID(),
+      userId: adminUser.id,
+      identifier: adminUser.email,
+      userName: adminUser.name,
+      method: 'admin-key',
+      outcome: 'success',
+      deviceLabel: ua,
+      ipMasked,
+      timestamp: nowIso,
+    });
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: adminUser.email,
+      actorName: adminUser.name,
+      action: 'admin_login',
+      target: 'Admin Console',
+      details: 'Administrator authenticated via server access key',
+      ipMasked,
+      timestamp: nowIso,
+    });
+    saveDb(db);
+
+    res.json({
+      token: rawToken,
+      adminProfile: { name: adminUser.name, email: adminUser.email },
+    });
+  });
+
+  app.post('/api/admin/auth/logout', requireAdmin, (req: AuthedRequest, res) => {
+    const db = loadDb();
+    const tokenHash = req.authCtx!.session.tokenHash;
+    db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: req.authCtx!.user.email,
+      actorName: req.authCtx!.user.name,
+      action: 'admin_logout',
+      target: 'Admin Console',
+      details: 'Administrator signed out',
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
+  });
+
+  // =========================================================
+  // 6. PROTECTED ADMIN DASHBOARD APIS
+  // =========================================================
+  app.get('/api/admin/dashboard', requireAdmin, (req: AuthedRequest, res) => {
+    const db = loadDb();
+    pruneExpiredState(db);
+    const now = Date.now();
+    const activeCutoffMs = 24 * 60 * 60 * 1000;
+
+    // Active vs inactive users based on active sessions OR login in last 24h
+    const activeSessionUserIds = new Set(db.sessions.map((s) => s.userId));
+    let activeUsersCount = 0;
+    let inactiveUsersCount = 0;
+    let blockedUsersCount = 0;
+
+    const usersList = db.users.map((u) => {
+      const lastLoginMs = Date.parse(u.lastLoginAt) || 0;
+      const isOnlineOrRecent =
+        u.status === 'active' &&
+        (activeSessionUserIds.has(u.id) || now - lastLoginMs <= activeCutoffMs);
+      if (u.status === 'blocked') {
+        blockedUsersCount += 1;
+      } else if (isOnlineOrRecent) {
+        activeUsersCount += 1;
+      } else {
+        inactiveUsersCount += 1;
+      }
+
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        phone: u.phone,
+        authMethod: u.authMethod,
+        role: u.role,
+        status: u.status,
+        blockedReason: u.blockedReason || '',
+        createdAt: u.createdAt,
+        lastLoginAt: u.lastLoginAt,
+        lastDeviceLabel: u.lastDeviceLabel,
+        loginCount: u.loginCount,
+        activeSessionsCount: db.sessions.filter((s) => s.userId === u.id).length,
+        isCurrentlyActive: isOnlineOrRecent,
+      };
+    });
+
+    const versionDistribution: Record<string, number> = {};
+    const platformCounts: Record<string, number> = {};
+    const trackedDevices = Object.entries(db.versionReports).map(([id, rep]) => {
+      versionDistribution[rep.version] = (versionDistribution[rep.version] || 0) + 1;
+      platformCounts[rep.platform] = (platformCounts[rep.platform] || 0) + 1;
+      return {
+        deviceHash: id,
+        version: rep.version,
+        platform: rep.platform,
+        lastSeenAt: rep.lastSeenAt,
+        active: now - (Date.parse(rep.lastSeenAt) || 0) <= activeCutoffMs,
+      };
+    });
+
+    const activeSessions = db.sessions.map((s) => {
+      const u = db.users.find((usr) => usr.id === s.userId);
+      return {
+        sessionPrefix: s.tokenHash.slice(0, 12),
+        userId: s.userId,
+        userName: u?.name || 'Unknown',
+        userContact: u?.email || u?.phone || 'N/A',
+        role: s.role,
+        deviceLabel: s.deviceLabel,
+        ipMasked: s.ipMasked,
+        createdAt: new Date(s.createdAt).toISOString(),
+        lastActivityAt: new Date(s.lastActivityAt).toISOString(),
+        expiresAt: new Date(s.expiresAt).toISOString(),
+      };
+    });
+
+    // Real, un-faked security status diagnostics
+    const httpsActive = isHttpsRequest(req) || process.env.NODE_ENV !== 'production';
+    const sessionSecretEnv = isSessionSecretFromEnv();
+    const envAdminKeyConfigured = Boolean(getConfiguredAdminAccessKey());
+    const adminAuthConfigured = envAdminKeyConfigured || Boolean(db.adminBootstrapHash);
+    const firebaseStatus = readFirebaseConfigStatus();
+    const vapidConfigured = Boolean(process.env.VITE_FIREBASE_VAPID_KEY?.trim());
+    const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
+    const criticalEventsCount = db.securityEvents.filter(
+      (ev) => ev.severity === 'critical'
+    ).length;
+
+    const securityChecks = [
+      {
+        id: 'app-security',
+        label: 'Application Security Status',
+        status: httpsActive ? 'secure' : 'critical',
+        statusText: httpsActive ? 'Secure' : 'Critical — HTTPS Missing',
+        detail: httpsActive
+          ? 'Security headers (nosniff, Referrer-Policy, Permissions-Policy) and XSS-safe bindings active.'
+          : 'Production traffic is not served over HTTPS.',
+      },
+      {
+        id: 'api-security',
+        label: 'API Security Status',
+        status: 'secure',
+        statusText: 'Secure',
+        detail: `CSRF origin checks, 512kb payload limit, no-store cache headers, and rate limiting (${db.systemSettings.rateLimitMaxPerWindow}/15m) enforced.`,
+      },
+      {
+        id: 'auth-status',
+        label: 'Authentication Status',
+        status: adminAuthConfigured ? 'secure' : 'warning',
+        statusText: adminAuthConfigured ? 'Active & Enforced' : 'Warning — Setup Incomplete',
+        detail: firebaseStatus.configured
+          ? 'Passwordless user sessions + RBAC admin gate with cryptographic Google RS256 verification and scrypt key hashing.'
+          : 'RBAC admin gate active; Firebase project config not detected.',
+      },
+      {
+        id: 'server-security',
+        label: 'Server Security Status',
+        status: sessionSecretEnv ? 'secure' : 'warning',
+        statusText: sessionSecretEnv ? 'Secure' : 'Warning — Ephemeral Session Key',
+        detail: sessionSecretEnv
+          ? 'SESSION_SECRET loaded from server environment variables.'
+          : 'Using runtime cryptographic fallback SESSION_SECRET. Set SESSION_SECRET in server environment for persistent sessions across restarts.',
+      },
+      {
+        id: 'database-security',
+        label: 'Database Security Status',
+        status: firebaseStatus.configured ? 'secure' : 'not_configured',
+        statusText: firebaseStatus.configured
+          ? 'Active (Local Atomic Store + Firestore Rules)'
+          : 'Local Store Only (Cloud DB Not Configured)',
+        detail: firebaseStatus.configured
+          ? `Server store isolated in atomic .data storage; Firestore rules enforced for project ${firebaseStatus.projectId}.`
+          : 'Atomic server file store active; external Firestore database is not configured.',
+      },
+      {
+        id: 'push-config',
+        label: 'External Web Push VAPID Relay',
+        status: vapidConfigured ? 'secure' : 'not_configured',
+        statusText: vapidConfigured ? 'Configured' : 'Not Configured',
+        detail: vapidConfigured
+          ? 'VITE_FIREBASE_VAPID_KEY configured for background Web Push.'
+          : 'In-app and browser permission notifications active; external VAPID push key is Not Configured.',
+      },
+    ];
+
+    // Masked secrets inventory (NEVER returning actual key values!)
+    const envSecrets = [
+      {
+        id: 'env-session-secret',
+        name: 'SESSION_SECRET',
+        description: 'HMAC-SHA256 signing & AES-256-GCM vault derivation key',
+        scope: 'env',
+        configured: sessionSecretEnv,
+        maskedPreview: sessionSecretEnv
+          ? maskSecretValue(process.env.SESSION_SECRET)
+          : 'Not Configured (Runtime Fallback)',
+        lastRotatedAt: '',
+        lastAccessedAt: new Date().toISOString(),
+        rotationCount: 0,
+      },
+      {
+        id: 'env-admin-access-key',
+        name: 'ADMIN_ACCESS_KEY',
+        description: 'Environment administrator console unlock credential',
+        scope: 'env',
+        configured: envAdminKeyConfigured,
+        maskedPreview: envAdminKeyConfigured
+          ? maskSecretValue(getConfiguredAdminAccessKey())
+          : db.adminBootstrapHash
+          ? '•••••••• (Claimed Hash)'
+          : 'Not Configured',
+        lastRotatedAt: '',
+        lastAccessedAt: '',
+        rotationCount: 0,
+      },
+      {
+        id: 'env-admin-email',
+        name: 'ADMIN_EMAIL',
+        description: 'Authorized Google identity permitted on /admin',
+        scope: 'env',
+        configured: Boolean(process.env.ADMIN_EMAIL?.trim()),
+        maskedPreview: maskEmailPreview(getAdminEmail()),
+        lastRotatedAt: '',
+        lastAccessedAt: '',
+        rotationCount: 0,
+      },
+      {
+        id: 'env-gemini-key',
+        name: 'GEMINI_API_KEY',
+        description: 'Server-side AI integration key (never exposed to clients)',
+        scope: 'env',
+        configured: geminiConfigured,
+        maskedPreview: geminiConfigured
+          ? maskSecretValue(process.env.GEMINI_API_KEY)
+          : 'Not Configured',
+        lastRotatedAt: '',
+        lastAccessedAt: '',
+        rotationCount: 0,
+      },
+    ];
+
+    const vaultSecrets = db.vaultSecrets.map((s) => ({
+      id: s.id,
+      name: s.name,
+      description: s.description,
+      scope: 'vault',
+      configured: s.configured,
+      maskedPreview: s.configured ? s.maskedPreview : 'Not Configured',
+      lastRotatedAt: s.lastRotatedAt,
+      lastAccessedAt: s.lastAccessedAt,
+      rotationCount: s.rotationCount,
+    }));
+
+    // Update status computation
+    const cfg = db.releaseConfig;
+    const isBehind = compareSemver(cfg.currentVersion, CLIENT_APP_VERSION) > 0;
+    const belowMin = compareSemver(CLIENT_APP_VERSION, cfg.minSupportedVersion) < 0;
+    const updateStatus =
+      belowMin || (isBehind && cfg.isMandatory)
+        ? 'mandatory_enforced'
+        : isBehind
+        ? 'update_available'
+        : 'up_to_date';
+
+    const failedLoginsCount = db.loginActivity.filter((l) => l.outcome !== 'success').length;
+
+    res.json({
+      overview: {
+        totalUsers: db.users.length,
+        activeUsers: activeUsersCount,
+        inactiveUsers: inactiveUsersCount,
+        blockedUsers: blockedUsersCount,
+        totalDownloads: db.downloadStats.totalDownloads,
+        pwaInstalls: db.downloadStats.pwaInstalls,
+        apkDownloads: db.downloadStats.apkDownloads,
+        installedAppVersion: CLIENT_APP_VERSION,
+        latestVersion: cfg.currentVersion,
+        minSupportedVersion: cfg.minSupportedVersion,
+        updateStatus,
+        lastUpdateDate: cfg.publishedAt,
+        criticalSecurityAlertsCount: criticalEventsCount,
+        failedLoginsCount,
+        activeSessionsCount: activeSessions.length,
+      },
+      tracker: {
+        versionDistribution,
+        platformCounts,
+        totalTrackedDevices: trackedDevices.length,
+        trackedDevices: trackedDevices.slice(0, 100),
+      },
+      users: usersList,
+      loginActivity: db.loginActivity.slice(0, 100),
+      activeSessions,
+      securityChecks,
+      securityEvents: db.securityEvents.slice(0, 100),
+      secrets: [...envSecrets, ...vaultSecrets],
+      releaseConfig: cfg,
+      notificationsFeed: db.notificationsFeed,
+      adminAuditLogs: db.adminAuditLogs.slice(0, 120),
+      systemSettings: db.systemSettings,
+    });
+  });
+
+  app.patch('/api/admin/users/:userId/status', requireAdmin, (req: AuthedRequest, res) => {
+    const userId = sanitizeText(req.params.userId, 80);
+    const nextStatus = req.body?.status === 'blocked' ? 'blocked' : 'active';
+    const reason = sanitizeText(req.body?.reason, 200);
+    const db = loadDb();
+    const target = db.users.find((u) => u.id === userId);
+    if (!target) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    if (target.id === req.authCtx!.user.id && nextStatus === 'blocked') {
+      res.status(400).json({ error: 'You cannot block your own active administrator account.' });
+      return;
+    }
+
+    target.status = nextStatus;
+    target.blockedReason = nextStatus === 'blocked' ? reason || 'Suspended by administrator' : '';
+    if (nextStatus === 'blocked') {
+      target.sessionVersion += 1;
+      db.sessions = db.sessions.filter((s) => s.userId !== target.id);
+    }
+
+    const nowIso = new Date().toISOString();
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: req.authCtx!.user.email,
+      actorName: req.authCtx!.user.name,
+      action: nextStatus === 'blocked' ? 'user_blocked' : 'user_unblocked',
+      target: target.email || target.phone || target.name,
+      details:
+        nextStatus === 'blocked'
+          ? `Account blocked (${target.blockedReason})`
+          : 'Account restored to active status',
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: nowIso,
+    });
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
+  app.post(
+    '/api/admin/users/:userId/revoke-sessions',
+    requireAdmin,
+    (req: AuthedRequest, res) => {
+      const userId = sanitizeText(req.params.userId, 80);
+      const db = loadDb();
+      const target = db.users.find((u) => u.id === userId);
+      if (!target) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+
+      target.sessionVersion += 1;
+      const before = db.sessions.length;
+      db.sessions = db.sessions.filter((s) => s.userId !== target.id);
+      const revokedCount = before - db.sessions.length;
+
+      appendAdminAudit(db, {
+        id: crypto.randomUUID(),
+        actorEmail: req.authCtx!.user.email,
+        actorName: req.authCtx!.user.name,
+        action: 'sessions_revoked',
+        target: target.email || target.phone || target.name,
+        details: `Terminated ${revokedCount} active session(s)`,
+        ipMasked: maskIpAddress(getClientIp(req)),
+        timestamp: new Date().toISOString(),
+      });
+      saveDb(db);
+      res.json({ ok: true, revokedCount });
+    }
+  );
+
+  app.delete('/api/admin/sessions/:sessionPrefix', requireAdmin, (req: AuthedRequest, res) => {
+    const prefix = sanitizeText(req.params.sessionPrefix, 24);
+    const db = loadDb();
+    const targetSession = db.sessions.find((s) => s.tokenHash.startsWith(prefix));
+    if (!targetSession) {
+      res.status(404).json({ error: 'Session not found.' });
+      return;
+    }
+    if (targetSession.tokenHash === req.authCtx!.session.tokenHash) {
+      res.status(400).json({ error: 'Use Logout to end your current admin session.' });
+      return;
+    }
+    db.sessions = db.sessions.filter((s) => s.tokenHash !== targetSession.tokenHash);
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: req.authCtx!.user.email,
+      actorName: req.authCtx!.user.name,
+      action: 'session_terminated',
+      target: prefix,
+      details: `Terminated session on ${targetSession.deviceLabel}`,
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+    res.json({ ok: true });
   });
 
   app.put('/api/admin/releases', requireAdmin, (req: AuthedRequest, res) => {
@@ -1101,7 +1657,7 @@ async function startServer() {
           'A new version of Mana Grocery is available with improvements and security fixes.',
         createdAt: nowIso,
       });
-      db.notificationsFeed = db.notificationsFeed.slice(0, 30);
+      db.notificationsFeed = db.notificationsFeed.slice(0, 40);
     }
 
     if (announcementTitle && announcementBody) {
@@ -1113,17 +1669,188 @@ async function startServer() {
         body: announcementBody,
         createdAt: nowIso,
       });
-      db.notificationsFeed = db.notificationsFeed.slice(0, 30);
+      db.notificationsFeed = db.notificationsFeed.slice(0, 40);
     }
 
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: req.authCtx!.user.email,
+      actorName: req.authCtx!.user.name,
+      action: 'publish_release',
+      target: `v${currentVersion}`,
+      details: `${isMandatory ? 'Mandatory' : 'Optional'} release published (min v${minSupportedVersion})`,
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: nowIso,
+    });
     saveDb(db);
     res.json({ ok: true, releaseConfig: db.releaseConfig });
+  });
+
+  app.post('/api/admin/notifications', requireAdmin, (req: AuthedRequest, res) => {
+    const title = sanitizeText(req.body?.title, 140);
+    const body = sanitizeText(req.body?.body, 500);
+    const type: 'optional_update' | 'mandatory_update' | 'announcement' =
+      req.body?.type === 'mandatory_update'
+        ? 'mandatory_update'
+        : req.body?.type === 'optional_update'
+        ? 'optional_update'
+        : 'announcement';
+
+    if (title.length < 3 || body.length < 5) {
+      res.status(400).json({ error: 'Notification title and message are required.' });
+      return;
+    }
+
+    const db = loadDb();
+    const nowIso = new Date().toISOString();
+    const event = {
+      id: crypto.randomUUID(),
+      type,
+      version: db.releaseConfig.currentVersion,
+      title,
+      body,
+      createdAt: nowIso,
+    };
+    db.notificationsFeed.unshift(event);
+    db.notificationsFeed = db.notificationsFeed.slice(0, 40);
+
+    if (type === 'announcement') {
+      db.releaseConfig.announcementTitle = title;
+      db.releaseConfig.announcementBody = body;
+      db.releaseConfig.publishedAt = nowIso;
+    }
+
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: req.authCtx!.user.email,
+      actorName: req.authCtx!.user.name,
+      action: 'publish_notification',
+      target: title,
+      details: `Broadcasted ${type} notification`,
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: nowIso,
+    });
+    saveDb(db);
+    res.status(201).json({ ok: true, event });
+  });
+
+  app.delete('/api/admin/notifications/:id', requireAdmin, (req: AuthedRequest, res) => {
+    const id = sanitizeText(req.params.id, 80);
+    const db = loadDb();
+    db.notificationsFeed = db.notificationsFeed.filter((n) => n.id !== id);
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: req.authCtx!.user.email,
+      actorName: req.authCtx!.user.name,
+      action: 'delete_notification',
+      target: id,
+      details: 'Removed notification from broadcast feed',
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/secrets/:secretId/rotate', requireAdmin, (req: AuthedRequest, res) => {
+    const secretId = sanitizeText(req.params.secretId, 80);
+    const customValue = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+    const db = loadDb();
+    const secret = db.vaultSecrets.find((s) => s.id === secretId);
+    if (!secret) {
+      res.status(404).json({ error: 'Managed vault secret not found.' });
+      return;
+    }
+
+    const nextPlain =
+      customValue.length >= 12 ? customValue.slice(0, 256) : `mg_${generateOpaqueToken()}`;
+    const encrypted = encryptVaultSecret(nextPlain);
+    const nowIso = new Date().toISOString();
+
+    secret.encryptedCipher = encrypted.cipher;
+    secret.iv = encrypted.iv;
+    secret.authTag = encrypted.authTag;
+    secret.configured = true;
+    secret.maskedPreview = maskSecretValue(nextPlain);
+    secret.lastRotatedAt = nowIso;
+    secret.lastAccessedAt = nowIso;
+    secret.rotationCount += 1;
+
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: req.authCtx!.user.email,
+      actorName: req.authCtx!.user.name,
+      action: 'secret_rotated',
+      target: secret.name,
+      details: `Rotated backend vault secret (rotation #${secret.rotationCount}; value masked)`,
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: nowIso,
+    });
+    appendSecurityEvent(db, {
+      id: crypto.randomUUID(),
+      severity: 'info',
+      category: 'secrets',
+      message: `Vault secret ${secret.name} rotated by administrator`,
+      actor: req.authCtx!.user.email,
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: nowIso,
+    });
+    saveDb(db);
+
+    // NEVER return the unmasked secret value
+    res.json({
+      ok: true,
+      secret: {
+        id: secret.id,
+        name: secret.name,
+        maskedPreview: secret.maskedPreview,
+        configured: secret.configured,
+        lastRotatedAt: secret.lastRotatedAt,
+        rotationCount: secret.rotationCount,
+      },
+    });
+  });
+
+  app.put('/api/admin/settings', requireAdmin, (req: AuthedRequest, res) => {
+    const db = loadDb();
+    const userTimeout = Number(req.body?.userSessionTimeoutMinutes);
+    const adminTimeout = Number(req.body?.adminSessionTimeoutMinutes);
+    const rateLimitMax = Number(req.body?.rateLimitMaxPerWindow);
+
+    if (Number.isFinite(userTimeout) && userTimeout >= 5 && userTimeout <= 1440) {
+      db.systemSettings.userSessionTimeoutMinutes = Math.round(userTimeout);
+    }
+    if (Number.isFinite(adminTimeout) && adminTimeout >= 5 && adminTimeout <= 120) {
+      db.systemSettings.adminSessionTimeoutMinutes = Math.round(adminTimeout);
+    }
+    if (Number.isFinite(rateLimitMax) && rateLimitMax >= 5 && rateLimitMax <= 200) {
+      db.systemSettings.rateLimitMaxPerWindow = Math.round(rateLimitMax);
+    }
+    if (typeof req.body?.enforceHttpsInProd === 'boolean') {
+      db.systemSettings.enforceHttpsInProd = req.body.enforceHttpsInProd;
+    }
+    if (typeof req.body?.enableUsageTelemetry === 'boolean') {
+      db.systemSettings.enableUsageTelemetry = req.body.enableUsageTelemetry;
+    }
+
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      actorEmail: req.authCtx!.user.email,
+      actorName: req.authCtx!.user.name,
+      action: 'settings_updated',
+      target: 'System Settings',
+      details: `Updated timeouts & security policies (admin idle ${db.systemSettings.adminSessionTimeoutMinutes}m, rate limit ${db.systemSettings.rateLimitMaxPerWindow}/15m)`,
+      ipMasked: maskIpAddress(getClientIp(req)),
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+    res.json({ ok: true, systemSettings: db.systemSettings });
   });
 
   const httpServer = http.createServer(app);
 
   // =========================================================
-  // 8. VITE DEV MIDDLEWARE OR PRODUCTION STATIC ASSETS
+  // 7. VITE DEV MIDDLEWARE OR PRODUCTION STATIC ASSETS
   // =========================================================
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {

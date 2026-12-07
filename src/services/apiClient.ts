@@ -1,10 +1,12 @@
 import {
-  AdminReleasesResponse,
+  AdminAuthStatus,
+  AdminDashboardData,
+  AdminSystemSettings,
   CLIENT_APP_VERSION,
   NotificationPrefs,
-  OtpChallengeResponse,
   ReleaseConfigPayload,
-  SecurityUser,
+  ReleaseNotificationEvent,
+  SimpleAccountUser,
   VersionCheckResult,
 } from '../types/appSecurity';
 import { GroceryItem } from '../types/grocery';
@@ -15,10 +17,6 @@ let onInactivityLogoutCallback: ((reason: string) => void) | null = null;
 
 export function setInMemoryAuthToken(token: string | null): void {
   inMemoryToken = token;
-}
-
-export function getInMemoryAuthToken(): string | null {
-  return inMemoryToken;
 }
 
 export function registerInactivityHandler(cb: (reason: string) => void): void {
@@ -46,7 +44,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   if (!res.ok) {
     if (res.status === 401 && payload?.code === 'INACTIVITY_EXPIRED') {
       inMemoryToken = null;
-      onInactivityLogoutCallback?.(payload.error || 'Logged out due to inactivity.');
+      onInactivityLogoutCallback?.(payload.error || 'Session expired due to inactivity.');
     }
     const message =
       typeof payload?.error === 'string' && payload.error
@@ -59,52 +57,14 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
 }
 
 // =========================================================
-// AUTH & SECURITY ENDPOINTS
+// SIMPLE PASSWORDLESS USER AUTH (NO OTP, NO PASSWORD)
 // =========================================================
-export function requestRegisterOtp(body: {
+export async function quickSignInUser(body: {
   name: string;
-  email: string;
-  phone: string;
-  password: string;
-  channel: 'email' | 'phone';
-}): Promise<OtpChallengeResponse> {
-  return apiFetch('/api/auth/register/request-otp', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-}
-
-export async function verifyRegisterOtp(body: {
-  challengeId: string;
-  otp: string;
-}): Promise<{ token: string; user: SecurityUser }> {
-  const res = await apiFetch<{ token: string; user: SecurityUser }>(
-    '/api/auth/register/verify-otp',
-    {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }
-  );
-  setInMemoryAuthToken(res.token);
-  return res;
-}
-
-export function requestLoginOtp(body: {
   identifier: string;
-  password: string;
-}): Promise<OtpChallengeResponse> {
-  return apiFetch('/api/auth/login/request-otp', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-}
-
-export async function verifyLoginOtp(body: {
-  challengeId: string;
-  otp: string;
-}): Promise<{ token: string; user: SecurityUser }> {
-  const res = await apiFetch<{ token: string; user: SecurityUser }>(
-    '/api/auth/login/verify-otp',
+}): Promise<{ token: string; user: SimpleAccountUser }> {
+  const res = await apiFetch<{ token: string; user: SimpleAccountUser }>(
+    '/api/auth/quick-login',
     {
       method: 'POST',
       body: JSON.stringify(body),
@@ -114,45 +74,34 @@ export async function verifyLoginOtp(body: {
   return res;
 }
 
-export function requestForgotPasswordOtp(identifier: string): Promise<OtpChallengeResponse> {
-  return apiFetch('/api/auth/forgot/request-otp', {
-    method: 'POST',
-    body: JSON.stringify({ identifier }),
-  });
+export async function googleSignInUser(
+  idToken: string
+): Promise<{ token: string; user: SimpleAccountUser }> {
+  const res = await apiFetch<{ token: string; user: SimpleAccountUser }>(
+    '/api/auth/google-login',
+    {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    }
+  );
+  setInMemoryAuthToken(res.token);
+  return res;
 }
 
-export function resetPasswordWithOtp(body: {
-  challengeId: string;
-  otp: string;
-  newPassword: string;
-}): Promise<{ ok: boolean; message: string }> {
-  return apiFetch('/api/auth/forgot/reset', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-}
-
-export function fetchCurrentSession(): Promise<{
-  user: SecurityUser;
-  activeDevicesCount: number;
-}> {
+export function fetchCurrentSession(): Promise<{ user: SimpleAccountUser }> {
   return apiFetch('/api/auth/session');
 }
 
-export function sendSessionHeartbeat(): Promise<{
-  ok: boolean;
-  inactivityTimeoutMinutes: number;
-}> {
+export function sendSessionHeartbeat(): Promise<{ ok: boolean }> {
   return apiFetch('/api/auth/heartbeat', { method: 'POST' });
 }
 
-export function updateUserSecuritySettings(body: {
-  inactivityTimeoutMinutes?: number;
-  notificationPrefs?: Partial<NotificationPrefs>;
-}): Promise<{ user: SecurityUser }> {
+export function updateUserNotificationPrefs(
+  notificationPrefs: Partial<NotificationPrefs>
+): Promise<{ user: SimpleAccountUser }> {
   return apiFetch('/api/auth/settings', {
     method: 'PATCH',
-    body: JSON.stringify(body),
+    body: JSON.stringify({ notificationPrefs }),
   });
 }
 
@@ -172,11 +121,8 @@ export async function logoutAllDevices(): Promise<void> {
   }
 }
 
-export async function deleteAccount(password: string): Promise<void> {
-  await apiFetch('/api/auth/delete-account', {
-    method: 'POST',
-    body: JSON.stringify({ password }),
-  });
+export async function deleteAccount(): Promise<void> {
+  await apiFetch('/api/auth/delete-account', { method: 'POST' });
   setInMemoryAuthToken(null);
 }
 
@@ -205,7 +151,7 @@ export function saveUserCloudList(
 }
 
 // =========================================================
-// VERSION CHECK & ADMIN RELEASE MANAGEMENT
+// VERSION CHECK & DOWNLOAD TELEMETRY
 // =========================================================
 export function checkApplicationVersion(
   installedVersion: string = CLIENT_APP_VERSION
@@ -225,30 +171,99 @@ export function reportDeviceVersion(
   });
 }
 
-export function fetchAdminStatus(): Promise<{
-  isAdmin: boolean;
-  hasEnvPasscode: boolean;
-  needsFirstRunSetup: boolean;
-}> {
-  return apiFetch('/api/admin/status');
-}
-
-export function claimAdminPasscode(passcode: string): Promise<{ ok: boolean; isAdmin: boolean }> {
-  return apiFetch('/api/admin/claim-passcode', {
+export function reportAppDownload(
+  deviceId: string,
+  channel: 'pwa' | 'apk',
+  version: string = CLIENT_APP_VERSION
+): Promise<{ ok: boolean }> {
+  return apiFetch('/api/telemetry/download', {
     method: 'POST',
-    body: JSON.stringify({ passcode }),
+    body: JSON.stringify({ deviceId, channel, version }),
   });
 }
 
-export function unlockAdminConsole(passcode: string): Promise<{ ok: boolean; isAdmin: boolean }> {
-  return apiFetch('/api/admin/unlock', {
-    method: 'POST',
-    body: JSON.stringify({ passcode }),
+// =========================================================
+// DEDICATED ADMIN AUTHENTICATION & DASHBOARD APIS
+// =========================================================
+export function fetchAdminAuthStatus(): Promise<AdminAuthStatus> {
+  return apiFetch('/api/admin/auth/status');
+}
+
+export async function adminSignInWithGoogle(
+  idToken: string
+): Promise<{ token: string; adminProfile: { name: string; email: string } }> {
+  const res = await apiFetch<{ token: string; adminProfile: { name: string; email: string } }>(
+    '/api/admin/auth/google',
+    {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    }
+  );
+  setInMemoryAuthToken(res.token);
+  return res;
+}
+
+export async function adminClaimFirstRunKey(
+  accessKey: string
+): Promise<{ token: string; adminProfile: { name: string; email: string } }> {
+  const res = await apiFetch<{ token: string; adminProfile: { name: string; email: string } }>(
+    '/api/admin/auth/claim-key',
+    {
+      method: 'POST',
+      body: JSON.stringify({ accessKey }),
+    }
+  );
+  setInMemoryAuthToken(res.token);
+  return res;
+}
+
+export async function adminSignInWithKey(
+  accessKey: string
+): Promise<{ token: string; adminProfile: { name: string; email: string } }> {
+  const res = await apiFetch<{ token: string; adminProfile: { name: string; email: string } }>(
+    '/api/admin/auth/key',
+    {
+      method: 'POST',
+      body: JSON.stringify({ accessKey }),
+    }
+  );
+  setInMemoryAuthToken(res.token);
+  return res;
+}
+
+export async function adminLogout(): Promise<void> {
+  try {
+    await apiFetch('/api/admin/auth/logout', { method: 'POST' });
+  } finally {
+    setInMemoryAuthToken(null);
+  }
+}
+
+export function fetchAdminDashboard(): Promise<AdminDashboardData> {
+  return apiFetch('/api/admin/dashboard');
+}
+
+export function updateAdminUserStatus(
+  userId: string,
+  status: 'active' | 'blocked',
+  reason?: string
+): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, reason }),
   });
 }
 
-export function fetchAdminReleases(): Promise<AdminReleasesResponse> {
-  return apiFetch('/api/admin/releases');
+export function revokeUserSessionsAdmin(userId: string): Promise<{ ok: boolean; revokedCount: number }> {
+  return apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/revoke-sessions`, {
+    method: 'POST',
+  });
+}
+
+export function terminateSessionAdmin(sessionPrefix: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/admin/sessions/${encodeURIComponent(sessionPrefix)}`, {
+    method: 'DELETE',
+  });
 }
 
 export function publishAdminRelease(
@@ -257,5 +272,51 @@ export function publishAdminRelease(
   return apiFetch('/api/admin/releases', {
     method: 'PUT',
     body: JSON.stringify(payload),
+  });
+}
+
+export function broadcastAdminNotification(body: {
+  title: string;
+  body: string;
+  type: 'announcement' | 'optional_update' | 'mandatory_update';
+}): Promise<{ ok: boolean; event: ReleaseNotificationEvent }> {
+  return apiFetch('/api/admin/notifications', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteAdminNotification(id: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/admin/notifications/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function rotateAdminVaultSecret(
+  secretId: string,
+  customValue?: string
+): Promise<{
+  ok: boolean;
+  secret: {
+    id: string;
+    name: string;
+    maskedPreview: string;
+    configured: boolean;
+    lastRotatedAt: string;
+    rotationCount: number;
+  };
+}> {
+  return apiFetch(`/api/admin/secrets/${encodeURIComponent(secretId)}/rotate`, {
+    method: 'POST',
+    body: JSON.stringify({ value: customValue || '' }),
+  });
+}
+
+export function updateAdminSystemSettings(
+  settings: Partial<AdminSystemSettings>
+): Promise<{ ok: boolean; systemSettings: AdminSystemSettings }> {
+  return apiFetch('/api/admin/settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
   });
 }

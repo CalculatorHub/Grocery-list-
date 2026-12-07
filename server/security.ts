@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const FALLBACK_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
+export function isSessionSecretFromEnv(): boolean {
+  const configured = process.env.SESSION_SECRET?.trim();
+  return Boolean(configured && configured.length >= 16);
+}
 
 export function getSessionSecret(): string {
   const configured = process.env.SESSION_SECRET?.trim();
@@ -9,6 +16,14 @@ export function getSessionSecret(): string {
 
 export function getAdminEmail(): string {
   return (process.env.ADMIN_EMAIL?.trim() || 'webistehosting@gmail.com').toLowerCase();
+}
+
+export function getConfiguredAdminAccessKey(): string {
+  return (
+    process.env.ADMIN_ACCESS_KEY?.trim() ||
+    process.env.ADMIN_PASSCODE?.trim() ||
+    ''
+  );
 }
 
 export function hashSecret(plain: string, existingSalt?: string): { hash: string; salt: string } {
@@ -34,13 +49,8 @@ export function generateOpaqueToken(): string {
   return crypto.randomBytes(32).toString('base64url');
 }
 
-export function generateNumericOtp(): string {
-  return String(crypto.randomInt(100000, 1000000));
-}
-
 export function sanitizeText(value: unknown, maxLength = 200): string {
   if (typeof value !== 'string') return '';
-  // Strip ASCII control characters and trim
   return value.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, maxLength);
 }
 
@@ -54,7 +64,6 @@ export function normalizeEmail(value: unknown): string {
 export function normalizePhone(value: unknown): string {
   const raw = sanitizeText(value, 30).replace(/[\s\-().]/g, '');
   if (!raw) return '';
-  // Support 10-digit Indian numbers -> +91XXXXXXXXXX or E.164 +[1-9][0-9]{7,14}
   if (/^[6-9]\d{9}$/.test(raw)) {
     return `+91${raw}`;
   }
@@ -64,17 +73,17 @@ export function normalizePhone(value: unknown): string {
   return '';
 }
 
-export function validatePasswordStrength(password: unknown): { valid: boolean; reason?: string } {
-  if (typeof password !== 'string') {
-    return { valid: false, reason: 'Password is required.' };
+export function validateAdminKeyStrength(key: unknown): { valid: boolean; reason?: string } {
+  if (typeof key !== 'string') {
+    return { valid: false, reason: 'Admin access key is required.' };
   }
-  if (password.length < 8 || password.length > 128) {
-    return { valid: false, reason: 'Password must be between 8 and 128 characters.' };
+  if (key.length < 10 || key.length > 128) {
+    return { valid: false, reason: 'Admin access key must be between 10 and 128 characters.' };
   }
-  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+  if (!/[A-Za-z]/.test(key) || !/\d/.test(key)) {
     return {
       valid: false,
-      reason: 'Password must include at least one letter and one number.',
+      reason: 'Admin access key must include both letters and numbers.',
     };
   }
   return { valid: true };
@@ -107,6 +116,7 @@ export function validateHttpsUrl(url: unknown): string {
     if (
       host === 'localhost' ||
       host === '127.0.0.1' ||
+      host === '::1' ||
       host.startsWith('10.') ||
       host.startsWith('192.168.') ||
       host === '169.254.169.254'
@@ -125,7 +135,51 @@ export function isValidSha256(val: unknown): boolean {
   return trimmed === '' || /^[a-fA-F0-9]{64}$/.test(trimmed);
 }
 
-// Simple sliding-window rate limiter for auth & OTP routes
+export function maskSecretValue(val: string | undefined | null): string {
+  if (!val || !val.trim()) return 'Not Configured';
+  const trimmed = val.trim();
+  if (trimmed.length <= 6) return '••••••';
+  return `••••••••${trimmed.slice(-4)}`;
+}
+
+export function maskIpAddress(ip: string): string {
+  const clean = sanitizeText(ip, 64);
+  if (!clean) return 'unknown';
+  if (clean.includes('.')) {
+    const parts = clean.split('.');
+    if (parts.length === 4) {
+      return `${parts[0]}.${parts[1]}.***.${parts[3]}`;
+    }
+  }
+  if (clean.includes(':')) {
+    const parts = clean.split(':');
+    return `${parts.slice(0, 2).join(':')}:****:${parts[parts.length - 1]}`;
+  }
+  return clean;
+}
+
+// AES-256-GCM encryption for backend-stored integration secrets
+function deriveVaultKey(): Buffer {
+  return crypto.createHash('sha256').update(getSessionSecret()).digest();
+}
+
+export function encryptVaultSecret(plain: string): {
+  cipher: string;
+  iv: string;
+  authTag: string;
+} {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', deriveVaultKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return {
+    cipher: encrypted.toString('base64'),
+    iv: iv.toString('base64'),
+    authTag: authTag.toString('base64'),
+  };
+}
+
+// Sliding-window rate limiter
 const rateBuckets = new Map<string, number[]>();
 
 export function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
@@ -139,4 +193,117 @@ export function checkRateLimit(key: string, maxRequests: number, windowMs: numbe
   active.push(now);
   rateBuckets.set(key, active);
   return true;
+}
+
+// Cryptographic Firebase Google ID Token RS256 verification
+let cachedCerts: Record<string, string> = {};
+let certsExpiresAt = 0;
+
+function readFirebaseProjectId(): string {
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
+      return sanitizeText(parsed.projectId, 120);
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+async function fetchGoogleSecureTokenCerts(): Promise<Record<string, string>> {
+  if (Date.now() < certsExpiresAt && Object.keys(cachedCerts).length > 0) {
+    return cachedCerts;
+  }
+  const resp = await fetch(
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+  );
+  if (!resp.ok) {
+    throw new Error('Unable to fetch Google public verification certificates.');
+  }
+  const certs = (await resp.json()) as Record<string, string>;
+  const cc = resp.headers.get('cache-control') || '';
+  const match = /max-age=(\d+)/i.exec(cc);
+  const maxAgeSec = match ? Number(match[1]) : 3600;
+  cachedCerts = certs;
+  certsExpiresAt = Date.now() + Math.max(60, maxAgeSec) * 1000;
+  return cachedCerts;
+}
+
+export async function verifyFirebaseGoogleIdToken(idToken: string): Promise<{
+  uid: string;
+  email: string;
+  name: string;
+  emailVerified: boolean;
+}> {
+  const projectId = readFirebaseProjectId();
+  if (!projectId) {
+    throw new Error('Firebase project configuration is missing on the server.');
+  }
+
+  const segments = idToken.split('.');
+  if (segments.length !== 3) {
+    throw new Error('Malformed identity token.');
+  }
+
+  const [headerB64, payloadB64, signatureB64] = segments;
+  const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8')) as {
+    alg?: string;
+    kid?: string;
+  };
+  const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+    aud?: string;
+    iss?: string;
+    sub?: string;
+    exp?: number;
+    iat?: number;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+  };
+
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported token signature algorithm.');
+  }
+
+  const certs = await fetchGoogleSecureTokenCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) {
+    throw new Error('Token signing certificate not recognized.');
+  }
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const signatureValid = verifier.verify(certPem, Buffer.from(signatureB64, 'base64url'));
+  if (!signatureValid) {
+    throw new Error('Invalid token cryptographic signature.');
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.aud !== projectId) {
+    throw new Error('Token audience mismatch.');
+  }
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
+    throw new Error('Token issuer mismatch.');
+  }
+  if (!payload.sub || typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    throw new Error('Identity token expired.');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 120) {
+    throw new Error('Token issued-at timestamp invalid.');
+  }
+
+  const email = normalizeEmail(payload.email);
+  if (!email || payload.email_verified !== true) {
+    throw new Error('Verified email address is required.');
+  }
+
+  return {
+    uid: sanitizeText(payload.sub, 128),
+    email,
+    name: sanitizeText(payload.name, 80) || email.split('@')[0],
+    emailVerified: true,
+  };
 }

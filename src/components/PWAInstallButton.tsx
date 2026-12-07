@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Download, ShieldCheck, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { reportAppDownload } from '../services/apiClient';
+import { CLIENT_APP_VERSION } from '../types/appSecurity';
 import { LanguageCode } from '../types/grocery';
 
 interface PWAInstallButtonProps {
@@ -36,6 +38,17 @@ export function PWAInstallButton({
       return;
     }
     setShowGuide(true);
+  };
+
+  const handleApkDownloadClick = () => {
+    try {
+      const deviceId =
+        localStorage.getItem('manaGrocery_device_id') ||
+        `mg_${Date.now().toString(36)}`;
+      void reportAppDownload(deviceId, 'apk', CLIENT_APP_VERSION).catch(() => {});
+    } catch {
+      // ignore storage errors
+    }
   };
 
   return (
@@ -130,6 +143,7 @@ export function PWAInstallButton({
                   href={apkDownloadUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={handleApkDownloadClick}
                   className="min-h-[42px] px-4 rounded-xl bg-[#146c43] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 hover:opacity-95"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />

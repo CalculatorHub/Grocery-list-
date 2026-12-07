@@ -8,25 +8,26 @@ import {
   Moon,
   Plus,
   Search,
-  ShieldCheck,
   Sun,
+  User as UserIcon,
+  UserCheck,
   WifiOff,
 } from 'lucide-react';
+import { AdminDashboardView } from './components/AdminDashboardView';
 import { CustomItemModal } from './components/CustomItemModal';
 import { HomeView } from './components/HomeView';
 import { MyListView } from './components/MyListView';
 import { PrintableSheet } from './components/PrintableSheet';
-import { SecurityAccountModal } from './components/SecurityAccountModal';
 import { ShareListModal } from './components/ShareListModal';
 import { ShoppingModeView } from './components/ShoppingModeView';
 import { UpdateSystemModal } from './components/UpdateSystemModal';
+import { UserAccountModal } from './components/UserAccountModal';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { auth, googleProvider } from './firebase';
 import {
   checkApplicationVersion,
   fetchCurrentSession,
   fetchUserCloudList,
-  logoutCurrentSession,
   registerInactivityHandler,
   reportDeviceVersion,
   saveUserCloudList,
@@ -42,7 +43,7 @@ import {
 import {
   CLIENT_APP_VERSION,
   NotificationPrefs,
-  SecurityUser,
+  SimpleAccountUser,
   VersionCheckResult,
 } from './types/appSecurity';
 import {
@@ -95,7 +96,11 @@ export default function App() {
   const [localItems, setLocalItems] = useState<GroceryItem[]>([]);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState<boolean>(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
-  const [isSecurityModalOpen, setIsSecurityModalOpen] = useState<boolean>(false);
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
+    const p = window.location.pathname;
+    return p === '/admin' || p.startsWith('/admin/');
+  });
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState<boolean>(false);
   const [isShoppingMode, setIsShoppingMode] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -107,11 +112,18 @@ export default function App() {
     getLocalNotificationPrefs()
   );
 
-  // Backend Security Account & Inactivity state
-  const [securityUser, setSecurityUser] = useState<SecurityUser | null>(null);
-  const [activeDevicesCount, setActiveDevicesCount] = useState<number>(1);
-  const lastActivityRef = useRef<number>(Date.now());
+  // Simple Passwordless User Account state
+  const [accountUser, setAccountUser] = useState<SimpleAccountUser | null>(null);
   const lastHeartbeatRef = useRef<number>(0);
+
+  useEffect(() => {
+    const handlePop = () => {
+      const p = window.location.pathname;
+      setIsAdminRoute(p === '/admin' || p.startsWith('/admin/'));
+    };
+    window.addEventListener('popstate', handlePop);
+    return () => window.removeEventListener('popstate', handlePop);
+  }, []);
 
   const {
     needRefresh: [swNeedRefresh],
@@ -268,65 +280,49 @@ export default function App() {
       // ignore storage errors
     }
 
+    if (isAdminRoute) return;
+
     void handleCheckUpdatesNow();
     void fetchCurrentSession()
       .then((res) => {
-        setSecurityUser(res.user);
-        setActiveDevicesCount(res.activeDevicesCount);
+        setAccountUser(res.user);
         setNotificationPrefs(res.user.notificationPrefs);
         saveLocalNotificationPrefs(res.user.notificationPrefs);
       })
       .catch(() => {
         // Not logged in
       });
-  }, [handleCheckUpdatesNow, lang, showToast]);
+  }, [handleCheckUpdatesNow, isAdminRoute, lang, showToast]);
 
-  // Register inactivity logout callback & monitor activity while signed into Security Account
+  // Register server inactivity callback & lightweight heartbeat while signed in
   useEffect(() => {
     registerInactivityHandler((reason) => {
-      setSecurityUser(null);
+      setAccountUser(null);
       showToast(reason);
     });
   }, [showToast]);
 
   useEffect(() => {
-    if (!securityUser) return;
+    if (!accountUser || isAdminRoute) return;
 
     const markActive = () => {
       const now = Date.now();
-      lastActivityRef.current = now;
-      if (now - lastHeartbeatRef.current > 120_000) {
+      if (now - lastHeartbeatRef.current > 180_000) {
         lastHeartbeatRef.current = now;
         void sendSessionHeartbeat().catch(() => {});
       }
     };
 
-    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
+    const events = ['pointerdown', 'keydown', 'touchstart'] as const;
     events.forEach((ev) => window.addEventListener(ev, markActive, { passive: true }));
-
-    const timer = setInterval(() => {
-      const limitMs = Math.max(1, securityUser.inactivityTimeoutMinutes) * 60 * 1000;
-      if (Date.now() - lastActivityRef.current >= limitMs) {
-        void logoutCurrentSession().finally(() => {
-          setSecurityUser(null);
-          showToast(
-            lang === 'te'
-              ? 'నిష్క్రియ సమయం ముగిసినందున ఆటోమేటిక్ లాగ్ అవుట్ అయ్యారు.'
-              : 'Automatically logged out due to inactivity.'
-          );
-        });
-      }
-    }, 15_000);
-
     return () => {
       events.forEach((ev) => window.removeEventListener(ev, markActive));
-      clearInterval(timer);
     };
-  }, [lang, securityUser, showToast]);
+  }, [accountUser, isAdminRoute]);
 
   // Protected cloud list merge/restore on login or month change (preserves all local lists)
   useEffect(() => {
-    if (!securityUser || activeSharedList) return;
+    if (!accountUser || activeSharedList || isAdminRoute) return;
     let cancelled = false;
 
     void fetchUserCloudList(monthKey)
@@ -347,7 +343,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeSharedList, monthKey, securityUser]);
+  }, [accountUser, activeSharedList, isAdminRoute, monthKey]);
 
   const handleUpdateNow = useCallback(async () => {
     setIsUpdatingApp(true);
@@ -477,12 +473,12 @@ export default function App() {
         return false;
       }
       setLocalItems(nextItems);
-      if (securityUser) {
+      if (accountUser) {
         void saveUserCloudList(monthKey, nextItems, monthlyBudget).catch(() => {});
       }
       return true;
     },
-    [monthKey, monthlyBudget, securityUser, showToast]
+    [accountUser, monthKey, monthlyBudget, showToast]
   );
 
   const handleUpdateBudget = useCallback(
@@ -495,11 +491,11 @@ export default function App() {
       }
       setMonthlyBudget(nextBudget);
       saveMonthlyBudget(monthKey, nextBudget);
-      if (securityUser) {
+      if (accountUser) {
         void saveUserCloudList(monthKey, localItems, nextBudget).catch(() => {});
       }
     },
-    [activeSharedList, localItems, monthKey, securityUser, user]
+    [accountUser, activeSharedList, localItems, monthKey, user]
   );
 
   const handleAddOrUpdateItem = useCallback(
@@ -871,6 +867,11 @@ export default function App() {
     }
   }, [activeTab, lang]);
 
+  // Dedicated Admin Dashboard Experience (/admin) — completely isolated from normal users
+  if (isAdminRoute) {
+    return <AdminDashboardView />;
+  }
+
   // Distraction-Free Shopping Mode
   if (isShoppingMode) {
     return (
@@ -971,18 +972,21 @@ export default function App() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setIsSecurityModalOpen(true)}
-                aria-label={lang === 'te' ? 'భద్రత, అప్‌డేట్లు & ఖాతా' : 'Security, Updates & Account'}
+                onClick={() => setIsAccountModalOpen(true)}
+                aria-label={lang === 'te' ? 'నా ఖాతా & యాప్ అప్‌డేట్లు' : 'My Account & App Updates'}
                 className="relative min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-[#f5f7f5] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#24372c] text-[#142018] dark:text-[#e7efe9] inline-flex items-center justify-center gap-1.5 hover:bg-[#eaf2ec] dark:hover:bg-[#1b2c22] transition-colors shrink-0"
               >
-                <ShieldCheck
-                  className={`w-4 h-4 ${
-                    securityUser
-                      ? 'text-[#146c43] dark:text-[#44c783]'
-                      : 'text-[#4b5e51] dark:text-[#96ab9c]'
-                  }`}
-                  aria-hidden="true"
-                />
+                {accountUser ? (
+                  <UserCheck
+                    className="w-4 h-4 text-[#146c43] dark:text-[#44c783]"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <UserIcon
+                    className="w-4 h-4 text-[#4b5e51] dark:text-[#96ab9c]"
+                    aria-hidden="true"
+                  />
+                )}
                 {(versionInfo?.updateAvailable || swNeedRefresh) && (
                   <span
                     className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#e11d48]"
@@ -1210,45 +1214,33 @@ export default function App() {
           onJoinByLinkInput={handleJoinByLinkInput}
         />
 
-        {/* Security Account, Push Notifications & Admin Release Management Modal */}
-        <SecurityAccountModal
-          isOpen={isSecurityModalOpen}
+        {/* Simple User Account & App Updates Modal */}
+        <UserAccountModal
+          isOpen={isAccountModalOpen}
           lang={lang}
-          securityUser={securityUser}
-          activeDevicesCount={activeDevicesCount}
+          accountUser={accountUser}
           notificationPrefs={notificationPrefs}
           versionInfo={versionInfo}
-          onClose={() => setIsSecurityModalOpen(false)}
+          onClose={() => setIsAccountModalOpen(false)}
           onAuthSuccess={(u) => {
-            setSecurityUser(u);
-            lastActivityRef.current = Date.now();
+            setAccountUser(u);
             setNotificationPrefs(u.notificationPrefs);
             saveLocalNotificationPrefs(u.notificationPrefs);
           }}
           onLoggedOut={() => {
-            setSecurityUser(null);
-            setActiveDevicesCount(1);
-          }}
-          onRefreshSession={async () => {
-            try {
-              const res = await fetchCurrentSession();
-              setSecurityUser(res.user);
-              setActiveDevicesCount(res.activeDevicesCount);
-            } catch {
-              setSecurityUser(null);
-            }
+            setAccountUser(null);
           }}
           onUpdateLocalNotifyPrefs={(prefs) => {
             setNotificationPrefs(prefs);
             saveLocalNotificationPrefs(prefs);
           }}
           onSyncListToCloud={async () => {
-            if (!securityUser) return;
+            if (!accountUser) return;
             await saveUserCloudList(monthKey, localItems, monthlyBudget);
             showToast(
               lang === 'te'
                 ? 'మీ జాబితా సురక్షితంగా బ్యాకప్ చేయబడింది!'
-                : 'Current month list backed up to your secure account!'
+                : 'Current month list backed up to your account!'
             );
           }}
           onCheckUpdatesNow={handleCheckUpdatesNow}
