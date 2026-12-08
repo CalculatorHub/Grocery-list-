@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export interface NotificationPrefs {
@@ -8,7 +9,7 @@ export interface NotificationPrefs {
 }
 
 export type DeviceTypeLabel = 'Android' | 'iOS' | 'Desktop';
-export type InstallStatusLabel = 'PWA Installed' | 'Browser Visit';
+export type InstallStatusLabel = 'PWA Installed' | 'Android WebView' | 'Browser Visit';
 export type UserAccountStatus = 'active' | 'inactive' | 'suspended';
 
 export interface UserDeviceDetails {
@@ -254,8 +255,19 @@ export interface DatabaseState {
   systemSettings: SystemSettings;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const DB_FILE = path.join(DATA_DIR, 'managrocery-db.json');
+const LOCAL_DATA_DIR = path.resolve(process.cwd(), '.data');
+const SERVERLESS_TMP_DIR = path.join(os.tmpdir(), 'managrocery-data');
+const IS_SERVERLESS_RUNTIME = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+let activeDataDir = IS_SERVERLESS_RUNTIME ? SERVERLESS_TMP_DIR : LOCAL_DATA_DIR;
+
+function getDbFilePath(): string {
+  return path.join(activeDataDir, 'managrocery-db.json');
+}
+
+export function getDbStorageMode(): 'local-disk' | 'serverless-tmp' {
+  return activeDataDir === SERVERLESS_TMP_DIR ? 'serverless-tmp' : 'local-disk';
+}
 
 export const CLIENT_APP_VERSION = '2.1.0';
 
@@ -341,8 +353,9 @@ let cachedState: DatabaseState | null = null;
 export function loadDb(): DatabaseState {
   if (cachedState) return cachedState;
   try {
-    if (fs.existsSync(DB_FILE)) {
-      const raw = fs.readFileSync(DB_FILE, 'utf8');
+    const dbFile = getDbFilePath();
+    if (fs.existsSync(dbFile)) {
+      const raw = fs.readFileSync(dbFile, 'utf8');
       const parsed = JSON.parse(raw) as Partial<DatabaseState>;
       const defaults = createDefaultState();
       cachedState = {
@@ -395,12 +408,25 @@ export function loadDb(): DatabaseState {
 
 export function saveDb(state: DatabaseState): void {
   cachedState = state;
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmpFile = `${DB_FILE}.tmp`;
+  const writeToDir = (dir: string) => {
+    fs.mkdirSync(dir, { recursive: true });
+    const dbFile = path.join(dir, 'managrocery-db.json');
+    const tmpFile = `${dbFile}.tmp`;
     fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), 'utf8');
-    fs.renameSync(tmpFile, DB_FILE);
+    fs.renameSync(tmpFile, dbFile);
+  };
+  try {
+    writeToDir(activeDataDir);
   } catch (error) {
+    if (activeDataDir !== SERVERLESS_TMP_DIR) {
+      try {
+        activeDataDir = SERVERLESS_TMP_DIR;
+        writeToDir(activeDataDir);
+        return;
+      } catch (fallbackErr) {
+        console.error('Failed to persist DB file to tmp fallback:', fallbackErr);
+      }
+    }
     console.error('Failed to persist DB file:', error);
   }
 }

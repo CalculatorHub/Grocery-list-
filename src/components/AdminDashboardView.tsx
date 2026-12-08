@@ -64,13 +64,11 @@ import {
 
 type AdminSection =
   | 'overview'
-  | 'tracker'
   | 'users'
-  | 'logins'
-  | 'versions'
   | 'security'
-  | 'api'
+  | 'versions'
   | 'notifications'
+  | 'admin_mgmt'
   | 'audit'
   | 'settings';
 
@@ -84,7 +82,7 @@ function formatDateTime(iso: string | undefined): string {
 function SecurityBadge({ status, label }: { status: SecurityIndicatorStatus; label: string }) {
   const styles =
     status === 'secure'
-      ? 'bg-[#dcfce7] text-[#146c43] border-[#bbf7d0]'
+      ? 'bg-[#dcfce7] text-[#087849] border-[#bbf7d0]'
       : status === 'warning'
       ? 'bg-[#fef3c7] text-[#92400e] border-[#fde68a]'
       : status === 'critical'
@@ -97,7 +95,11 @@ function SecurityBadge({ status, label }: { status: SecurityIndicatorStatus; lab
   );
 }
 
-export function AdminDashboardView() {
+interface AdminDashboardViewProps {
+  onExitAdmin?: () => void;
+}
+
+export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}) {
   const [authStatus, setAuthStatus] = useState<AdminAuthStatus | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
@@ -423,27 +425,34 @@ export function AdminDashboardView() {
         <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#23362a] p-6 sm:p-7 shadow-xl flex flex-col gap-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <span className="w-11 h-11 rounded-2xl bg-[#146c43] text-white inline-flex items-center justify-center shrink-0">
+              <span className="w-11 h-11 rounded-2xl bg-[#087849] text-white inline-flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-6 h-6" aria-hidden="true" />
               </span>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#146c43] dark:text-[#44c783]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#087849] dark:text-[#44c783]">
                   Mana Grocery Security Gate
                 </p>
                 <h1 className="text-lg font-bold">
                   {authStatus?.needsFirstRunSetup
-                    ? 'Initialize Administrator Account'
+                    ? 'First-Run Administrator Claim'
                     : 'Administrator Login'}
                 </h1>
               </div>
             </div>
-            <a
-              href="/"
-              className="text-xs font-semibold text-[#526658] hover:text-[#146c43] inline-flex items-center gap-1"
+            <button
+              type="button"
+              onClick={() => {
+                if (onExitAdmin) {
+                  onExitAdmin();
+                } else {
+                  window.location.href = '/';
+                }
+              }}
+              className="text-xs font-semibold text-[#526658] hover:text-[#087849] inline-flex items-center gap-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>App</span>
-            </a>
+            </button>
           </div>
 
           {authError && (
@@ -454,9 +463,9 @@ export function AdminDashboardView() {
 
           {authStatus?.needsFirstRunSetup ? (
             <form onSubmit={(e) => void handleFirstRunSetup(e)} className="flex flex-col gap-3.5">
-              <div className="rounded-xl bg-[#ecfdf3] dark:bg-[#14291d] border border-[#bbf7d0] dark:border-[#2a593f] p-3 text-xs text-[#146c43] dark:text-[#44c783]">
-                First-run setup: configure your authorized Admin Email, strong Password (stored with
-                bcrypt), and MFA Security Passkey.
+              <div className="rounded-xl bg-[#ecfdf3] dark:bg-[#14291d] border border-[#bbf7d0] dark:border-[#2a593f] p-3 text-xs text-[#087849] dark:text-[#44c783]">
+                Public admin sign-up is disabled. Only the server-configured administrator email may
+                claim initial access with a strong password and MFA passkey.
               </div>
 
               <label className="flex flex-col gap-1">
@@ -613,30 +622,35 @@ export function AdminDashboardView() {
   }
 
   // =========================================================
-  // RENDER 2: 10-SECTION ADMIN DASHBOARD CONSOLE
+  // RENDER 2: DEDICATED ADMIN DASHBOARD CONSOLE
   // =========================================================
   const navItems: Array<{ id: AdminSection; label: string; Icon: typeof LayoutDashboard }> = [
-    { id: 'overview', label: 'Dashboard Overview', Icon: LayoutDashboard },
-    { id: 'tracker', label: 'Application Tracker', Icon: Smartphone },
-    { id: 'users', label: 'User Management', Icon: Users },
-    { id: 'logins', label: 'User Login Activity', Icon: Activity },
-    { id: 'versions', label: 'Version Management', Icon: Rocket },
-    { id: 'security', label: 'Security Monitoring', Icon: ShieldAlert },
-    { id: 'api', label: 'API Management', Icon: KeyRound },
+    { id: 'overview', label: 'Dashboard', Icon: LayoutDashboard },
+    { id: 'users', label: 'Users', Icon: Users },
+    { id: 'security', label: 'Security', Icon: ShieldAlert },
+    { id: 'versions', label: 'App Updates', Icon: Rocket },
     { id: 'notifications', label: 'Notifications', Icon: Bell },
-    { id: 'audit', label: 'Admin Activity Logs', Icon: ClipboardList },
+    { id: 'admin_mgmt', label: 'Admin Management', Icon: KeyRound },
+    { id: 'audit', label: 'Audit Logs', Icon: ClipboardList },
     { id: 'settings', label: 'Settings', Icon: Settings },
   ];
 
   const ov = dashboard.overview;
+  const installChannelCounts = dashboard.tracker.trackedDevices.reduce(
+    (acc, dev) => {
+      acc[dev.installStatus] = (acc[dev.installStatus] || 0) + 1;
+      return acc;
+    },
+    {} as Record<string, number>
+  );
 
   return (
     <div className="min-h-screen bg-[#f4f7f5] dark:bg-[#0b120e] text-[#142018] dark:text-[#e7efe9] flex flex-col md:flex-row">
       {/* Left Sidebar Navigation */}
       <aside className="w-full md:w-64 bg-white dark:bg-[#101c16] border-b md:border-b-0 md:border-r border-[#dce5dd] dark:border-[#223429] p-4 flex flex-col gap-4 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-[#146c43] text-white inline-flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[#087849] text-white inline-flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </span>
             <div className="min-w-0">
@@ -646,14 +660,25 @@ export function AdminDashboardView() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadDashboardData()}
-            aria-label="Refresh Dashboard"
-            className="p-2 rounded-lg text-[#526658] hover:bg-[#f2f6f3] dark:hover:bg-[#1a2b22]"
-          >
-            <RefreshCw className={`w-4 h-4 ${loadingDash ? 'animate-spin' : ''}`} />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => void loadDashboardData()}
+              aria-label="Refresh Dashboard"
+              className="p-2 rounded-lg text-[#526658] hover:bg-[#f2f6f3] dark:hover:bg-[#1a2b22]"
+            >
+              <RefreshCw className={`w-4 h-4 ${loadingDash ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleLogoutAdmin()}
+              aria-label="Admin Logout"
+              className="md:hidden px-2.5 py-1.5 rounded-lg bg-[#fee2e2] dark:bg-[#3a1616] text-[#b91c1c] dark:text-[#fca5a5] text-[11px] font-bold inline-flex items-center gap-1"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout</span>
+            </button>
+          </div>
         </div>
 
         <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-1 md:pb-0">
@@ -669,7 +694,7 @@ export function AdminDashboardView() {
                 }}
                 className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-2.5 whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-[#dcfce7] text-[#146c43] dark:bg-[#193827] dark:text-[#44c783]'
+                    ? 'bg-[#dcfce7] text-[#087849] dark:bg-[#193827] dark:text-[#44c783]'
                     : 'text-[#425749] dark:text-[#b2c7b9] hover:bg-[#f4f8f5] dark:hover:bg-[#17261e]'
                 }`}
               >
@@ -680,21 +705,28 @@ export function AdminDashboardView() {
           })}
         </nav>
 
-        <div className="hidden md:flex flex-col gap-2 mt-auto pt-4 border-t border-[#eef2ee] dark:border-[#213328]">
-          <a
-            href="/"
-            className="min-h-[38px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#f4f8f5]"
+        <div className="flex md:flex-col gap-2 md:mt-auto pt-3 md:pt-4 border-t border-[#eef2ee] dark:border-[#213328]">
+          <button
+            type="button"
+            onClick={() => {
+              if (onExitAdmin) {
+                onExitAdmin();
+              } else {
+                window.location.href = '/';
+              }
+            }}
+            className="flex-1 md:flex-initial min-h-[38px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#f4f8f5] dark:hover:bg-[#17261e]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Open User App</span>
-          </a>
+          </button>
           <button
             type="button"
             onClick={() => void handleLogoutAdmin()}
-            className="min-h-[38px] px-3 rounded-xl bg-[#fee2e2] dark:bg-[#3a1616] text-[#b91c1c] dark:text-[#fca5a5] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+            className="flex-1 md:flex-initial min-h-[38px] px-3 rounded-xl bg-[#fee2e2] dark:bg-[#3a1616] text-[#b91c1c] dark:text-[#fca5a5] text-xs font-bold inline-flex items-center justify-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Admin Logout</span>
+            <span>Logout</span>
           </button>
         </div>
       </aside>
@@ -763,8 +795,8 @@ export function AdminDashboardView() {
               ))}
             </div>
 
-            {/* Version & Platform Distribution */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Version, Platform & Install Channel Distribution (PWA / Android WebView / Browser) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5">
                 <h3 className="text-sm font-bold mb-3">Detected Client Versions</h3>
                 {Object.keys(dashboard.tracker.versionDistribution).length === 0 ? (
@@ -774,7 +806,7 @@ export function AdminDashboardView() {
                     {Object.entries(dashboard.tracker.versionDistribution).map(([ver, count]) => (
                       <div key={ver} className="flex items-center justify-between">
                         <span className="font-mono font-semibold">v{ver}</span>
-                        <span className="px-2 py-0.5 rounded-md bg-[#ecfdf3] dark:bg-[#193827] text-[#146c43] dark:text-[#44c783] font-bold">
+                        <span className="px-2 py-0.5 rounded-md bg-[#ecfdf3] dark:bg-[#193827] text-[#087849] dark:text-[#44c783] font-bold">
                           {count} device(s)
                         </span>
                       </div>
@@ -798,121 +830,64 @@ export function AdminDashboardView() {
                   </div>
                 )}
               </div>
-            </div>
-          </div>
-        )}
 
-        {/* ===================================================== */}
-        {/* 2. APPLICATION TRACKER (INSTALLS VS BROWSER VISITS)   */}
-        {/* ===================================================== */}
-        {section === 'tracker' && (
-          <div className="flex flex-col gap-5">
-            <div>
-              <h2 className="text-xl font-bold">Application Tracker</h2>
-              <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
-                Separates actual PWA standalone installations and APK downloads from regular
-                browser visits.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
-                <span className="text-xs text-[#526658]">Total Confirmed Installations</span>
-                <strong className="block text-2xl font-extrabold mt-1">
-                  {ov.totalDownloads}
-                </strong>
-                <span className="text-[11px] text-[#146c43] font-semibold">
-                  {ov.pwaInstalls} PWA · {ov.apkDownloads} APK
-                </span>
-              </div>
-              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
-                <span className="text-xs text-[#526658]">Tracked Client Devices</span>
-                <strong className="block text-2xl font-extrabold mt-1">
-                  {dashboard.tracker.totalTrackedDevices}
-                </strong>
-                <span className="text-[11px] text-[#526658]">Browser + Installed Check-ins</span>
-              </div>
-              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
-                <span className="text-xs text-[#526658]">Latest Release Version</span>
-                <strong className="block text-2xl font-extrabold mt-1 font-mono">
-                  v{ov.latestAvailableVersion}
-                </strong>
-                <span className="text-[11px] text-[#526658]">
-                  Min supported v{ov.minSupportedVersion}
-                </span>
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5">
+                <h3 className="text-sm font-bold mb-3">App Access Channels</h3>
+                {Object.keys(installChannelCounts).length === 0 ? (
+                  <p className="text-xs text-[#526658]">No client check-ins recorded yet.</p>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {Object.entries(installChannelCounts).map(([channel, count]) => (
+                      <div key={channel} className="flex items-center justify-between">
+                        <span className="font-semibold">{channel}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#ecfdf3] dark:bg-[#193827] text-[#087849] dark:text-[#44c783] font-mono font-bold">
+                          {count}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Installation Records Table */}
+            {/* Application Installations & Tracked Check-Ins */}
             <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
               <h3 className="text-sm font-bold mb-3 inline-flex items-center gap-2">
-                <Download className="w-4 h-4 text-[#146c43]" />
-                <span>Recorded App Installations (PWA & APK)</span>
+                <Smartphone className="w-4 h-4 text-[#087849]" />
+                <span>Application Tracker — Tracked Devices ({dashboard.tracker.trackedDevices.length})</span>
               </h3>
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-[#dce5dd] dark:border-[#24372c] text-[#526658]">
                     <th className="py-2 pr-3">User / Visitor</th>
-                    <th className="py-2 pr-3">Device Type</th>
-                    <th className="py-2 pr-3">Channel</th>
-                    <th className="py-2 pr-3">Installed Version</th>
-                    <th className="py-2 pr-3">Installed At</th>
-                    <th className="py-2 pr-3">Last Active</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dashboard.tracker.installations.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="py-5 text-center text-[#526658]">
-                        No confirmed PWA installations or APK downloads recorded yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    dashboard.tracker.installations.map((inst) => (
-                      <tr
-                        key={inst.key}
-                        className="border-b border-[#f0f4f1] dark:border-[#1c2b22]"
-                      >
-                        <td className="py-2.5 pr-3 font-semibold">{inst.userName}</td>
-                        <td className="py-2.5 pr-3">{inst.deviceType}</td>
-                        <td className="py-2.5 pr-3 uppercase font-mono">{inst.channel}</td>
-                        <td className="py-2.5 pr-3 font-mono">v{inst.version}</td>
-                        <td className="py-2.5 pr-3">{formatDateTime(inst.installedAt)}</td>
-                        <td className="py-2.5 pr-3">{formatDateTime(inst.lastActiveAt)}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Active Device Telemetry Check-ins */}
-            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
-              <h3 className="text-sm font-bold mb-3">Tracked Device Check-Ins</h3>
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-[#dce5dd] dark:border-[#24372c] text-[#526658]">
-                    <th className="py-2 pr-3">User</th>
                     <th className="py-2 pr-3">Device / OS</th>
-                    <th className="py-2 pr-3">Browser</th>
-                    <th className="py-2 pr-3">Install Status</th>
+                    <th className="py-2 pr-3">Browser / App</th>
+                    <th className="py-2 pr-3">Install Channel</th>
                     <th className="py-2 pr-3">Version</th>
                     <th className="py-2 pr-3">Last Seen</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {dashboard.tracker.trackedDevices.map((d) => (
-                    <tr key={d.deviceHash} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
-                      <td className="py-2 pr-3 font-semibold">{d.userName}</td>
-                      <td className="py-2 pr-3">
-                        {d.deviceType} · {d.osInfo}
+                  {dashboard.tracker.trackedDevices.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-4 text-center text-[#526658]">
+                        No tracked device check-ins yet.
                       </td>
-                      <td className="py-2 pr-3">{d.browserInfo}</td>
-                      <td className="py-2 pr-3">{d.installStatus}</td>
-                      <td className="py-2 pr-3 font-mono font-bold">v{d.version}</td>
-                      <td className="py-2 pr-3">{formatDateTime(d.lastSeenAt)}</td>
                     </tr>
-                  ))}
+                  ) : (
+                    dashboard.tracker.trackedDevices.map((d) => (
+                      <tr key={d.deviceHash} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
+                        <td className="py-2 pr-3 font-semibold">{d.userName}</td>
+                        <td className="py-2 pr-3">
+                          {d.deviceType} · {d.osInfo}
+                        </td>
+                        <td className="py-2 pr-3">{d.browserInfo}</td>
+                        <td className="py-2 pr-3">{d.installStatus}</td>
+                        <td className="py-2 pr-3 font-mono font-bold">v{d.version}</td>
+                        <td className="py-2 pr-3">{formatDateTime(d.lastSeenAt)}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1320,29 +1295,32 @@ export function AdminDashboardView() {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-[#dce5dd] dark:border-[#24372c] text-[#526658]">
-                      <th className="py-2 pr-3">User</th>
-                      <th className="py-2 pr-3">Status</th>
-                      <th className="py-2 pr-3">Device</th>
-                      <th className="py-2 pr-3">App Version</th>
-                      <th className="py-2 pr-3">Sessions</th>
-                      <th className="py-2 pr-3">Last Active</th>
+                      <th className="py-2 pr-3">User ID</th>
+                      <th className="py-2 pr-3">Full Name</th>
+                      <th className="py-2 pr-3">Email Address</th>
+                      <th className="py-2 pr-3">Registration Date</th>
+                      <th className="py-2 pr-3">Last Login</th>
+                      <th className="py-2 pr-3">Account Status</th>
+                      <th className="py-2 pr-3">Installed App Version</th>
+                      <th className="py-2 pr-3">Last Activity</th>
                       <th className="py-2 pr-3">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredUsers.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-6 text-center text-[#526658]">
+                        <td colSpan={9} className="py-6 text-center text-[#526658]">
                           No users match your search or filter criteria.
                         </td>
                       </tr>
                     ) : (
                       filteredUsers.map((u) => (
                         <tr key={u.id} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
-                          <td className="py-2.5 pr-3">
-                            <p className="font-bold">{u.name}</p>
-                            <p className="text-[11px] text-[#526658]">{u.email}</p>
-                          </td>
+                          <td className="py-2.5 pr-3 font-mono text-[11px]">{u.id}</td>
+                          <td className="py-2.5 pr-3 font-bold">{u.name}</td>
+                          <td className="py-2.5 pr-3">{u.email}</td>
+                          <td className="py-2.5 pr-3">{formatDateTime(u.createdAt)}</td>
+                          <td className="py-2.5 pr-3">{formatDateTime(u.lastLoginAt)}</td>
                           <td className="py-2.5 pr-3">
                             <SecurityBadge
                               status={
@@ -1356,30 +1334,19 @@ export function AdminDashboardView() {
                             />
                           </td>
                           <td className="py-2.5 pr-3">
-                            <p>{u.deviceDetails?.deviceType}</p>
-                            <p className="text-[11px] text-[#526658]">
-                              {u.deviceDetails?.installStatus}
-                            </p>
-                          </td>
-                          <td className="py-2.5 pr-3">
                             <span className="font-mono font-bold">v{u.installedVersion}</span>
                             <p className="text-[11px] text-[#526658]">
-                              {u.updateStatus === 'up_to_date'
-                                ? 'Up to date'
-                                : u.updateStatus === 'update_required'
-                                ? 'Update Required'
-                                : 'Update Available'}
+                              {u.deviceDetails?.installStatus || 'Browser Visit'}
                             </p>
                           </td>
-                          <td className="py-2.5 pr-3 font-mono">{u.activeSessionsCount}</td>
                           <td className="py-2.5 pr-3">{formatDateTime(u.lastActivityAt)}</td>
                           <td className="py-2.5 pr-3">
                             <button
                               type="button"
                               onClick={() => setSelectedUserId(u.id)}
-                              className="min-h-[32px] px-3 rounded-lg bg-[#ecfdf3] dark:bg-[#193827] text-[#146c43] dark:text-[#44c783] font-semibold"
+                              className="min-h-[32px] px-3 rounded-lg bg-[#ecfdf3] dark:bg-[#193827] text-[#087849] dark:text-[#44c783] font-semibold"
                             >
-                              View Details
+                              Manage
                             </button>
                           </td>
                         </tr>
@@ -1452,133 +1419,11 @@ export function AdminDashboardView() {
         )}
 
         {/* ===================================================== */}
-        {/* 4. USER LOGIN ACTIVITY & ACTIVE SESSIONS              */}
-        {/* ===================================================== */}
-        {section === 'logins' && (
-          <div className="flex flex-col gap-5">
-            <h2 className="text-xl font-bold">User Login Activity & Sessions</h2>
-
-            {/* Active Sessions */}
-            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
-              <h3 className="text-sm font-bold mb-3">
-                Active Sessions ({dashboard.activeSessions.length})
-              </h3>
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#dce5dd] text-[#526658]">
-                    <th className="py-2 pr-3">User</th>
-                    <th className="py-2 pr-3">Role</th>
-                    <th className="py-2 pr-3">Device / Browser</th>
-                    <th className="py-2 pr-3">IP (Masked)</th>
-                    <th className="py-2 pr-3">Expires</th>
-                    <th className="py-2 pr-3">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dashboard.activeSessions.map((s) => (
-                    <tr key={s.sessionPrefix} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
-                      <td className="py-2 pr-3">
-                        <p className="font-semibold">{s.userName}</p>
-                        <p className="text-[11px] text-[#526658]">{s.email}</p>
-                      </td>
-                      <td className="py-2 pr-3 uppercase font-mono">{s.role}</td>
-                      <td className="py-2 pr-3">
-                        {s.deviceType} · {s.browserInfo}
-                      </td>
-                      <td className="py-2 pr-3 font-mono">{s.ipMasked}</td>
-                      <td className="py-2 pr-3">{formatDateTime(s.expiresAt)}</td>
-                      <td className="py-2 pr-3">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await terminateSessionAdmin(s.sessionPrefix);
-                            await loadDashboardData();
-                            notifyAction(`Session ${s.sessionPrefix} terminated.`);
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-[#fee2e2] text-[#b91c1c] font-semibold"
-                        >
-                          Revoke
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Login History */}
-            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
-              <h3 className="text-sm font-bold mb-3">Authentication History & Failed Logins</h3>
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#dce5dd] text-[#526658]">
-                    <th className="py-2 pr-3">Time</th>
-                    <th className="py-2 pr-3">User / Email</th>
-                    <th className="py-2 pr-3">Outcome</th>
-                    <th className="py-2 pr-3">Device / Browser</th>
-                    <th className="py-2 pr-3">IP (Masked)</th>
-                    <th className="py-2 pr-3">Reason / Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dashboard.loginActivity.map((l) => (
-                    <tr
-                      key={l.id}
-                      className={`border-b border-[#f0f4f1] dark:border-[#1c2b22] ${
-                        l.suspicious ? 'bg-[#fef2f2]/60 dark:bg-[#2a1212]/40' : ''
-                      }`}
-                    >
-                      <td className="py-2 pr-3">{formatDateTime(l.timestamp)}</td>
-                      <td className="py-2 pr-3">
-                        <p className="font-semibold">{l.userName}</p>
-                        <p className="text-[11px] text-[#526658]">{l.email}</p>
-                      </td>
-                      <td className="py-2 pr-3">
-                        <SecurityBadge
-                          status={
-                            l.outcome === 'success'
-                              ? 'secure'
-                              : l.suspicious
-                              ? 'critical'
-                              : 'warning'
-                          }
-                          label={l.suspicious ? `${l.outcome} (SUSPICIOUS)` : l.outcome}
-                        />
-                      </td>
-                      <td className="py-2 pr-3">{l.deviceLabel}</td>
-                      <td className="py-2 pr-3 font-mono">{l.ipMasked}</td>
-                      <td className="py-2 pr-3">
-                        <span>{l.reason || '—'}</span>
-                        {l.suspicious && l.userId && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleSetUserStatus(
-                                l.userId!,
-                                'suspended',
-                                'Suspicious failed login activity'
-                              )
-                            }
-                            className="ml-2 px-2 py-0.5 rounded bg-[#dc2626] text-white text-[10px] font-bold"
-                          >
-                            Suspend Account
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ===================================================== */}
-        {/* 5. APPLICATION VERSION MANAGEMENT                     */}
+        {/* 3. APP UPDATES & VERSION MANAGEMENT                   */}
         {/* ===================================================== */}
         {section === 'versions' && (
           <div className="flex flex-col gap-5">
-            <h2 className="text-xl font-bold">Application Version Management</h2>
+            <h2 className="text-xl font-bold">App Updates & Version Management</h2>
 
             <form
               onSubmit={async (e) => {
@@ -1773,11 +1618,11 @@ export function AdminDashboardView() {
         )}
 
         {/* ===================================================== */}
-        {/* 6. SECURITY MONITORING                                */}
+        {/* 4. SECURITY (CHECKS, SESSIONS, LOGINS, EVENTS)        */}
         {/* ===================================================== */}
         {section === 'security' && (
           <div className="flex flex-col gap-5">
-            <h2 className="text-xl font-bold">Security Monitoring</h2>
+            <h2 className="text-xl font-bold">Security Monitoring & Session Control</h2>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {dashboard.securityChecks.map((chk) => (
@@ -1792,6 +1637,135 @@ export function AdminDashboardView() {
                   <p className="text-xs text-[#526658] dark:text-[#96ab9c]">{chk.detail}</p>
                 </div>
               ))}
+            </div>
+
+            {/* Active Sessions Monitoring */}
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <h3 className="text-sm font-bold mb-3">
+                Active Sessions Monitoring ({dashboard.activeSessions.length})
+              </h3>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] text-[#526658]">
+                    <th className="py-2 pr-3">User</th>
+                    <th className="py-2 pr-3">Role</th>
+                    <th className="py-2 pr-3">Device / Browser</th>
+                    <th className="py-2 pr-3">IP (Masked)</th>
+                    <th className="py-2 pr-3">Expires</th>
+                    <th className="py-2 pr-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.activeSessions.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-4 text-center text-[#526658]">
+                        No active sessions.
+                      </td>
+                    </tr>
+                  ) : (
+                    dashboard.activeSessions.map((s) => (
+                      <tr key={s.sessionPrefix} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
+                        <td className="py-2 pr-3">
+                          <p className="font-semibold">{s.userName}</p>
+                          <p className="text-[11px] text-[#526658]">{s.email}</p>
+                        </td>
+                        <td className="py-2 pr-3 uppercase font-mono">{s.role}</td>
+                        <td className="py-2 pr-3">
+                          {s.deviceType} · {s.browserInfo}
+                        </td>
+                        <td className="py-2 pr-3 font-mono">{s.ipMasked}</td>
+                        <td className="py-2 pr-3">{formatDateTime(s.expiresAt)}</td>
+                        <td className="py-2 pr-3">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await terminateSessionAdmin(s.sessionPrefix);
+                              await loadDashboardData();
+                              notifyAction(`Session ${s.sessionPrefix} terminated.`);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#fee2e2] text-[#b91c1c] font-semibold"
+                          >
+                            Revoke
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Login History & Suspicious Attempts */}
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <h3 className="text-sm font-bold mb-3">Login History, Failed Attempts & Suspicious Activity</h3>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#dce5dd] text-[#526658]">
+                    <th className="py-2 pr-3">Time</th>
+                    <th className="py-2 pr-3">User / Email</th>
+                    <th className="py-2 pr-3">Outcome</th>
+                    <th className="py-2 pr-3">Device / Browser</th>
+                    <th className="py-2 pr-3">IP (Masked)</th>
+                    <th className="py-2 pr-3">Reason / Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.loginActivity.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-4 text-center text-[#526658]">
+                        No login events recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    dashboard.loginActivity.map((l) => (
+                      <tr
+                        key={l.id}
+                        className={`border-b border-[#f0f4f1] dark:border-[#1c2b22] ${
+                          l.suspicious ? 'bg-[#fef2f2]/60 dark:bg-[#2a1212]/40' : ''
+                        }`}
+                      >
+                        <td className="py-2 pr-3">{formatDateTime(l.timestamp)}</td>
+                        <td className="py-2 pr-3">
+                          <p className="font-semibold">{l.userName}</p>
+                          <p className="text-[11px] text-[#526658]">{l.email}</p>
+                        </td>
+                        <td className="py-2 pr-3">
+                          <SecurityBadge
+                            status={
+                              l.outcome === 'success'
+                                ? 'secure'
+                                : l.suspicious
+                                ? 'critical'
+                                : 'warning'
+                            }
+                            label={l.suspicious ? `${l.outcome} (SUSPICIOUS)` : l.outcome}
+                          />
+                        </td>
+                        <td className="py-2 pr-3">{l.deviceLabel}</td>
+                        <td className="py-2 pr-3 font-mono">{l.ipMasked}</td>
+                        <td className="py-2 pr-3">
+                          <span>{l.reason || '—'}</span>
+                          {l.suspicious && l.userId && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleSetUserStatus(
+                                  l.userId!,
+                                  'suspended',
+                                  'Suspicious failed login activity'
+                                )
+                              }
+                              className="ml-2 px-2 py-0.5 rounded bg-[#dc2626] text-white text-[10px] font-bold"
+                            >
+                              Suspend Account
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
 
             <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
@@ -1846,19 +1820,45 @@ export function AdminDashboardView() {
         )}
 
         {/* ===================================================== */}
-        {/* 7. API MANAGEMENT (MASKED SECRETS ONLY)               */}
+        {/* 5. ADMIN MANAGEMENT & API SECRET INVENTORY            */}
         {/* ===================================================== */}
-        {section === 'api' && (
+        {section === 'admin_mgmt' && (
           <div className="flex flex-col gap-5">
             <div>
-              <h2 className="text-xl font-bold">API Management & Secret Inventory</h2>
+              <h2 className="text-xl font-bold">Admin Management & Credential Governance</h2>
               <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
-                All keys are stored strictly on the server. Full key strings are never transmitted
-                to browser clients.
+                Public administrator registration is disabled. Administrator identity and RBAC
+                checks are enforced strictly on the server.
               </p>
             </div>
 
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 space-y-1">
+                <span className="text-[#526658]">Authorized Administrator</span>
+                <p className="text-sm font-bold">{authStatus.adminProfile?.name}</p>
+                <p className="font-mono text-[#087849] dark:text-[#44c783]">
+                  {authStatus.adminProfile?.email}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 space-y-1">
+                <span className="text-[#526658]">Role & MFA Status</span>
+                <p className="text-sm font-bold">Server-Verified Administrator</p>
+                <SecurityBadge
+                  status={authStatus.mfaRequired ? 'secure' : 'warning'}
+                  label={authStatus.mfaRequired ? 'MFA Enforced' : 'MFA Recommended'}
+                />
+              </div>
+              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 space-y-1">
+                <span className="text-[#526658]">Public Admin Sign-Up</span>
+                <p className="text-sm font-bold">Disabled (Closed Gate)</p>
+                <span className="text-[11px] text-[#526658]">
+                  Only server-authorized email can access /admin.
+                </span>
+              </div>
+            </div>
+
             <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
+              <h3 className="text-sm font-bold mb-3">Server Secrets & API Key Inventory (Masked)</h3>
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-[#dce5dd] text-[#526658]">
@@ -1901,7 +1901,7 @@ export function AdminDashboardView() {
                                   await loadDashboardData();
                                   notifyAction(`Rotated ${sec.name} securely.`);
                                 }}
-                                className="px-2.5 py-1 rounded bg-[#146c43] text-white font-semibold"
+                                className="px-2.5 py-1 rounded bg-[#087849] text-white font-semibold"
                               >
                                 Rotate
                               </button>
@@ -1910,7 +1910,7 @@ export function AdminDashboardView() {
                             <button
                               type="button"
                               onClick={() => setSecretInputId(sec.id)}
-                              className="px-2.5 py-1 rounded-lg border border-[#b9d9c6] text-[#146c43] font-semibold"
+                              className="px-2.5 py-1 rounded-lg border border-[#b9d9c6] text-[#087849] font-semibold"
                             >
                               Rotate Key
                             </button>

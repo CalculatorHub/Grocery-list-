@@ -139,12 +139,17 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePop);
   }, []);
 
+  const swRegistrationRef = useRef<ServiceWorkerRegistration | null>(null);
+  const lastResumeCheckRef = useRef<number>(0);
+
   const {
     needRefresh: [swNeedRefresh],
     updateServiceWorker,
   } = useRegisterSW({
     onRegistered(registration) {
       if (registration) {
+        swRegistrationRef.current = registration;
+        void registration.update();
         setInterval(() => {
           void registration.update();
         }, 60 * 60 * 1000);
@@ -300,6 +305,25 @@ export default function App() {
         void checkinDeviceTelemetry(CLIENT_APP_VERSION).catch(() => {});
       });
   }, [handleCheckUpdatesNow, isAdminRoute, lang, showToast]);
+
+  // Check for live website & service worker updates whenever PWA or Android WebView resumes
+  useEffect(() => {
+    if (isAdminRoute) return;
+    const triggerResumeCheck = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastResumeCheckRef.current < 30_000) return;
+      lastResumeCheckRef.current = now;
+      void swRegistrationRef.current?.update();
+      void handleCheckUpdatesNow();
+    };
+    document.addEventListener('visibilitychange', triggerResumeCheck);
+    window.addEventListener('focus', triggerResumeCheck);
+    return () => {
+      document.removeEventListener('visibilitychange', triggerResumeCheck);
+      window.removeEventListener('focus', triggerResumeCheck);
+    };
+  }, [handleCheckUpdatesNow, isAdminRoute]);
 
   // Register server inactivity callback & lightweight heartbeat while signed in
   useEffect(() => {
@@ -876,9 +900,19 @@ export default function App() {
     }
   }, [activeTab, lang]);
 
+  const handleOpenAdminAccess = useCallback(() => {
+    window.history.pushState({}, '', '/admin');
+    setIsAdminRoute(true);
+  }, []);
+
+  const handleExitAdmin = useCallback(() => {
+    window.history.pushState({}, '', '/');
+    setIsAdminRoute(false);
+  }, []);
+
   // Dedicated Admin Dashboard Experience (/admin) — completely isolated from normal users
   if (isAdminRoute) {
-    return <AdminDashboardView />;
+    return <AdminDashboardView onExitAdmin={handleExitAdmin} />;
   }
 
   // Distraction-Free Shopping Mode
@@ -1106,6 +1140,7 @@ export default function App() {
           {activeTab === 'profile' && (
             <ProfileView
               lang={lang}
+              isDark={isDark}
               user={accountUser}
               versionInfo={versionInfo}
               notificationPrefs={notificationPrefs}
@@ -1130,6 +1165,9 @@ export default function App() {
                 setActiveSharedListId(null);
                 setActiveTab('list');
               }}
+              onToggleLang={() => setLang((prev) => (prev === 'te' ? 'en' : 'te'))}
+              onToggleDark={() => setIsDark((prev) => !prev)}
+              onOpenAdminAccess={handleOpenAdminAccess}
               onCheckUpdates={handleCheckUpdatesNow}
               onUpdateAppNow={handleUpdateNow}
               onNotify={showToast}

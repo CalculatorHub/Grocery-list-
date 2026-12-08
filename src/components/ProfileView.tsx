@@ -9,15 +9,19 @@ import {
   EyeOff,
   FileText,
   KeyRound,
+  Languages,
   ListChecks,
   Lock,
   LogIn,
   LogOut,
   Mail,
   MonitorSmartphone,
+  Moon,
   RefreshCw,
   Shield,
+  ShieldCheck,
   ShoppingBag,
+  Sun,
   Trash2,
   User as UserIcon,
   UserPlus,
@@ -51,6 +55,7 @@ import {
 
 interface ProfileViewProps {
   lang: LanguageCode;
+  isDark: boolean;
   user: UserAccountProfile | null;
   versionInfo: VersionCheckResult | null;
   notificationPrefs: NotificationPrefs;
@@ -59,6 +64,9 @@ interface ProfileViewProps {
   onUserChanged: (user: UserAccountProfile | null) => void;
   onPrefsChanged: (prefs: NotificationPrefs) => void;
   onOpenMonthInList: (monthKey: string) => void;
+  onToggleLang: () => void;
+  onToggleDark: () => void;
+  onOpenAdminAccess: () => void;
   onCheckUpdates: () => Promise<void>;
   onUpdateAppNow: () => Promise<void>;
   onNotify: (msg: string) => void;
@@ -79,6 +87,7 @@ function getPasswordChecks(pw: string) {
 
 export function ProfileView({
   lang,
+  isDark,
   user,
   versionInfo,
   notificationPrefs,
@@ -87,6 +96,9 @@ export function ProfileView({
   onUserChanged,
   onPrefsChanged,
   onOpenMonthInList,
+  onToggleLang,
+  onToggleDark,
+  onOpenAdminAccess,
   onCheckUpdates,
   onUpdateAppNow,
   onNotify,
@@ -249,18 +261,51 @@ export function ProfileView({
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
-    if (regPassword !== regConfirmPassword) {
-      setErrorMsg('Password and Confirm Password do not match.');
+
+    const trimmedName = regName.trim();
+    const trimmedEmail = regEmail.trim().toLowerCase();
+    const emailRegex = /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/;
+    const pwChecks = getPasswordChecks(regPassword);
+
+    if (trimmedName.length < 2) {
+      setErrorMsg('Full name must be at least 2 characters.');
       return;
     }
+    if (!emailRegex.test(trimmedEmail)) {
+      setErrorMsg('Invalid email address. Please enter a valid email.');
+      return;
+    }
+    if (
+      !pwChecks.minLen ||
+      !pwChecks.upper ||
+      !pwChecks.lower ||
+      !pwChecks.digit ||
+      !pwChecks.special
+    ) {
+      setErrorMsg(
+        'Password does not meet requirements. Include 8+ characters, uppercase, lowercase, number, and special character.'
+      );
+      return;
+    }
+    if (regPassword !== regConfirmPassword) {
+      setErrorMsg('Passwords do not match.');
+      return;
+    }
+
     setBusy(true);
     try {
       const res = await registerUser({
-        name: regName.trim(),
-        email: regEmail.trim(),
+        name: trimmedName,
+        email: trimmedEmail,
         password: regPassword,
         confirmPassword: regConfirmPassword,
       });
+      setSubTab('overview');
+      setSuccessMsg(
+        lang === 'te'
+          ? 'నమోదు విజయవంతమైంది! మీ మన కిరాణా ఖాతా సిద్ధంగా ఉంది.'
+          : 'Registration successful! Your Mana Grocery account is ready.'
+      );
       onUserChanged(res.user);
       onPrefsChanged(res.user.notificationPrefs);
       setRegPassword('');
@@ -268,7 +313,7 @@ export function ProfileView({
       onNotify(
         lang === 'te'
           ? 'ఖాతా విజయవంతంగా సృష్టించబడింది!'
-          : 'Account created and signed in!'
+          : 'Registration successful! Account created and signed in.'
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to create account.');
@@ -988,6 +1033,58 @@ export function ProfileView({
             <span>Check Updates</span>
           </button>
         </div>
+
+        {/* Profile Settings & Separated Admin Access Option */}
+        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-4 flex flex-col gap-3 text-xs shadow-xs">
+          <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+            {lang === 'te' ? 'యాప్ సెట్టింగులు (Settings)' : 'App Settings & Preferences'}
+          </p>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={onToggleLang}
+              className="min-h-[40px] px-3 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+            >
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <Languages className="w-3.5 h-3.5 text-[#087849] dark:text-[#44C783]" />
+                <span>Language</span>
+              </span>
+              <span className="text-[11px] font-bold text-[#087849] dark:text-[#44C783]">
+                {lang === 'te' ? 'తెలుగు' : 'English'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleDark}
+              className="min-h-[40px] px-3 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+            >
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                {isDark ? (
+                  <Moon className="w-3.5 h-3.5 text-[#F0C24D]" />
+                ) : (
+                  <Sun className="w-3.5 h-3.5 text-[#087849]" />
+                )}
+                <span>Appearance</span>
+              </span>
+              <span className="text-[11px] font-bold text-[#087849] dark:text-[#44C783]">
+                {isDark ? 'Dark' : 'Light'}
+              </span>
+            </button>
+          </div>
+          <div className="pt-2 border-t border-[#EEF3EF] dark:border-[#1E2E25] flex items-center justify-between gap-2">
+            <span className="text-[11px] text-[#526658] dark:text-[#96AB9C]">
+              Authorized System Administration
+            </span>
+            <button
+              type="button"
+              onClick={onOpenAdminAccess}
+              className="min-h-[34px] px-3 rounded-lg border border-[#DCE8E0] dark:border-[#253A2E] text-[11px] font-semibold text-[#425749] dark:text-[#B2C7B9] hover:text-[#087849] hover:border-[#087849] inline-flex items-center gap-1.5 transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Admin Access</span>
+            </button>
+          </div>
+        </div>
       </section>
     );
   }
@@ -1261,6 +1358,60 @@ export function ProfileView({
                 </button>
               </form>
             )}
+          </div>
+
+          {/* Language, Appearance & Separated Admin Access Settings */}
+          <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs text-xs">
+            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9]">
+              {lang === 'te'
+                ? 'భాష, థీమ్ & సిస్టమ్ సెట్టింగులు'
+                : 'Language, Appearance & System Settings'}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={onToggleLang}
+                className="min-h-[42px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+              >
+                <span className="inline-flex items-center gap-2 font-semibold">
+                  <Languages className="w-4 h-4 text-[#087849] dark:text-[#44C783]" />
+                  <span>Language Settings</span>
+                </span>
+                <span className="font-bold text-[#087849] dark:text-[#44C783]">
+                  {lang === 'te' ? 'తెలుగు / EN' : 'EN / తెలుగు'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleDark}
+                className="min-h-[42px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+              >
+                <span className="inline-flex items-center gap-2 font-semibold">
+                  {isDark ? (
+                    <Moon className="w-4 h-4 text-[#F0C24D]" />
+                  ) : (
+                    <Sun className="w-4 h-4 text-[#087849]" />
+                  )}
+                  <span>Appearance Settings</span>
+                </span>
+                <span className="font-bold text-[#087849] dark:text-[#44C783]">
+                  {isDark ? 'Dark Mode' : 'Light Mode'}
+                </span>
+              </button>
+            </div>
+            <div className="pt-2 border-t border-[#EEF3EF] dark:border-[#1E2E25] flex items-center justify-between gap-2">
+              <span className="text-[11px] text-[#526658] dark:text-[#96AB9C]">
+                Application Version: v{CLIENT_APP_VERSION} · Authorized Staff Only
+              </span>
+              <button
+                type="button"
+                onClick={onOpenAdminAccess}
+                className="min-h-[34px] px-3 rounded-lg border border-[#DCE8E0] dark:border-[#253A2E] text-[11px] font-semibold text-[#425749] dark:text-[#B2C7B9] hover:text-[#087849] hover:border-[#087849] inline-flex items-center gap-1.5 transition-colors"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Admin Access</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

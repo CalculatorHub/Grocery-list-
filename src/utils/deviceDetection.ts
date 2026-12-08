@@ -12,6 +12,11 @@ export function getOrCreateDeviceId(): string {
   }
 }
 
+export function isAndroidWebViewClient(ua: string): boolean {
+  if (!/android/i.test(ua)) return false;
+  return /;\s*wv\)/i.test(ua) || /\bversion\/\d+\.\d+.*chrome\//i.test(ua);
+}
+
 export function detectClientDeviceDetails(): UserDeviceDetails {
   if (typeof window === 'undefined') {
     return {
@@ -48,8 +53,12 @@ export function detectClientDeviceDetails(): UserDeviceDetails {
     osInfo = 'Linux';
   }
 
+  const isWebView = isAndroidWebViewClient(ua);
+
   let browserInfo = 'Web Browser';
-  if (/edg\//i.test(ua)) {
+  if (isWebView) {
+    browserInfo = 'Android WebView';
+  } else if (/edg\//i.test(ua)) {
     browserInfo = 'Microsoft Edge';
   } else if (/opr\//i.test(ua) || /opera/i.test(ua)) {
     browserInfo = 'Opera';
@@ -66,7 +75,12 @@ export function detectClientDeviceDetails(): UserDeviceDetails {
   const isStandalone =
     window.matchMedia('(display-mode: standalone)').matches ||
     (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-  const installStatus: InstallStatusLabel = isStandalone ? 'PWA Installed' : 'Browser Visit';
+
+  const installStatus: InstallStatusLabel = isStandalone
+    ? 'PWA Installed'
+    : isWebView
+    ? 'Android WebView'
+    : 'Browser Visit';
 
   return {
     deviceType,

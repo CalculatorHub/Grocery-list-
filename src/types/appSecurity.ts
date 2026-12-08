@@ -7,7 +7,7 @@ export interface NotificationPrefs {
 }
 
 export type DeviceTypeLabel = 'Android' | 'iOS' | 'Desktop';
-export type InstallStatusLabel = 'PWA Installed' | 'Browser Visit';
+export type InstallStatusLabel = 'PWA Installed' | 'Android WebView' | 'Browser Visit';
 export type UserAccountStatus = 'active' | 'inactive' | 'suspended';
 export type UserUpdateStatus = 'up_to_date' | 'update_available' | 'update_required';
 
