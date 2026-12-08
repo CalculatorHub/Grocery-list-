@@ -98,7 +98,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
       message = payload.message;
     } else if (res.status === 403) {
       message = isAdminApi
-        ? 'Administrator access forbidden (HTTP 403). Please verify your administrator session or permissions and try again.'
+        ? 'Request blocked before reaching the admin server (HTTP 403). Refresh the page, verify you have access to this app URL, or sign in again.'
         : 'Access forbidden (HTTP 403). The server or hosting proxy blocked this request. Refresh the page and try again.';
     } else if (res.status === 404 && path.includes('/auth/register')) {
       message =
@@ -319,8 +319,14 @@ function isSafeHttpsUrl(raw: unknown): string {
 }
 
 interface StaticVersionJson {
+  version?: unknown;
   latestVersion?: unknown;
+  previousVersion?: unknown;
   minimumSupportedVersion?: unknown;
+  androidApkVersion?: unknown;
+  buildNumber?: unknown;
+  commit?: unknown;
+  deploymentStatus?: unknown;
   releaseNotes?: unknown;
   releaseNotesTe?: unknown;
   apkDownloadUrl?: unknown;
@@ -342,14 +348,16 @@ async function fetchStaticVersionConfig(): Promise<StaticVersionJson> {
     throw new Error('Invalid version configuration response.');
   }
   const data = (await res.json()) as StaticVersionJson;
-  if (
-    !data ||
-    typeof data.latestVersion !== 'string' ||
-    !/^\d+\.\d+\.\d+$/.test(data.latestVersion.trim())
-  ) {
+  const verCandidate =
+    typeof data?.version === 'string' && /^\d+\.\d+\.\d+$/.test(data.version.trim())
+      ? data.version.trim()
+      : typeof data?.latestVersion === 'string' && /^\d+\.\d+\.\d+$/.test(data.latestVersion.trim())
+      ? data.latestVersion.trim()
+      : '';
+  if (!data || !verCandidate) {
     throw new Error('Malformed version configuration.');
   }
-  return data;
+  return { ...data, latestVersion: verCandidate };
 }
 
 export async function checkApplicationVersion(
@@ -428,9 +436,44 @@ export async function checkApplicationVersion(
     apiCfg?.updateMessage ||
     (updateAvailable ? `New version v${latestVersion} is available.` : 'You are using the latest version.');
 
+  const buildNumber =
+    (staticCfg && Number.isFinite(Number(staticCfg.buildNumber))
+      ? Number(staticCfg.buildNumber)
+      : undefined) ?? apiCfg?.buildNumber;
+
+  const commit =
+    (staticCfg && typeof staticCfg.commit === 'string' ? staticCfg.commit.trim() : '') ||
+    apiCfg?.commit ||
+    '';
+
+  const previousVersion =
+    (staticCfg && typeof staticCfg.previousVersion === 'string'
+      ? staticCfg.previousVersion.trim()
+      : '') ||
+    apiCfg?.previousVersion ||
+    '';
+
+  const androidApkVersion =
+    apiCfg?.androidApkVersion ||
+    (staticCfg && typeof staticCfg.androidApkVersion === 'string'
+      ? staticCfg.androidApkVersion.trim()
+      : '');
+
+  const deploymentStatus =
+    apiCfg?.deploymentStatus ||
+    (staticCfg && typeof staticCfg.deploymentStatus === 'string'
+      ? staticCfg.deploymentStatus.trim()
+      : 'deployed');
+
   return {
     installedVersion,
+    version: latestVersion,
     latestVersion,
+    previousVersion,
+    androidApkVersion,
+    buildNumber,
+    commit,
+    deploymentStatus,
     minSupportedVersion,
     updateAvailable,
     belowMinimum,
@@ -483,26 +526,43 @@ export function reportAppDownload(
 }
 
 // =========================================================
-// DEDICATED ADMIN AUTHENTICATION & DASHBOARD APIS
+// DEDICATED TWO-STEP ADMIN AUTH & DASHBOARD APIS
 // =========================================================
 export function fetchAdminAuthStatus(): Promise<AdminAuthStatus> {
   return apiFetch('/api/admin/auth/status');
 }
 
-export async function adminFirstRunSetup(body: {
-  name: string;
+export function adminLoginStep1(body: {
   email: string;
   password: string;
-  mfaPasskey: string;
 }): Promise<{
+  ok: boolean;
+  requiresPin: boolean;
+  pinLength: number;
+  expiresInSeconds: number;
+  challengeToken: string;
+}> {
+  const device = detectClientDeviceDetails();
+  return apiFetch('/api/admin/auth/login-step1', {
+    method: 'POST',
+    body: JSON.stringify({ ...body, ...device }),
+  });
+}
+
+export async function adminVerifyPin(body: {
+  pin: string;
+  challengeToken: string;
+}): Promise<{
+  ok: boolean;
   token: string;
   adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean };
 }> {
   const device = detectClientDeviceDetails();
   const res = await apiFetch<{
+    ok: boolean;
     token: string;
     adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean };
-  }>('/api/admin/auth/setup', {
+  }>('/api/admin/auth/verify-pin', {
     method: 'POST',
     body: JSON.stringify({ ...body, ...device }),
   });
@@ -510,40 +570,37 @@ export async function adminFirstRunSetup(body: {
   return res;
 }
 
-export async function adminSignInWithCredentials(body: {
-  email: string;
-  password: string;
-  mfaPasskey: string;
-}): Promise<{
-  token: string;
-  adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean };
+export function adminRequestPinRecovery(challengeToken: string): Promise<{
+  ok: boolean;
+  sent: boolean;
+  message: string;
 }> {
-  const device = detectClientDeviceDetails();
-  const res = await apiFetch<{
-    token: string;
-    adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean };
-  }>('/api/admin/auth/login', {
+  return apiFetch('/api/admin/auth/pin-recovery', {
     method: 'POST',
-    body: JSON.stringify({ ...body, ...device }),
+    body: JSON.stringify({ challengeToken }),
   });
-  setInMemoryAdminToken(res.token);
-  return res;
 }
 
-export async function adminSignInWithGoogle(idToken: string): Promise<{
-  token: string;
-  adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean };
+export function adminRequestPasswordReset(email: string): Promise<{
+  ok: boolean;
+  smtpConfigured: boolean;
+  message: string;
 }> {
-  const device = detectClientDeviceDetails();
-  const res = await apiFetch<{
-    token: string;
-    adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean };
-  }>('/api/admin/auth/google', {
+  return apiFetch('/api/admin/auth/forgot-password', {
     method: 'POST',
-    body: JSON.stringify({ idToken, ...device }),
+    body: JSON.stringify({ email }),
   });
-  setInMemoryAdminToken(res.token);
-  return res;
+}
+
+export function adminConfirmPasswordReset(body: {
+  token: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<{ ok: boolean; message: string }> {
+  return apiFetch('/api/admin/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export async function adminLogout(): Promise<void> {

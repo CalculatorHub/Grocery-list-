@@ -66,6 +66,26 @@ export interface PasswordResetChallenge {
   createdAt: string;
 }
 
+export interface AdminPinChallenge {
+  id: string;
+  challengeHash: string;
+  adminEmail: string;
+  ipMasked: string;
+  attempts: number;
+  maxAttempts: number;
+  backupPinHash?: string;
+  backupPinSalt?: string;
+  expiresAt: number;
+  used: boolean;
+  createdAt: string;
+}
+
+export interface AdminLockoutState {
+  failedAttempts: number;
+  windowStartAt: number;
+  lockedUntil: number;
+}
+
 export interface AdminCredentialConfig {
   id: string;
   name: string;
@@ -167,6 +187,11 @@ export interface MonthlyListRecord {
 
 export interface ReleaseConfig {
   currentVersion: string;
+  previousVersion: string;
+  androidApkVersion: string;
+  buildNumber: number;
+  commit: string;
+  deploymentStatus: 'deployed' | 'pending' | 'custom_release';
   minSupportedVersion: string;
   isMandatory: boolean;
   mandatoryReason: string;
@@ -242,6 +267,9 @@ export interface DatabaseState {
   users: ServerUser[];
   adminAccount: AdminCredentialConfig | null;
   resetChallenges: PasswordResetChallenge[];
+  adminResetChallenges: PasswordResetChallenge[];
+  adminPinChallenges: AdminPinChallenge[];
+  adminLockout: AdminLockoutState;
   sessions: ServerSession[];
   userLists: Record<string, Record<string, MonthlyListRecord>>;
   releaseConfig: ReleaseConfig;
@@ -283,28 +311,126 @@ function readPackageVersion(): string {
   return '2.1.0';
 }
 
-export const CLIENT_APP_VERSION = readPackageVersion();
+export interface AuthoritativeVersionMeta {
+  version: string;
+  previousVersion: string;
+  minimumSupportedVersion: string;
+  androidApkVersion: string;
+  buildNumber: number;
+  commit: string;
+  releaseDate: string;
+  deploymentStatus: 'deployed' | 'pending' | 'custom_release';
+  releaseNotes: string;
+  releaseNotesTe: string;
+  apkDownloadUrl: string;
+  updateMessage: string;
+}
+
+export function readAuthoritativeVersionMeta(): AuthoritativeVersionMeta {
+  const pkgVer = readPackageVersion();
+  const fallbackDate = new Date().toISOString();
+  const candidatePaths = [
+    path.resolve(process.cwd(), 'public', 'version.json'),
+    path.resolve(process.cwd(), 'dist', 'version.json'),
+  ];
+  for (const vp of candidatePaths) {
+    try {
+      if (!fs.existsSync(vp)) continue;
+      const parsed = JSON.parse(fs.readFileSync(vp, 'utf8')) as Record<string, unknown>;
+      const rawVer =
+        typeof parsed.version === 'string' && /^\d+\.\d+\.\d+$/.test(parsed.version.trim())
+          ? parsed.version.trim()
+          : typeof parsed.latestVersion === 'string' &&
+            /^\d+\.\d+\.\d+$/.test(parsed.latestVersion.trim())
+          ? parsed.latestVersion.trim()
+          : pkgVer;
+      return {
+        version: rawVer,
+        previousVersion:
+          typeof parsed.previousVersion === 'string' &&
+          /^\d+\.\d+\.\d+$/.test(parsed.previousVersion.trim())
+            ? parsed.previousVersion.trim()
+            : '2.0.0',
+        minimumSupportedVersion:
+          typeof parsed.minimumSupportedVersion === 'string' &&
+          /^\d+\.\d+\.\d+$/.test(parsed.minimumSupportedVersion.trim())
+            ? parsed.minimumSupportedVersion.trim()
+            : '2.0.0',
+        androidApkVersion:
+          typeof parsed.androidApkVersion === 'string' &&
+          /^\d+\.\d+\.\d+$/.test(parsed.androidApkVersion.trim())
+            ? parsed.androidApkVersion.trim()
+            : '2.0.1',
+        buildNumber: Number.isFinite(Number(parsed.buildNumber)) ? Math.max(1, Number(parsed.buildNumber)) : 1,
+        commit: typeof parsed.commit === 'string' && parsed.commit.trim() ? parsed.commit.trim() : 'initial',
+        releaseDate:
+          typeof parsed.releaseDate === 'string' && parsed.releaseDate.trim()
+            ? parsed.releaseDate.trim()
+            : fallbackDate,
+        deploymentStatus:
+          parsed.deploymentStatus === 'pending' || parsed.deploymentStatus === 'custom_release'
+            ? parsed.deploymentStatus
+            : 'deployed',
+        releaseNotes: typeof parsed.releaseNotes === 'string' ? parsed.releaseNotes.trim() : '',
+        releaseNotesTe: typeof parsed.releaseNotesTe === 'string' ? parsed.releaseNotesTe.trim() : '',
+        apkDownloadUrl: typeof parsed.apkDownloadUrl === 'string' ? parsed.apkDownloadUrl.trim() : '',
+        updateMessage: typeof parsed.updateMessage === 'string' ? parsed.updateMessage.trim() : '',
+      };
+    } catch {
+      // try next path
+    }
+  }
+  return {
+    version: pkgVer,
+    previousVersion: '2.0.0',
+    minimumSupportedVersion: '2.0.0',
+    androidApkVersion: '2.0.1',
+    buildNumber: 1,
+    commit: 'initial',
+    releaseDate: fallbackDate,
+    deploymentStatus: 'deployed',
+    releaseNotes:
+      'User Profile management, email/password authentication without OTP, real-time version tracking, and PWA installability.',
+    releaseNotesTe:
+      'యూజర్ ప్రొఫైల్, పాస్‌వర్డ్ ఖాతా, వెర్షన్ ట్రాకింగ్ మరియు ఆఫ్‌లైన్ సపోర్ట్.',
+    apkDownloadUrl: '',
+    updateMessage: 'You are using the latest version of Mana Grocery.',
+  };
+}
+
+export const CLIENT_APP_VERSION = readAuthoritativeVersionMeta().version;
 
 function createDefaultState(): DatabaseState {
-  const now = new Date().toISOString();
+  const meta = readAuthoritativeVersionMeta();
+  const now = meta.releaseDate || new Date().toISOString();
   return {
     users: [],
     adminAccount: null,
     resetChallenges: [],
+    adminResetChallenges: [],
+    adminPinChallenges: [],
+    adminLockout: {
+      failedAttempts: 0,
+      windowStartAt: 0,
+      lockedUntil: 0,
+    },
     sessions: [],
     userLists: {},
     releaseConfig: {
-      currentVersion: CLIENT_APP_VERSION,
-      minSupportedVersion: '2.0.0',
+      currentVersion: meta.version,
+      previousVersion: meta.previousVersion,
+      androidApkVersion: meta.androidApkVersion,
+      buildNumber: meta.buildNumber,
+      commit: meta.commit,
+      deploymentStatus: meta.deploymentStatus,
+      minSupportedVersion: meta.minimumSupportedVersion,
       isMandatory: false,
       mandatoryReason: '',
-      releaseNotesEn:
-        'User Profile management, email/password authentication without OTP, real-time version tracking, and PWA installability.',
-      releaseNotesTe:
-        'యూజర్ ప్రొఫైల్, పాస్‌వర్డ్ ఖాతా, వెర్షన్ ట్రాకింగ్ మరియు ఆఫ్‌లైన్ సపోర్ట్.',
+      releaseNotesEn: meta.releaseNotes,
+      releaseNotesTe: meta.releaseNotesTe,
       announcementTitle: '',
       announcementBody: '',
-      apkDownloadUrl: '',
+      apkDownloadUrl: meta.apkDownloadUrl,
       apkSha256: '',
       iosStoreUrl: '',
       publishedAt: now,
@@ -378,6 +504,19 @@ export function loadDb(): DatabaseState {
         users: Array.isArray(parsed.users) ? parsed.users : [],
         adminAccount: parsed.adminAccount || null,
         resetChallenges: Array.isArray(parsed.resetChallenges) ? parsed.resetChallenges : [],
+        adminResetChallenges: Array.isArray(parsed.adminResetChallenges)
+          ? parsed.adminResetChallenges
+          : [],
+        adminPinChallenges: Array.isArray(parsed.adminPinChallenges)
+          ? parsed.adminPinChallenges
+          : [],
+        adminLockout: parsed.adminLockout
+          ? {
+              failedAttempts: Number(parsed.adminLockout.failedAttempts) || 0,
+              windowStartAt: Number(parsed.adminLockout.windowStartAt) || 0,
+              lockedUntil: Number(parsed.adminLockout.lockedUntil) || 0,
+            }
+          : defaults.adminLockout,
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
         userLists:
           parsed.userLists && typeof parsed.userLists === 'object' ? parsed.userLists : {},
@@ -449,6 +588,13 @@ export function pruneExpiredState(db: DatabaseState): void {
   const now = Date.now();
   db.sessions = db.sessions.filter((s) => s.expiresAt > now);
   db.resetChallenges = db.resetChallenges.filter((c) => !c.used && c.expiresAt > now);
+  db.adminResetChallenges = db.adminResetChallenges.filter((c) => !c.used && c.expiresAt > now);
+  db.adminPinChallenges = db.adminPinChallenges.filter((c) => !c.used && c.expiresAt > now);
+  if (db.adminLockout.lockedUntil > 0 && db.adminLockout.lockedUntil <= now) {
+    db.adminLockout.lockedUntil = 0;
+    db.adminLockout.failedAttempts = 0;
+    db.adminLockout.windowStartAt = 0;
+  }
 }
 
 export function appendLoginActivity(db: DatabaseState, entry: LoginActivityEntry): void {

@@ -1,5 +1,15 @@
 export const CLIENT_APP_VERSION: string =
   import.meta.env.VITE_APP_VERSION || '2.1.0';
+export const CLIENT_PREVIOUS_VERSION: string =
+  import.meta.env.VITE_APP_PREVIOUS_VERSION || '2.0.0';
+export const CLIENT_ANDROID_APK_VERSION: string =
+  import.meta.env.VITE_ANDROID_APK_VERSION || '2.0.1';
+export const CLIENT_BUILD_NUMBER: string =
+  import.meta.env.VITE_APP_BUILD_NUMBER || '1';
+export const CLIENT_COMMIT: string =
+  import.meta.env.VITE_APP_COMMIT || 'initial';
+export const CLIENT_RELEASE_DATE: string =
+  import.meta.env.VITE_APP_RELEASE_DATE || '';
 
 export type VersionCheckStatus = 'idle' | 'checking' | 'up_to_date' | 'update_available' | 'error';
 
@@ -63,7 +73,13 @@ export interface ReleaseNotificationEvent {
 
 export interface VersionCheckResult {
   installedVersion: string;
+  version?: string;
   latestVersion: string;
+  previousVersion?: string;
+  androidApkVersion?: string;
+  buildNumber?: number;
+  commit?: string;
+  deploymentStatus?: string;
   minSupportedVersion: string;
   updateAvailable: boolean;
   belowMinimum: boolean;
@@ -84,6 +100,11 @@ export interface VersionCheckResult {
 
 export interface ReleaseConfigPayload {
   currentVersion: string;
+  previousVersion?: string;
+  androidApkVersion?: string;
+  buildNumber?: number;
+  commit?: string;
+  deploymentStatus?: 'deployed' | 'pending' | 'custom_release';
   minSupportedVersion: string;
   isMandatory: boolean;
   mandatoryReason: string;
@@ -236,7 +257,12 @@ export interface AdminDashboardData {
     usersRequiringUpdates: number;
     usersOnUnsupportedVersion: number;
     currentApplicationVersion: string;
+    previousApplicationVersion?: string;
     latestAvailableVersion: string;
+    androidApkVersion?: string;
+    buildNumber?: number;
+    commit?: string;
+    deploymentStatus?: string;
     minSupportedVersion: string;
     overallSecurityStatus: SecurityIndicatorStatus;
     overallSecurityLabel: string;
@@ -282,9 +308,6 @@ export interface AdminDashboardData {
 export interface AdminAuthStatus {
   authenticated: boolean;
   adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean } | null;
-  hasEnvPassword: boolean;
-  hasEnvMfa: boolean;
-  needsFirstRunSetup: boolean;
-  mfaRequired: boolean;
-  authorizedEmailHint: string;
+  pinRequired: boolean;
+  smtpConfigured: boolean;
 }

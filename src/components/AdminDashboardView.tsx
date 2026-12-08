@@ -1,5 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -7,6 +6,7 @@ import {
   Bell,
   CheckCircle2,
   ClipboardList,
+  Delete,
   Download,
   Edit3,
   Eye,
@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Mail,
   MonitorSmartphone,
   RefreshCw,
   Rocket,
@@ -24,6 +25,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  ShoppingBag,
   Smartphone,
   Trash2,
   UserCheck,
@@ -32,13 +34,14 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import { auth, googleProvider } from '../firebase';
 import {
-  adminFirstRunSetup,
+  adminConfirmPasswordReset,
   adminInitiateUserPasswordReset,
+  adminLoginStep1,
   adminLogout,
-  adminSignInWithCredentials,
-  adminSignInWithGoogle,
+  adminRequestPasswordReset,
+  adminRequestPinRecovery,
+  adminVerifyPin,
   broadcastAdminNotification,
   createAdminUser,
   deleteAdminNotification,
@@ -57,6 +60,11 @@ import {
   AdminDashboardData,
   AdminManagedUser,
   BroadcastNotificationType,
+  CLIENT_ANDROID_APK_VERSION,
+  CLIENT_APP_VERSION,
+  CLIENT_BUILD_NUMBER,
+  CLIENT_COMMIT,
+  CLIENT_PREVIOUS_VERSION,
   ReleaseConfigPayload,
   SecurityIndicatorStatus,
   UserAccountStatus,
@@ -106,14 +114,36 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   const [loadingDash, setLoadingDash] = useState(false);
   const [section, setSection] = useState<AdminSection>('overview');
 
-  // Admin Login / First-Run Setup state
-  const [setupName, setSetupName] = useState('Primary Administrator');
+  // Two-step Admin Login state (Step 1: Email+Password -> Step 2: 6-digit PIN)
+  const [adminGateStep, setAdminGateStep] = useState<'login' | 'pin' | 'forgot' | 'reset'>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('adminResetToken')) return 'reset';
+    } catch {
+      // ignore
+    }
+    return 'login';
+  });
+  const [adminResetToken, setAdminResetToken] = useState<string>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('adminResetToken') || '';
+    } catch {
+      return '';
+    }
+  });
   const [adminEmailInput, setAdminEmailInput] = useState('');
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
-  const [adminMfaInput, setAdminMfaInput] = useState('');
+  const [adminPinInput, setAdminPinInput] = useState('');
+  const [pinChallengeToken, setPinChallengeToken] = useState('');
   const [showAdminPw, setShowAdminPw] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [forgotEmailInput, setForgotEmailInput] = useState('');
+  const [resetNewPwInput, setResetNewPwInput] = useState('');
+  const [resetConfirmPwInput, setResetConfirmPwInput] = useState('');
   const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const pinInputRef = useRef<HTMLInputElement | null>(null);
 
   // User Management filters & actions
   const [userSearch, setUserSearch] = useState('');
@@ -142,7 +172,8 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   const [releaseForm, setReleaseForm] = useState<
     ReleaseConfigPayload & { publishNotification: boolean }
   >({
-    currentVersion: '2.1.0',
+    currentVersion: CLIENT_APP_VERSION,
+    androidApkVersion: CLIENT_ANDROID_APK_VERSION,
     minSupportedVersion: '2.0.0',
     isMandatory: false,
     mandatoryReason: '',
@@ -219,57 +250,134 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
     setTimeout(() => setActionBanner(null), 4000);
   };
 
-  const handleFirstRunSetup = async (e: FormEvent) => {
+  const handleAdminStep1Login = async (e: FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setAuthNotice(null);
+    setAuthBusy(true);
     try {
-      await adminFirstRunSetup({
-        name: setupName.trim(),
+      const res = await adminLoginStep1({
         email: adminEmailInput.trim(),
         password: adminPasswordInput,
-        mfaPasskey: adminMfaInput,
       });
       setAdminPasswordInput('');
-      setAdminMfaInput('');
-      await refreshStatus();
-      notifyAction('Administrator account initialized with bcrypt + MFA passkey.');
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Setup failed.');
-    }
-  };
-
-  const handleAdminCredentialLogin = async (e: FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    try {
-      await adminSignInWithCredentials({
-        email: adminEmailInput.trim(),
-        password: adminPasswordInput,
-        mfaPasskey: adminMfaInput,
-      });
-      setAdminPasswordInput('');
-      setAdminMfaInput('');
-      await refreshStatus();
+      setAdminPinInput('');
+      setPinChallengeToken(res.challengeToken);
+      setAdminGateStep('pin');
+      setTimeout(() => pinInputRef.current?.focus(), 60);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Administrator authentication failed.');
+    } finally {
+      setAuthBusy(false);
     }
   };
 
-  const handleGoogleAdminLogin = async () => {
+  const handleVerifyPin = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
+    if (!adminPinInput || authBusy) return;
     setAuthError(null);
+    setAuthNotice(null);
+    setAuthBusy(true);
     try {
-      const cred = await signInWithPopup(auth, googleProvider);
-      const idToken = await cred.user.getIdToken();
-      await adminSignInWithGoogle(idToken);
+      await adminVerifyPin({
+        pin: adminPinInput,
+        challengeToken: pinChallengeToken,
+      });
+      setAdminPinInput('');
+      setPinChallengeToken('');
+      setAdminGateStep('login');
       await refreshStatus();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google Admin verification failed.');
+      const msg = err instanceof Error ? err.message : 'PIN verification failed.';
+      setAuthError(msg);
+      setAdminPinInput('');
+      if (msg.toLowerCase().includes('expired') || msg.toLowerCase().includes('locked')) {
+        if (msg.toLowerCase().includes('expired')) {
+          setPinChallengeToken('');
+          setAdminGateStep('login');
+        }
+      }
+    } finally {
+      setAuthBusy(false);
     }
+  };
+
+  const handlePinRecovery = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    setAuthBusy(true);
+    try {
+      const res = await adminRequestPinRecovery(pinChallengeToken);
+      setAuthNotice(res.message);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to request PIN recovery.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleForgotPasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+    setAuthBusy(true);
+    try {
+      const res = await adminRequestPasswordReset(forgotEmailInput.trim());
+      setAuthNotice(res.message);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to process recovery request.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleConfirmAdminReset = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+    setAuthBusy(true);
+    try {
+      const res = await adminConfirmPasswordReset({
+        token: adminResetToken,
+        newPassword: resetNewPwInput,
+        confirmPassword: resetConfirmPwInput,
+      });
+      setAdminResetToken('');
+      setResetNewPwInput('');
+      setResetConfirmPwInput('');
+      window.history.replaceState({}, '', '/admin');
+      setAdminGateStep('login');
+      setAuthNotice(res.message);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Password reset failed.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleKeypadDigit = (digit: string) => {
+    if (authBusy) return;
+    setAuthError(null);
+    setAdminPinInput((prev) => (prev.length >= 6 ? prev : `${prev}${digit}`));
+  };
+
+  const handleKeypadBackspace = () => {
+    if (authBusy) return;
+    setAdminPinInput((prev) => prev.slice(0, -1));
+  };
+
+  const handleKeypadClear = () => {
+    if (authBusy) return;
+    setAdminPinInput('');
   };
 
   const handleLogoutAdmin = async () => {
     await adminLogout();
     setDashboard(null);
+    setAdminPinInput('');
+    setAdminPasswordInput('');
+    setPinChallengeToken('');
+    setAdminGateStep('login');
     await refreshStatus();
   };
 
@@ -409,33 +517,38 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   };
 
   // =========================================================
-  // RENDER 1: ADMIN LOGIN / FIRST-RUN SETUP GATE (/admin)
+  // RENDER 1: TWO-STEP ADMIN LOGIN & 6-DIGIT PIN SCREEN (/admin)
   // =========================================================
   if (loadingAuth && !authStatus) {
     return (
-      <div className="min-h-screen bg-[#0c1410] text-[#e7efe9] flex items-center justify-center p-6">
-        <p className="text-sm font-medium">Verifying administrator gate...</p>
+      <div className="min-h-screen bg-[#f5f8f6] dark:bg-[#0b130f] text-[#142018] dark:text-[#e7efe9] flex items-center justify-center p-6">
+        <p className="text-sm font-medium">Verifying administrator session...</p>
       </div>
     );
   }
 
   if (!authStatus?.authenticated || !dashboard) {
     return (
-      <div className="min-h-screen bg-[#f5f8f6] dark:bg-[#0b130f] text-[#142018] dark:text-[#e7efe9] flex flex-col justify-center items-center p-4">
-        <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#23362a] p-6 sm:p-7 shadow-xl flex flex-col gap-5">
-          <div className="flex items-center justify-between">
+      <div className="min-h-screen bg-gradient-to-br from-[#f1f8f4] via-[#ffffff] to-[#e6f4ec] dark:from-[#0a130e] dark:via-[#0d1912] dark:to-[#112219] text-[#142018] dark:text-[#e7efe9] flex flex-col justify-center items-center p-4">
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#111d16] border border-[#d6e7dc] dark:border-[#23362a] shadow-[0_18px_45px_rgba(8,120,73,0.12)] overflow-hidden">
+          {/* Header with Mana Grocery Logo */}
+          <div className="bg-gradient-to-r from-[#087849] to-[#146c43] text-white px-6 py-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <span className="w-11 h-11 rounded-2xl bg-[#087849] text-white inline-flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-6 h-6" aria-hidden="true" />
+              <span className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-xs text-white inline-flex items-center justify-center shrink-0 border border-white/25">
+                <ShoppingBag className="w-5 h-5" aria-hidden="true" />
               </span>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#087849] dark:text-[#44c783]">
-                  Mana Grocery Security Gate
+                <p className="text-[11px] font-bold uppercase tracking-wider text-white/85">
+                  Mana Grocery
                 </p>
-                <h1 className="text-lg font-bold">
-                  {authStatus?.needsFirstRunSetup
-                    ? 'First-Run Administrator Claim'
-                    : 'Administrator Login'}
+                <h1 className="text-lg font-extrabold leading-tight">
+                  {adminGateStep === 'pin'
+                    ? 'Two-Factor Authentication'
+                    : adminGateStep === 'forgot'
+                    ? 'Admin Password Recovery'
+                    : adminGateStep === 'reset'
+                    ? 'Reset Admin Password'
+                    : 'Admin Login'}
                 </h1>
               </div>
             </div>
@@ -448,174 +561,336 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                   window.location.href = '/';
                 }
               }}
-              className="text-xs font-semibold text-[#526658] hover:text-[#087849] inline-flex items-center gap-1"
+              className="text-xs font-semibold text-white/90 hover:text-white bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-xl inline-flex items-center gap-1 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>App</span>
             </button>
           </div>
 
-          {authError && (
-            <div className="rounded-xl bg-[#fef2f2] dark:bg-[#2a1212] border border-[#fecaca] dark:border-[#5b2121] p-3 text-xs text-[#b91c1c] dark:text-[#fca5a5]">
-              {authError}
-            </div>
-          )}
-
-          {authStatus?.needsFirstRunSetup ? (
-            <form onSubmit={(e) => void handleFirstRunSetup(e)} className="flex flex-col gap-3.5">
-              <div className="rounded-xl bg-[#ecfdf3] dark:bg-[#14291d] border border-[#bbf7d0] dark:border-[#2a593f] p-3 text-xs text-[#087849] dark:text-[#44c783]">
-                Public admin sign-up is disabled. Only the server-configured administrator email may
-                claim initial access with a strong password and MFA passkey.
-              </div>
-
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold">Administrator Name</span>
-                <input
-                  type="text"
-                  required
-                  value={setupName}
-                  onChange={(e) => setSetupName(e.target.value)}
-                  className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold">
-                  Authorized Admin Email ({authStatus.authorizedEmailHint})
-                </span>
-                <input
-                  type="email"
-                  required
-                  value={adminEmailInput}
-                  onChange={(e) => setAdminEmailInput(e.target.value)}
-                  placeholder="Enter authorized admin email"
-                  className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold">
-                  Admin Password (8+ chars, upper, lower, digit, symbol)
-                </span>
-                <div className="relative">
-                  <input
-                    type={showAdminPw ? 'text' : 'password'}
-                    required
-                    value={adminPasswordInput}
-                    onChange={(e) => setAdminPasswordInput(e.target.value)}
-                    className="w-full min-h-[42px] pl-3 pr-10 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                  />
+          <div className="p-6 sm:p-7 flex flex-col gap-4">
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-[#fef2f2] dark:bg-[#2a1212] border border-[#fecaca] dark:border-[#5b2121] p-3.5 text-xs text-[#b91c1c] dark:text-[#fca5a5] font-medium flex items-center justify-between gap-3"
+              >
+                <span>{authError}</span>
+                {!authStatus && (
                   <button
                     type="button"
-                    onClick={() => setShowAdminPw((v) => !v)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#526658]"
+                    onClick={() => {
+                      setAuthError(null);
+                      void refreshStatus();
+                    }}
+                    className="shrink-0 underline font-bold hover:opacity-80"
                   >
-                    {showAdminPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    Retry
                   </button>
-                </div>
-              </label>
+                )}
+              </div>
+            )}
 
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold">
-                  MFA Security Passkey (minimum 6 characters)
-                </span>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={adminMfaInput}
-                  onChange={(e) => setAdminMfaInput(e.target.value)}
-                  placeholder="Second-factor admin security key"
-                  className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                />
-              </label>
+            {authNotice && (
+              <div
+                role="status"
+                className="rounded-xl bg-[#ecfdf3] dark:bg-[#13291d] border border-[#b7e7ca] dark:border-[#2a593f] p-3.5 text-xs text-[#087849] dark:text-[#44c783] font-medium"
+              >
+                {authNotice}
+              </div>
+            )}
 
-              <button
-                type="submit"
-                className="min-h-[44px] rounded-xl bg-[#146c43] text-white text-sm font-bold"
-              >
-                Create Admin Credentials & Enter Dashboard
-              </button>
-            </form>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <form
-                onSubmit={(e) => void handleAdminCredentialLogin(e)}
-                className="flex flex-col gap-3"
-              >
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold">
-                    Admin Email ({authStatus?.authorizedEmailHint})
+            {/* STEP 1: ADMIN EMAIL & PASSWORD LOGIN */}
+            {adminGateStep === 'login' && (
+              <form onSubmit={(e) => void handleAdminStep1Login(e)} className="flex flex-col gap-4">
+                <p className="text-xs text-[#526658] dark:text-[#96ab9c] leading-relaxed">
+                  Authorized administrators only. Enter your admin credentials to proceed to 6-digit
+                  PIN verification.
+                </p>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
+                    Admin Email
                   </span>
-                  <input
-                    type="email"
-                    required
-                    value={adminEmailInput}
-                    onChange={(e) => setAdminEmailInput(e.target.value)}
-                    placeholder="Enter administrator email"
-                    className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                  />
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-[#087849] dark:text-[#44c783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="email"
+                      required
+                      autoComplete="username"
+                      value={adminEmailInput}
+                      onChange={(e) => setAdminEmailInput(e.target.value)}
+                      placeholder="admin@example.com"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
+                    />
+                  </div>
                 </label>
 
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold">Admin Password</span>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#142018] dark:text-[#e7efe9]">
+                    Admin Password
+                  </span>
                   <div className="relative">
+                    <Lock className="w-4 h-4 text-[#087849] dark:text-[#44c783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showAdminPw ? 'text' : 'password'}
                       required
+                      autoComplete="current-password"
                       value={adminPasswordInput}
                       onChange={(e) => setAdminPasswordInput(e.target.value)}
                       placeholder="Enter administrator password"
-                      className="w-full min-h-[42px] pl-3 pr-10 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
                     />
                     <button
                       type="button"
+                      aria-label={showAdminPw ? 'Hide password' : 'Show password'}
                       onClick={() => setShowAdminPw((v) => !v)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#526658]"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] inline-flex items-center justify-center text-[#526658] hover:text-[#087849]"
                     >
                       {showAdminPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                 </label>
 
-                {authStatus?.mfaRequired && (
-                  <label className="flex flex-col gap-1">
-                    <span className="text-xs font-semibold">MFA Security Passkey</span>
-                    <input
-                      type="password"
-                      required
-                      value={adminMfaInput}
-                      onChange={(e) => setAdminMfaInput(e.target.value)}
-                      placeholder="Enter 2FA / MFA passkey"
-                      className="min-h-[42px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
-                    />
-                  </label>
-                )}
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthError(null);
+                      setAuthNotice(null);
+                      setForgotEmailInput(adminEmailInput);
+                      setAdminGateStep('forgot');
+                    }}
+                    className="text-xs font-semibold text-[#087849] dark:text-[#44c783] hover:underline"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
 
                 <button
                   type="submit"
-                  className="min-h-[44px] rounded-xl bg-[#146c43] text-white text-sm font-bold inline-flex items-center justify-center gap-2"
+                  disabled={authBusy}
+                  className="min-h-[48px] rounded-2xl bg-[#087849] hover:bg-[#06623B] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(8,120,73,0.22)] transition-all disabled:opacity-60"
                 >
-                  <Lock className="w-4 h-4" />
-                  <span>Verify & Open Admin Dashboard</span>
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>{authBusy ? 'Verifying...' : 'Login'}</span>
                 </button>
               </form>
+            )}
 
-              <div className="relative flex py-1 items-center">
-                <div className="flex-grow border-t border-[#dce5dd] dark:border-[#253a2e]" />
-                <span className="mx-3 text-[11px] text-[#526658]">OR</span>
-                <div className="flex-grow border-t border-[#dce5dd] dark:border-[#253a2e]" />
-              </div>
+            {/* STEP 2: SEPARATE 6-DIGIT AUTHENTICATION PIN SCREEN WITH SECURE KEYPAD */}
+            {adminGateStep === 'pin' && (
+              <form onSubmit={(e) => void handleVerifyPin(e)} className="flex flex-col gap-4">
+                <div className="text-center space-y-1">
+                  <p className="text-sm font-bold text-[#142018] dark:text-[#e7efe9]">
+                    Enter 6-Digit Authentication PIN
+                  </p>
+                  <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
+                    All PIN digits are masked. Use the secure keypad or type digits below.
+                  </p>
+                </div>
 
-              <button
-                type="button"
-                onClick={() => void handleGoogleAdminLogin()}
-                className="min-h-[42px] rounded-xl border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold hover:bg-[#f4f8f5] dark:hover:bg-[#18271e]"
-              >
-                Verify Authorized Google SSO Identity
-              </button>
-            </div>
-          )}
+                {/* Masked 6-digit visual PIN boxes + hidden/direct keyboard capture */}
+                <div
+                  onClick={() => pinInputRef.current?.focus()}
+                  className="relative flex items-center justify-center gap-2 sm:gap-2.5 py-2 cursor-text"
+                >
+                  <input
+                    ref={pinInputRef}
+                    type="password"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                    aria-label="6-Digit Authentication PIN"
+                    value={adminPinInput}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                      setAuthError(null);
+                      setAdminPinInput(digits);
+                    }}
+                    className="sr-only"
+                  />
+                  {[0, 1, 2, 3, 4, 5].map((idx) => {
+                    const filled = idx < adminPinInput.length;
+                    const active = idx === adminPinInput.length;
+                    return (
+                      <div
+                        key={idx}
+                        aria-hidden="true"
+                        className={`w-11 h-12 rounded-xl border-2 flex items-center justify-center transition-all ${
+                          filled
+                            ? 'border-[#087849] bg-[#ecfdf3] dark:bg-[#173624] dark:border-[#44c783]'
+                            : active
+                            ? 'border-[#087849]/70 bg-white dark:bg-[#16241c]'
+                            : 'border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#142119]'
+                        }`}
+                      >
+                        {filled ? (
+                          <span className="w-3 h-3 rounded-full bg-[#087849] dark:bg-[#44c783]" />
+                        ) : (
+                          <span className="w-2 h-0.5 rounded-full bg-[#b6c9bc] dark:bg-[#365241]" />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Interactive Secure Numeric Keypad */}
+                <div className="grid grid-cols-3 gap-2">
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                    <button
+                      key={digit}
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => handleKeypadDigit(digit)}
+                      className="min-h-[48px] rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] hover:bg-[#e6f7ed] dark:hover:bg-[#1c3325] text-base font-bold text-[#142018] dark:text-[#e7efe9] active:scale-[0.97] transition-all"
+                    >
+                      {digit}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={handleKeypadClear}
+                    className="min-h-[48px] rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f5f7f5] dark:bg-[#14211a] text-xs font-bold text-[#526658] dark:text-[#96ab9c] hover:text-[#142018]"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => handleKeypadDigit('0')}
+                    className="min-h-[48px] rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] hover:bg-[#e6f7ed] dark:hover:bg-[#1c3325] text-base font-bold text-[#142018] dark:text-[#e7efe9] active:scale-[0.97] transition-all"
+                  >
+                    0
+                  </button>
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    aria-label="Backspace"
+                    onClick={handleKeypadBackspace}
+                    className="min-h-[48px] rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f5f7f5] dark:bg-[#14211a] text-[#526658] dark:text-[#96ab9c] hover:text-[#b91c1c] inline-flex items-center justify-center"
+                  >
+                    <Delete className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={authBusy || adminPinInput.length < 6}
+                  className="min-h-[48px] rounded-2xl bg-[#087849] hover:bg-[#06623B] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(8,120,73,0.22)] disabled:opacity-55"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  <span>{authBusy ? 'Verifying PIN...' : 'Verify'}</span>
+                </button>
+
+                <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => {
+                      setAuthError(null);
+                      setAuthNotice(null);
+                      setAdminPinInput('');
+                      setPinChallengeToken('');
+                      setAdminGateStep('login');
+                    }}
+                    className="font-semibold text-[#526658] hover:text-[#087849]"
+                  >
+                    ← Back to Admin Login
+                  </button>
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void handlePinRecovery()}
+                    className="font-semibold text-[#087849] dark:text-[#44c783] hover:underline"
+                  >
+                    Backup PIN Recovery
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* FORGOT ADMIN PASSWORD RECOVERY SCREEN */}
+            {adminGateStep === 'forgot' && (
+              <form onSubmit={(e) => void handleForgotPasswordSubmit(e)} className="flex flex-col gap-4">
+                <p className="text-xs text-[#526658] dark:text-[#96ab9c] leading-relaxed">
+                  Enter your authorized administrator email to initiate secure password recovery.
+                </p>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold">Admin Email</span>
+                  <input
+                    type="email"
+                    required
+                    value={forgotEmailInput}
+                    onChange={(e) => setForgotEmailInput(e.target.value)}
+                    placeholder="admin@example.com"
+                    className="min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="min-h-[46px] rounded-2xl bg-[#087849] text-white text-sm font-bold disabled:opacity-60"
+                >
+                  {authBusy ? 'Sending Request...' : 'Request Recovery Instructions'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError(null);
+                    setAuthNotice(null);
+                    setAdminGateStep('login');
+                  }}
+                  className="text-xs font-semibold text-[#526658] hover:text-[#087849] text-center"
+                >
+                  ← Back to Admin Login
+                </button>
+              </form>
+            )}
+
+            {/* TOKENIZED ADMIN PASSWORD RESET SCREEN */}
+            {adminGateStep === 'reset' && (
+              <form onSubmit={(e) => void handleConfirmAdminReset(e)} className="flex flex-col gap-4">
+                <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
+                  Set a strong new administrator password (8+ chars with upper, lower, digit, and symbol).
+                </p>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold">New Admin Password</span>
+                  <input
+                    type="password"
+                    required
+                    value={resetNewPwInput}
+                    onChange={(e) => setResetNewPwInput(e.target.value)}
+                    className="min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold">Confirm New Password</span>
+                  <input
+                    type="password"
+                    required
+                    value={resetConfirmPwInput}
+                    onChange={(e) => setResetConfirmPwInput(e.target.value)}
+                    className="min-h-[44px] px-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="min-h-[46px] rounded-2xl bg-[#087849] text-white text-sm font-bold disabled:opacity-60"
+                >
+                  {authBusy ? 'Saving...' : 'Update Admin Password'}
+                </button>
+              </form>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -793,6 +1068,49 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                   </strong>
                 </div>
               ))}
+            </div>
+
+            {/* Deployment & Release Versioning Metadata Card */}
+            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold inline-flex items-center gap-2">
+                  <Rocket className="w-4 h-4 text-[#087849] dark:text-[#44c783]" />
+                  <span>Release & Deployment Versioning</span>
+                </h3>
+                <SecurityBadge
+                  status={ov.deploymentStatus === 'pending' ? 'warning' : 'secure'}
+                  label={`Status: ${(ov.deploymentStatus || 'deployed').replace(/_/g, ' ').toUpperCase()}`}
+                />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#e3ede7] dark:border-[#23372b] p-3">
+                  <span className="block text-[#526658] dark:text-[#96ab9c]">Web App Version</span>
+                  <strong className="font-mono text-sm text-[#087849] dark:text-[#44c783]">
+                    v{ov.currentApplicationVersion}
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#e3ede7] dark:border-[#23372b] p-3">
+                  <span className="block text-[#526658] dark:text-[#96ab9c]">Android APK Version</span>
+                  <strong className="font-mono text-sm">
+                    v{ov.androidApkVersion || CLIENT_ANDROID_APK_VERSION}
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#e3ede7] dark:border-[#23372b] p-3">
+                  <span className="block text-[#526658] dark:text-[#96ab9c]">Previous Version</span>
+                  <strong className="font-mono text-sm">
+                    v{ov.previousApplicationVersion || CLIENT_PREVIOUS_VERSION}
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#e3ede7] dark:border-[#23372b] p-3">
+                  <span className="block text-[#526658] dark:text-[#96ab9c]">Build & Commit</span>
+                  <strong className="font-mono text-sm">
+                    #{ov.buildNumber || CLIENT_BUILD_NUMBER} · {ov.commit || CLIENT_COMMIT}
+                  </strong>
+                </div>
+              </div>
+              <p className="text-[11px] text-[#526658] dark:text-[#96ab9c]">
+                Deployment Date & Time: <strong>{formatDateTime(ov.lastUpdateDate)}</strong>
+              </p>
             </div>
 
             {/* Version, Platform & Install Channel Distribution (PWA / Android WebView / Browser) */}
@@ -1439,7 +1757,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
               className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs"
             >
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">Latest Version (SemVer)</span>
+                <span className="font-semibold">Latest Web Version (SemVer)</span>
                 <input
                   type="text"
                   required
@@ -1463,6 +1781,27 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                   className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c] font-mono"
                 />
               </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold">Android APK Version (SemVer)</span>
+                <input
+                  type="text"
+                  value={releaseForm.androidApkVersion || ''}
+                  onChange={(e) =>
+                    setReleaseForm((p) => ({ ...p, androidApkVersion: e.target.value }))
+                  }
+                  placeholder="2.0.1"
+                  className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c] font-mono"
+                />
+              </label>
+
+              <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-3 flex flex-col justify-center">
+                <span className="text-[11px] text-[#526658]">Build / Commit / Previous</span>
+                <strong className="font-mono text-xs mt-0.5">
+                  Build #{ov.buildNumber || CLIENT_BUILD_NUMBER} ({ov.commit || CLIENT_COMMIT}) · Prev v
+                  {ov.previousApplicationVersion || CLIENT_PREVIOUS_VERSION}
+                </strong>
+              </div>
 
               <label className="flex flex-col gap-1 sm:col-span-2">
                 <span className="font-semibold">Release Notes (English)</span>
@@ -1841,11 +2180,11 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                 </p>
               </div>
               <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 space-y-1">
-                <span className="text-[#526658]">Role & MFA Status</span>
+                <span className="text-[#526658]">Role & 2FA PIN Status</span>
                 <p className="text-sm font-bold">Server-Verified Administrator</p>
                 <SecurityBadge
-                  status={authStatus.mfaRequired ? 'secure' : 'warning'}
-                  label={authStatus.mfaRequired ? 'MFA Enforced' : 'MFA Recommended'}
+                  status={authStatus.pinRequired ? 'secure' : 'warning'}
+                  label={authStatus.pinRequired ? '2FA PIN Enforced' : 'PIN Recommended'}
                 />
               </div>
               <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 space-y-1">
@@ -2153,15 +2492,19 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                 </label>
 
                 <label className="flex flex-col gap-1">
-                  <span className="font-semibold">Rotate Admin MFA Security Passkey</span>
+                  <span className="font-semibold">Rotate 6-Digit Authentication PIN</span>
                   <input
                     type="password"
-                    placeholder="Leave blank to keep current MFA passkey"
+                    inputMode="numeric"
+                    maxLength={6}
+                    pattern="\d{6}"
+                    placeholder="Leave blank to keep current 6-digit PIN"
                     value={settingsForm.newMfaPasskey}
-                    onChange={(e) =>
-                      setSettingsForm((p) => ({ ...p, newMfaPasskey: e.target.value }))
-                    }
-                    className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                      setSettingsForm((p) => ({ ...p, newMfaPasskey: digits }));
+                    }}
+                    className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c] font-mono"
                   />
                 </label>
               </div>

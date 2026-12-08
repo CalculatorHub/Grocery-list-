@@ -443,6 +443,14 @@ export default function App() {
           await updateServiceWorker(true);
         }
       }
+      if ('caches' in window) {
+        const cacheKeys = await caches.keys().catch(() => []);
+        await Promise.all(
+          cacheKeys
+            .filter((key) => !key.includes('user-data'))
+            .map((key) => caches.delete(key).catch(() => false))
+        );
+      }
       window.location.reload();
     } catch {
       window.location.reload();

@@ -11,6 +11,8 @@ import {
   getAdminEmail,
   getConfiguredAdminMfaKey,
   getConfiguredAdminPassword,
+  getConfiguredAdminPasswordHash,
+  getConfiguredAdminPin,
   hashPasswordBcrypt,
   hashSecret,
   hashToken,
@@ -24,7 +26,6 @@ import {
   sanitizeText,
   validateHttpsUrl,
   validateStrongPassword,
-  verifyFirebaseGoogleIdToken,
   verifyPasswordBcrypt,
   verifySecret,
 } from './security.ts';
@@ -41,6 +42,7 @@ import {
   loadDb,
   type NotificationPrefs,
   pruneExpiredState,
+  readAuthoritativeVersionMeta,
   saveDb,
   type ServerSession,
   type ServerUser,
@@ -52,9 +54,13 @@ import {
 const PORT = Number(process.env.PORT) || 3000;
 const SESSION_COOKIE_NAME = 'mg_sid';
 const ADMIN_SESSION_COOKIE_NAME = 'mg_admin_sid';
+const ADMIN_PIN_CHALLENGE_COOKIE = 'mg_admin_pin_ch';
 const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 const REMEMBER_ME_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h max
+const ADMIN_LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
+const ADMIN_LOCKOUT_MAX_ATTEMPTS = 5;
+const ADMIN_PIN_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 interface AuthenticatedContext {
   role: 'user' | 'admin';
@@ -1352,51 +1358,31 @@ export function createApiApp(): express.Express {
   // 4. VERSION CHECK, AUTOMATIC TELEMETRY & DOWNLOAD TRACKING
   // =========================================================
   app.get('/api/version/check', (req, res) => {
-    const rawInstalled = sanitizeText(req.query.installedVersion, 24) || CLIENT_APP_VERSION;
-    const installedVersion = isValidSemver(rawInstalled) ? rawInstalled : CLIENT_APP_VERSION;
+    const fileMeta = readAuthoritativeVersionMeta();
+    const rawInstalled = sanitizeText(req.query.installedVersion, 24) || fileMeta.version;
+    const installedVersion = isValidSemver(rawInstalled) ? rawInstalled : fileMeta.version;
 
     const db = loadDb();
     const cfg = { ...db.releaseConfig };
 
-    // Read static hosted version.json if present so static & API endpoints stay consistent
-    try {
-      const candidatePaths = [
-        path.resolve(process.cwd(), 'public', 'version.json'),
-        path.resolve(process.cwd(), 'dist', 'version.json'),
-      ];
-      for (const vp of candidatePaths) {
-        if (!fs.existsSync(vp)) continue;
-        const parsed = JSON.parse(fs.readFileSync(vp, 'utf8')) as Record<string, unknown>;
-        const fileVer = typeof parsed.latestVersion === 'string' ? parsed.latestVersion.trim() : '';
-        if (
-          isValidSemver(fileVer) &&
-          (cfg.publishedBy === 'system' || compareSemver(fileVer, cfg.currentVersion) > 0)
-        ) {
-          cfg.currentVersion = fileVer;
-          if (
-            typeof parsed.minimumSupportedVersion === 'string' &&
-            isValidSemver(parsed.minimumSupportedVersion.trim())
-          ) {
-            cfg.minSupportedVersion = parsed.minimumSupportedVersion.trim();
-          }
-          if (typeof parsed.releaseNotes === 'string' && parsed.releaseNotes.trim()) {
-            cfg.releaseNotesEn = parsed.releaseNotes.trim();
-          }
-          if (typeof parsed.releaseNotesTe === 'string' && parsed.releaseNotesTe.trim()) {
-            cfg.releaseNotesTe = parsed.releaseNotesTe.trim();
-          }
-          if (typeof parsed.apkDownloadUrl === 'string' && !cfg.apkDownloadUrl) {
-            const validApk = validateHttpsUrl(parsed.apkDownloadUrl);
-            if (validApk) cfg.apkDownloadUrl = validApk;
-          }
-          if (typeof parsed.releaseDate === 'string' && parsed.releaseDate.trim()) {
-            cfg.publishedAt = parsed.releaseDate.trim();
-          }
-        }
-        break;
+    if (
+      isValidSemver(fileMeta.version) &&
+      (cfg.publishedBy === 'system' || compareSemver(fileMeta.version, cfg.currentVersion) > 0)
+    ) {
+      cfg.currentVersion = fileMeta.version;
+      cfg.previousVersion = fileMeta.previousVersion;
+      cfg.androidApkVersion = fileMeta.androidApkVersion;
+      cfg.buildNumber = fileMeta.buildNumber;
+      cfg.commit = fileMeta.commit;
+      cfg.deploymentStatus = fileMeta.deploymentStatus;
+      cfg.minSupportedVersion = fileMeta.minimumSupportedVersion;
+      if (fileMeta.releaseNotes) cfg.releaseNotesEn = fileMeta.releaseNotes;
+      if (fileMeta.releaseNotesTe) cfg.releaseNotesTe = fileMeta.releaseNotesTe;
+      if (!cfg.apkDownloadUrl && fileMeta.apkDownloadUrl) {
+        const validApk = validateHttpsUrl(fileMeta.apkDownloadUrl);
+        if (validApk) cfg.apkDownloadUrl = validApk;
       }
-    } catch {
-      // Fallback gracefully to database releaseConfig
+      if (fileMeta.releaseDate) cfg.publishedAt = fileMeta.releaseDate;
     }
 
     const updateAvailable = compareSemver(cfg.currentVersion, installedVersion) > 0;
@@ -1406,7 +1392,13 @@ export function createApiApp(): express.Express {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({
       installedVersion,
+      version: cfg.currentVersion,
       latestVersion: cfg.currentVersion,
+      previousVersion: cfg.previousVersion || fileMeta.previousVersion,
+      androidApkVersion: cfg.androidApkVersion || fileMeta.androidApkVersion,
+      buildNumber: cfg.buildNumber || fileMeta.buildNumber,
+      commit: cfg.commit || fileMeta.commit,
+      deploymentStatus: cfg.deploymentStatus || fileMeta.deploymentStatus,
       minSupportedVersion: cfg.minSupportedVersion,
       updateAvailable,
       belowMinimum,
@@ -1420,7 +1412,7 @@ export function createApiApp(): express.Express {
       releaseNotesTe: cfg.releaseNotesTe,
       updateMessage: updateAvailable
         ? `Version v${cfg.currentVersion} is available for Mana Grocery.`
-        : 'You are using the latest version.',
+        : fileMeta.updateMessage || 'You are using the latest version.',
       releaseDate: cfg.publishedAt,
       announcementTitle: cfg.announcementTitle,
       announcementBody: cfg.announcementBody,
@@ -1537,13 +1529,94 @@ export function createApiApp(): express.Express {
   });
 
   // =========================================================
-  // 5. DEDICATED ADMIN AUTH (EMAIL + PASSWORD + MFA PASSKEY)
+  // 5. TWO-STEP ADMIN AUTH (EMAIL + PASSWORD -> 6-DIGIT PIN)
   // =========================================================
+  const setPinChallengeCookie = (req: Request, res: Response, token: string): void => {
+    const secure = isHttpsRequest(req);
+    const parts = [
+      `${ADMIN_PIN_CHALLENGE_COOKIE}=${encodeURIComponent(token)}`,
+      'Path=/',
+      'HttpOnly',
+      `Max-Age=${Math.floor(ADMIN_PIN_CHALLENGE_TTL_MS / 1000)}`,
+    ];
+    if (secure) {
+      parts.push('Secure', 'SameSite=None', 'Partitioned');
+    } else {
+      parts.push('SameSite=Lax');
+    }
+    res.append('Set-Cookie', parts.join('; '));
+  };
+
+  const clearPinChallengeCookie = (req: Request, res: Response): void => {
+    const secure = isHttpsRequest(req);
+    const parts = [`${ADMIN_PIN_CHALLENGE_COOKIE}=`, 'Path=/', 'HttpOnly', 'Max-Age=0'];
+    if (secure) {
+      parts.push('Secure', 'SameSite=None', 'Partitioned');
+    } else {
+      parts.push('SameSite=Lax');
+    }
+    res.append('Set-Cookie', parts.join('; '));
+  };
+
+  const getLockoutRemainingMinutes = (db: DatabaseState): number => {
+    const now = Date.now();
+    if (db.adminLockout.lockedUntil > now) {
+      return Math.max(1, Math.ceil((db.adminLockout.lockedUntil - now) / 60000));
+    }
+    return 0;
+  };
+
+  const recordAdminFailedAttempt = (
+    db: DatabaseState,
+    opts: { email: string; reason: string; device: UserDeviceDetails; ipMasked: string }
+  ): boolean => {
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    if (!db.adminLockout.windowStartAt || now - db.adminLockout.windowStartAt > ADMIN_LOCKOUT_DURATION_MS) {
+      db.adminLockout.windowStartAt = now;
+      db.adminLockout.failedAttempts = 1;
+    } else {
+      db.adminLockout.failedAttempts += 1;
+    }
+
+    let lockedNow = false;
+    if (db.adminLockout.failedAttempts >= ADMIN_LOCKOUT_MAX_ATTEMPTS) {
+      db.adminLockout.lockedUntil = now + ADMIN_LOCKOUT_DURATION_MS;
+      lockedNow = true;
+    }
+
+    appendLoginActivity(db, {
+      id: crypto.randomUUID(),
+      userId: db.adminAccount?.id,
+      userName: db.adminAccount?.name || 'Administrator',
+      email: opts.email,
+      role: 'admin',
+      outcome: 'failed',
+      suspicious: true,
+      reason: opts.reason,
+      deviceType: opts.device.deviceType,
+      browserInfo: opts.device.browserInfo,
+      deviceLabel: opts.device.deviceInfo,
+      ipMasked: opts.ipMasked,
+      timestamp: nowIso,
+    });
+    appendSecurityEvent(db, {
+      id: crypto.randomUUID(),
+      severity: 'critical',
+      category: 'admin',
+      message: lockedNow
+        ? `Admin authentication temporarily locked for 15 minutes after repeated failures (${opts.reason}).`
+        : `Failed admin authentication attempt (${opts.reason}).`,
+      actor: opts.email || 'anonymous',
+      ipMasked: opts.ipMasked,
+      timestamp: nowIso,
+    });
+    return lockedNow;
+  };
+
   app.get('/api/admin/auth/status', (req: AuthedRequest, res) => {
     const db = loadDb();
     pruneExpiredState(db);
-    const envPw = getConfiguredAdminPassword();
-    const envMfa = getConfiguredAdminMfaKey();
     const rawToken = extractRawToken(req, 'admin');
 
     let authenticated = false;
@@ -1566,153 +1639,54 @@ export function createApiApp(): express.Express {
             id: db.adminAccount.id,
             name: db.adminAccount.name,
             email: db.adminAccount.email,
-            mfaEnabled: db.adminAccount.mfaEnabled,
+            mfaEnabled: true,
           };
         }
       }
     }
 
+    const smtpConfigured = Boolean(validateHttpsUrl(process.env.SMTP_WEBHOOK_URL));
     res.json({
       authenticated,
       adminProfile,
-      hasEnvPassword: Boolean(envPw),
-      hasEnvMfa: Boolean(envMfa),
-      needsFirstRunSetup: !envPw && !db.adminAccount,
-      mfaRequired: Boolean(envMfa) || Boolean(db.adminAccount?.mfaEnabled),
-      authorizedEmailHint: maskEmailPreview(db.adminAccount?.email || getAdminEmail()),
+      pinRequired: true,
+      smtpConfigured,
     });
   });
 
-  app.post('/api/admin/auth/setup', (req, res) => {
-    const ip = getClientIp(req);
-    const ipMasked = maskIpAddress(ip);
-    if (getConfiguredAdminPassword()) {
-      res
-        .status(400)
-        .json({ error: 'Administrator credentials are already configured in server environment.' });
-      return;
-    }
-
-    const db = loadDb();
-    pruneExpiredState(db);
-    if (db.adminAccount) {
-      res.status(409).json({ error: 'Administrator account has already been set up.' });
-      return;
-    }
-
-    const name = sanitizeText(req.body?.name, 80) || 'Primary Administrator';
-    const expectedAdminEmail = getAdminEmail();
-    const email = normalizeEmail(req.body?.email);
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const mfaPasskey = typeof req.body?.mfaPasskey === 'string' ? req.body.mfaPasskey.trim() : '';
-
-    if (!email || email !== expectedAdminEmail) {
-      appendSecurityEvent(db, {
-        id: crypto.randomUUID(),
-        severity: 'critical',
-        category: 'admin',
-        message: `Unauthorized email (${email || 'invalid'}) attempted first-run /admin setup.`,
-        actor: email || 'anonymous',
-        ipMasked,
-        timestamp: new Date().toISOString(),
-      });
-      saveDb(db);
-      res.status(403).json({
-        error: 'Only the server-configured administrator email can initialize admin credentials.',
-      });
-      return;
-    }
-
-    const pwCheck = validateStrongPassword(password);
-    if (!pwCheck.valid) {
-      res.status(400).json({ error: pwCheck.reason });
-      return;
-    }
-    if (mfaPasskey.length < 6 || mfaPasskey.length > 64) {
-      res.status(400).json({
-        error: 'MFA Security Passkey must be between 6 and 64 characters.',
-      });
-      return;
-    }
-
-    const nowIso = new Date().toISOString();
-    const { hash: passkeyHash, salt: passkeySalt } = hashSecret(mfaPasskey);
-    const adminId = `ADM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-
-    db.adminAccount = {
-      id: adminId,
-      name,
-      email,
-      passwordHash: hashPasswordBcrypt(password),
-      passkeyHash,
-      passkeySalt,
-      mfaEnabled: true,
-      sessionVersion: 1,
-      createdAt: nowIso,
-      lastLoginAt: nowIso,
-    };
-
-    const device = buildDeviceDetails(req.body, req);
-    const rawToken = createSession(db, {
-      userId: adminId,
-      role: 'admin',
-      sessionVersion: 1,
-      rememberMe: false,
-      device,
-      req,
-      res,
-    });
-
-    appendAdminAudit(db, {
-      id: crypto.randomUUID(),
-      adminId,
-      actorEmail: email,
-      actorName: name,
-      action: 'admin_first_run_setup',
-      changesMade: 'Configured initial administrator email, bcrypt password, and MFA security passkey',
-      outcome: 'success',
-      ipMasked,
-      timestamp: nowIso,
-    });
-    saveDb(db);
-
-    res.status(201).json({
-      token: rawToken,
-      adminProfile: {
-        id: adminId,
-        name,
-        email,
-        mfaEnabled: true,
-      },
-    });
-  });
-
-  app.post('/api/admin/auth/login', (req, res) => {
+  app.post('/api/admin/auth/login-step1', (req, res) => {
     const ip = getClientIp(req);
     const ipMasked = maskIpAddress(ip);
     const db = loadDb();
     pruneExpiredState(db);
 
-    if (!checkRateLimit(`admin-login:${ip}`, 10, 15 * 60 * 1000)) {
+    if (!checkRateLimit(`admin-login-step1:${ip}`, 12, 15 * 60 * 1000)) {
       appendSecurityEvent(db, {
         id: crypto.randomUUID(),
         severity: 'critical',
         category: 'rate_limit',
-        message: 'Rate limit exceeded on /admin login gate.',
+        message: 'Rate limit exceeded on admin login Step 1.',
         actor: 'admin-gate',
         ipMasked,
         timestamp: new Date().toISOString(),
       });
       saveDb(db);
-      res.status(429).json({ error: 'Too many admin login attempts. Please wait 15 minutes.' });
+      res.status(429).json({ error: 'Too many login attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const lockRemainingMin = getLockoutRemainingMinutes(db);
+    if (lockRemainingMin > 0) {
+      res.status(429).json({
+        error: `Admin access is temporarily locked due to repeated failed attempts. Try again in ${lockRemainingMin} minute(s).`,
+        locked: true,
+      });
       return;
     }
 
     const email = normalizeEmail(req.body?.email);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const mfaPasskey = typeof req.body?.mfaPasskey === 'string' ? req.body.mfaPasskey.trim() : '';
     const device = buildDeviceDetails(req.body, req);
-    const nowIso = new Date().toISOString();
 
     if (!email || !password) {
       res.status(400).json({ error: 'Administrator email and password are required.' });
@@ -1720,105 +1694,219 @@ export function createApiApp(): express.Express {
     }
 
     const envPw = getConfiguredAdminPassword();
-    const envMfa = getConfiguredAdminMfaKey();
+    const envPwHash = getConfiguredAdminPasswordHash();
+    const envPin = getConfiguredAdminPin();
     const expectedEmail = db.adminAccount?.email || getAdminEmail();
 
-    if (email !== expectedEmail) {
-      appendLoginActivity(db, {
-        id: crypto.randomUUID(),
-        userName: 'Unknown Admin',
-        email,
-        role: 'admin',
-        outcome: 'failed',
-        suspicious: true,
-        reason: 'Unauthorized email on /admin login',
-        deviceType: device.deviceType,
-        browserInfo: device.browserInfo,
-        deviceLabel: device.deviceInfo,
-        ipMasked,
-        timestamp: nowIso,
-      });
+    const hasPasswordConfigured = Boolean(envPw || envPwHash || db.adminAccount?.passwordHash);
+    const hasPinConfigured = Boolean(envPin || db.adminAccount?.passkeyHash);
+
+    if (!hasPasswordConfigured || !hasPinConfigured) {
       appendSecurityEvent(db, {
         id: crypto.randomUUID(),
         severity: 'critical',
         category: 'admin',
-        message: `Unauthorized email (${email}) attempted /admin sign-in.`,
+        message: 'Admin login attempted while ADMIN_PASSWORD or ADMIN_PIN is not configured on the server.',
         actor: email,
         ipMasked,
-        timestamp: nowIso,
-      });
-      saveDb(db);
-      res.status(403).json({ error: 'Invalid administrator credentials.' });
-      return;
-    }
-
-    let passwordValid = false;
-    if (envPw) {
-      const a = Buffer.from(password);
-      const b = Buffer.from(envPw);
-      passwordValid = a.length === b.length && crypto.timingSafeEqual(a, b);
-    } else if (db.adminAccount) {
-      passwordValid = verifyPasswordBcrypt(password, db.adminAccount.passwordHash);
-    }
-
-    let mfaValid = true;
-    if (envMfa) {
-      const a = Buffer.from(mfaPasskey);
-      const b = Buffer.from(envMfa);
-      mfaValid = a.length === b.length && crypto.timingSafeEqual(a, b);
-    } else if (db.adminAccount?.mfaEnabled && db.adminAccount.passkeyHash) {
-      mfaValid = verifySecret(mfaPasskey, db.adminAccount.passkeyHash, db.adminAccount.passkeySalt);
-    }
-
-    if (!passwordValid || !mfaValid) {
-      appendLoginActivity(db, {
-        id: crypto.randomUUID(),
-        userId: db.adminAccount?.id,
-        userName: db.adminAccount?.name || 'Administrator',
-        email,
-        role: 'admin',
-        outcome: 'failed',
-        suspicious: true,
-        reason: !passwordValid ? 'Invalid admin password' : 'Invalid admin MFA passkey',
-        deviceType: device.deviceType,
-        browserInfo: device.browserInfo,
-        deviceLabel: device.deviceInfo,
-        ipMasked,
-        timestamp: nowIso,
-      });
-      appendSecurityEvent(db, {
-        id: crypto.randomUUID(),
-        severity: 'critical',
-        category: 'admin',
-        message: `Failed admin authentication attempt (${!passwordValid ? 'password mismatch' : 'MFA passkey mismatch'}).`,
-        actor: email,
-        ipMasked,
-        timestamp: nowIso,
+        timestamp: new Date().toISOString(),
       });
       saveDb(db);
       res.status(403).json({
-        error: !passwordValid
-          ? 'Invalid administrator email or password.'
-          : 'Invalid MFA Security Passkey.',
+        error: 'Administrator authentication is not configured on this server. Configure ADMIN_EMAIL, ADMIN_PASSWORD, and ADMIN_PIN in server environment secrets.',
       });
       return;
     }
 
+    let emailMatched = false;
+    if (email.length === expectedEmail.length) {
+      emailMatched = crypto.timingSafeEqual(Buffer.from(email), Buffer.from(expectedEmail));
+    }
+
+    let passwordValid = false;
+    if (emailMatched) {
+      if (envPwHash) {
+        passwordValid = verifyPasswordBcrypt(password, envPwHash);
+      } else if (envPw) {
+        const a = Buffer.from(password);
+        const b = Buffer.from(envPw);
+        passwordValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+      } else if (db.adminAccount?.passwordHash) {
+        passwordValid = verifyPasswordBcrypt(password, db.adminAccount.passwordHash);
+      }
+    }
+
+    if (!emailMatched || !passwordValid) {
+      const lockedNow = recordAdminFailedAttempt(db, {
+        email,
+        reason: !emailMatched ? 'Unauthorized email on admin Step 1' : 'Invalid admin password on Step 1',
+        device,
+        ipMasked,
+      });
+      saveDb(db);
+      if (lockedNow) {
+        res.status(429).json({
+          error: 'Too many failed login attempts. Admin access locked for 15 minutes.',
+          locked: true,
+        });
+        return;
+      }
+      res.status(403).json({ error: 'Invalid administrator email or password.' });
+      return;
+    }
+
+    // Step 1 verified: reset failed counter and issue single-use 6-digit PIN challenge (NO session created yet)
+    db.adminLockout = { failedAttempts: 0, windowStartAt: 0, lockedUntil: 0 };
+    db.adminPinChallenges = db.adminPinChallenges.filter((c) => !c.used && c.expiresAt > Date.now()).slice(-5);
+
+    const rawChallengeToken = generateOpaqueToken();
+    const challengeHash = hashToken(rawChallengeToken);
+    const now = Date.now();
+
+    db.adminPinChallenges.push({
+      id: crypto.randomUUID(),
+      challengeHash,
+      adminEmail: expectedEmail,
+      ipMasked,
+      attempts: 0,
+      maxAttempts: ADMIN_LOCKOUT_MAX_ATTEMPTS,
+      expiresAt: now + ADMIN_PIN_CHALLENGE_TTL_MS,
+      used: false,
+      createdAt: new Date(now).toISOString(),
+    });
+    saveDb(db);
+
+    setPinChallengeCookie(req, res, rawChallengeToken);
+    res.json({
+      ok: true,
+      requiresPin: true,
+      pinLength: 6,
+      expiresInSeconds: Math.floor(ADMIN_PIN_CHALLENGE_TTL_MS / 1000),
+      challengeToken: rawChallengeToken,
+    });
+  });
+
+  app.post('/api/admin/auth/verify-pin', (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const db = loadDb();
+    pruneExpiredState(db);
+
+    if (!checkRateLimit(`admin-verify-pin:${ip}`, 15, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many PIN verification attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const lockRemainingMin = getLockoutRemainingMinutes(db);
+    if (lockRemainingMin > 0) {
+      clearPinChallengeCookie(req, res);
+      res.status(429).json({
+        error: `Admin access is temporarily locked. Try again in ${lockRemainingMin} minute(s).`,
+        locked: true,
+      });
+      return;
+    }
+
+    const cookies = parseCookies(req.headers.cookie);
+    const rawChallenge =
+      sanitizeText(req.body?.challengeToken, 256) || cookies[ADMIN_PIN_CHALLENGE_COOKIE] || '';
+    const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+    const device = buildDeviceDetails(req.body, req);
+
+    if (!rawChallenge) {
+      res.status(401).json({
+        error: 'Your authentication session expired. Please sign in with email and password again.',
+      });
+      return;
+    }
+
+    const challengeHash = hashToken(rawChallenge);
+    const challenge = db.adminPinChallenges.find(
+      (c) => c.challengeHash === challengeHash && !c.used && c.expiresAt > Date.now()
+    );
+    if (!challenge) {
+      clearPinChallengeCookie(req, res);
+      res.status(401).json({
+        error: 'Your PIN challenge expired or was already used. Please sign in again.',
+      });
+      return;
+    }
+
+    if (!pin) {
+      res.status(400).json({ error: 'Please enter your 6-digit Authentication PIN.' });
+      return;
+    }
+
+    const envPin = getConfiguredAdminPin();
+    let pinValid = false;
+
+    if (challenge.backupPinHash && challenge.backupPinSalt) {
+      pinValid = verifySecret(pin, challenge.backupPinHash, challenge.backupPinSalt);
+    }
+    if (!pinValid && db.adminAccount?.passkeyHash && db.adminAccount?.passkeySalt) {
+      pinValid = verifySecret(pin, db.adminAccount.passkeyHash, db.adminAccount.passkeySalt);
+    }
+    if (!pinValid && envPin) {
+      const a = Buffer.from(pin);
+      const b = Buffer.from(envPin);
+      pinValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+
+    if (!pinValid) {
+      challenge.attempts += 1;
+      const lockedNow = recordAdminFailedAttempt(db, {
+        email: challenge.adminEmail,
+        reason: `Invalid 2FA Authentication PIN (attempt ${challenge.attempts}/${challenge.maxAttempts})`,
+        device,
+        ipMasked,
+      });
+      const remaining = Math.max(0, challenge.maxAttempts - challenge.attempts);
+      if (challenge.attempts >= challenge.maxAttempts || lockedNow) {
+        challenge.used = true;
+        db.adminLockout.lockedUntil = Date.now() + ADMIN_LOCKOUT_DURATION_MS;
+        clearPinChallengeCookie(req, res);
+        saveDb(db);
+        res.status(429).json({
+          error: 'Too many incorrect PIN attempts. Admin access temporarily locked for 15 minutes.',
+          locked: true,
+          attemptsRemaining: 0,
+        });
+        return;
+      }
+      saveDb(db);
+      res.status(403).json({
+        error: `Incorrect Authentication PIN. ${remaining} attempt(s) remaining.`,
+        attemptsRemaining: remaining,
+      });
+      return;
+    }
+
+    // Both Step 1 (email/password) and Step 2 (PIN) succeeded
+    challenge.used = true;
+    db.adminLockout = { failedAttempts: 0, windowStartAt: 0, lockedUntil: 0 };
+    clearPinChallengeCookie(req, res);
+
+    const nowIso = new Date().toISOString();
+    const expectedEmail = challenge.adminEmail;
+
     if (!db.adminAccount) {
+      const envPw = getConfiguredAdminPassword();
+      const envPwHash = getConfiguredAdminPasswordHash();
       db.adminAccount = {
         id: `ADM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
         name: 'Primary Administrator',
         email: expectedEmail,
-        passwordHash: hashPasswordBcrypt(password),
+        passwordHash: envPwHash || hashPasswordBcrypt(envPw || generateOpaqueToken()),
         passkeyHash: '',
         passkeySalt: '',
-        mfaEnabled: Boolean(envMfa),
+        mfaEnabled: true,
         sessionVersion: 1,
         createdAt: nowIso,
         lastLoginAt: nowIso,
       };
     } else {
       db.adminAccount.lastLoginAt = nowIso;
+      db.adminAccount.mfaEnabled = true;
     }
 
     const rawToken = createSession(db, {
@@ -1850,7 +1938,7 @@ export function createApiApp(): express.Express {
       actorEmail: db.adminAccount.email,
       actorName: db.adminAccount.name,
       action: 'admin_login',
-      changesMade: 'Administrator signed in with password + MFA verification',
+      changesMade: 'Administrator signed in via Email + Password + Two-Factor Authentication PIN',
       outcome: 'success',
       ipMasked,
       timestamp: nowIso,
@@ -1858,106 +1946,250 @@ export function createApiApp(): express.Express {
     saveDb(db);
 
     res.json({
+      ok: true,
       token: rawToken,
       adminProfile: {
         id: db.adminAccount.id,
         name: db.adminAccount.name,
         email: db.adminAccount.email,
-        mfaEnabled: db.adminAccount.mfaEnabled,
+        mfaEnabled: true,
       },
     });
   });
 
-  app.post('/api/admin/auth/google', async (req, res) => {
+  app.post('/api/admin/auth/pin-recovery', async (req, res) => {
     const ip = getClientIp(req);
     const ipMasked = maskIpAddress(ip);
     const db = loadDb();
     pruneExpiredState(db);
 
-    if (!checkRateLimit(`admin-google:${ip}`, 10, 15 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
+    if (!checkRateLimit(`admin-pin-recovery:${ip}`, 3, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many PIN recovery requests. Wait 15 minutes.' });
       return;
     }
 
-    const idToken = sanitizeText(req.body?.idToken, 4096);
-    const device = buildDeviceDetails(req.body, req);
-    if (!idToken) {
-      res.status(400).json({ error: 'Google token required.' });
+    const cookies = parseCookies(req.headers.cookie);
+    const rawChallenge =
+      sanitizeText(req.body?.challengeToken, 256) || cookies[ADMIN_PIN_CHALLENGE_COOKIE] || '';
+    if (!rawChallenge) {
+      res.status(401).json({ error: 'Complete email and password verification before requesting PIN recovery.' });
       return;
     }
 
-    try {
-      const verified = await verifyFirebaseGoogleIdToken(idToken);
-      const expectedEmail = db.adminAccount?.email || getAdminEmail();
-      const nowIso = new Date().toISOString();
+    const challengeHash = hashToken(rawChallenge);
+    const challenge = db.adminPinChallenges.find(
+      (c) => c.challengeHash === challengeHash && !c.used && c.expiresAt > Date.now()
+    );
+    if (!challenge) {
+      res.status(401).json({ error: 'Your authentication challenge expired. Please sign in again.' });
+      return;
+    }
 
-      if (verified.email !== expectedEmail) {
-        appendSecurityEvent(db, {
-          id: crypto.randomUUID(),
-          severity: 'critical',
-          category: 'admin',
-          message: `Unauthorized Google SSO (${verified.email}) blocked at /admin gate.`,
-          actor: verified.email,
-          ipMasked,
-          timestamp: nowIso,
-        });
-        saveDb(db);
-        res.status(403).json({ error: 'This Google account is not authorized as administrator.' });
-        return;
-      }
-
-      if (!db.adminAccount) {
-        db.adminAccount = {
-          id: `ADM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
-          name: verified.name || 'Primary Administrator',
-          email: verified.email,
-          passwordHash: '',
-          passkeyHash: '',
-          passkeySalt: '',
-          mfaEnabled: false,
-          sessionVersion: 1,
-          createdAt: nowIso,
-          lastLoginAt: nowIso,
-        };
-      } else {
-        db.adminAccount.lastLoginAt = nowIso;
-      }
-
-      const rawToken = createSession(db, {
-        userId: db.adminAccount.id,
-        role: 'admin',
-        sessionVersion: db.adminAccount.sessionVersion,
-        rememberMe: false,
-        device,
-        req,
-        res,
-      });
-
-      appendAdminAudit(db, {
+    const smtpWebhook = validateHttpsUrl(process.env.SMTP_WEBHOOK_URL);
+    if (!smtpWebhook) {
+      appendSecurityEvent(db, {
         id: crypto.randomUUID(),
-        adminId: db.adminAccount.id,
-        actorEmail: db.adminAccount.email,
-        actorName: db.adminAccount.name,
-        action: 'admin_login_google',
-        changesMade: 'Verified Google SSO administrator login',
-        outcome: 'success',
+        severity: 'info',
+        category: 'admin',
+        message: 'Admin PIN recovery requested while SMTP_WEBHOOK_URL is not configured.',
+        actor: challenge.adminEmail,
         ipMasked,
-        timestamp: nowIso,
+        timestamp: new Date().toISOString(),
       });
       saveDb(db);
-
       res.json({
-        token: rawToken,
-        adminProfile: {
-          id: db.adminAccount.id,
-          name: db.adminAccount.name,
-          email: db.adminAccount.email,
-          mfaEnabled: db.adminAccount.mfaEnabled,
-        },
+        ok: true,
+        sent: false,
+        message:
+          'Automated email relay (SMTP_WEBHOOK_URL) is not configured. Enter your server ADMIN_PIN secret or rotate it in your hosting environment settings.',
       });
-    } catch (err) {
-      res.status(401).json({ error: err instanceof Error ? err.message : 'Google verification failed.' });
+      return;
     }
+
+    const backupPin = String(crypto.randomInt(100000, 1000000));
+    const { hash, salt } = hashSecret(backupPin);
+    challenge.backupPinHash = hash;
+    challenge.backupPinSalt = salt;
+
+    let sent = false;
+    try {
+      const resp = await fetch(smtpWebhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: challenge.adminEmail,
+          subject: 'Mana Grocery Admin — Temporary 6-Digit Backup PIN',
+          backupPin,
+          expiresInMinutes: 5,
+        }),
+      });
+      sent = resp.ok;
+    } catch {
+      sent = false;
+    }
+
+    appendSecurityEvent(db, {
+      id: crypto.randomUUID(),
+      severity: 'info',
+      category: 'admin',
+      message: sent
+        ? 'Dispatched temporary single-use 6-digit backup PIN to authorized admin email.'
+        : 'Attempted admin backup PIN dispatch via SMTP webhook (delivery failed).',
+      actor: challenge.adminEmail,
+      ipMasked,
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+
+    res.json({
+      ok: true,
+      sent,
+      message: sent
+        ? 'A single-use 6-digit backup PIN has been sent to the authorized administrator email.'
+        : 'Unable to send backup PIN via email relay. Use your configured server ADMIN_PIN.',
+    });
+  });
+
+  app.post('/api/admin/auth/forgot-password', async (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const db = loadDb();
+    pruneExpiredState(db);
+
+    if (!checkRateLimit(`admin-forgot:${ip}`, 5, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many recovery requests. Please wait 15 minutes.' });
+      return;
+    }
+
+    const email = normalizeEmail(req.body?.email);
+    if (!email) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+
+    const expectedEmail = db.adminAccount?.email || getAdminEmail();
+    const smtpWebhook = validateHttpsUrl(process.env.SMTP_WEBHOOK_URL);
+    const hasEnvPw = Boolean(getConfiguredAdminPassword() || getConfiguredAdminPasswordHash());
+
+    if (email === expectedEmail) {
+      appendSecurityEvent(db, {
+        id: crypto.randomUUID(),
+        severity: 'info',
+        category: 'admin',
+        message: 'Administrator password recovery requested.',
+        actor: expectedEmail,
+        ipMasked,
+        timestamp: new Date().toISOString(),
+      });
+
+      if (!hasEnvPw && smtpWebhook && db.adminAccount) {
+        const rawToken = generateOpaqueToken();
+        db.adminResetChallenges = db.adminResetChallenges.filter((c) => c.userId !== db.adminAccount!.id);
+        db.adminResetChallenges.push({
+          id: crypto.randomUUID(),
+          tokenHash: hashToken(rawToken),
+          userId: db.adminAccount.id,
+          email: expectedEmail,
+          expiresAt: Date.now() + 30 * 60 * 1000,
+          used: false,
+          createdAt: new Date().toISOString(),
+        });
+        const resetLink = `${getRequestOrigin(req)}/admin?adminResetToken=${encodeURIComponent(rawToken)}`;
+        try {
+          await fetch(smtpWebhook, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              to: expectedEmail,
+              name: db.adminAccount.name,
+              subject: 'Mana Grocery Admin — Password Reset Link',
+              resetLink,
+              expiresInMinutes: 30,
+            }),
+          });
+        } catch {
+          // do not leak delivery failures
+        }
+      }
+      saveDb(db);
+    }
+
+    res.json({
+      ok: true,
+      smtpConfigured: Boolean(smtpWebhook),
+      message: hasEnvPw
+        ? 'If authorized, update ADMIN_PASSWORD in your secure server environment variables or contact your system owner.'
+        : smtpWebhook
+        ? 'If authorized, a time-limited administrator recovery link has been sent via the configured email relay.'
+        : 'Automated email relay is not configured on this server. Update ADMIN_PASSWORD in server environment settings to recover admin access.',
+    });
+  });
+
+  app.post('/api/admin/auth/reset-password', (req, res) => {
+    const ip = getClientIp(req);
+    const ipMasked = maskIpAddress(ip);
+    const db = loadDb();
+    pruneExpiredState(db);
+
+    if (!checkRateLimit(`admin-reset:${ip}`, 8, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many reset attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    if (getConfiguredAdminPassword() || getConfiguredAdminPasswordHash()) {
+      res.status(400).json({
+        error: 'Administrator password is managed via server environment variables. Update ADMIN_PASSWORD there.',
+      });
+      return;
+    }
+
+    const token = sanitizeText(req.body?.token, 256);
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    const confirmPassword =
+      typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : '';
+
+    if (!token) {
+      res.status(400).json({ error: 'Reset token is required.' });
+      return;
+    }
+    const pwCheck = validateStrongPassword(newPassword);
+    if (!pwCheck.valid) {
+      res.status(400).json({ error: pwCheck.reason });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      res.status(400).json({ error: 'Passwords do not match.' });
+      return;
+    }
+
+    const tokenHash = hashToken(token);
+    const challenge = db.adminResetChallenges.find(
+      (c) => c.tokenHash === tokenHash && !c.used && c.expiresAt > Date.now()
+    );
+    if (!challenge || !db.adminAccount || db.adminAccount.id !== challenge.userId) {
+      res.status(400).json({ error: 'Admin password reset link is invalid or expired.' });
+      return;
+    }
+
+    challenge.used = true;
+    db.adminAccount.passwordHash = hashPasswordBcrypt(newPassword);
+    db.adminAccount.sessionVersion += 1;
+    db.sessions = db.sessions.filter((s) => s.role !== 'admin');
+
+    appendAdminAudit(db, {
+      id: crypto.randomUUID(),
+      adminId: db.adminAccount.id,
+      actorEmail: db.adminAccount.email,
+      actorName: db.adminAccount.name,
+      action: 'admin_password_reset',
+      changesMade: 'Administrator password rotated via verified recovery token',
+      outcome: 'success',
+      ipMasked,
+      timestamp: new Date().toISOString(),
+    });
+    saveDb(db);
+
+    res.json({ ok: true, message: 'Administrator password updated. Sign in with your new password and PIN.' });
   });
 
   app.post('/api/admin/auth/logout', requireAdmin, (req: AuthedRequest, res) => {
@@ -1977,6 +2209,7 @@ export function createApiApp(): express.Express {
     });
     saveDb(db);
     clearSessionCookie(req, res, 'admin');
+    clearPinChallengeCookie(req, res);
     res.json({ ok: true });
   });
 
@@ -2212,9 +2445,11 @@ export function createApiApp(): express.Express {
         name: 'ADMIN_PASSWORD',
         description: 'Environment-configured administrator gate password',
         scope: 'env',
-        configured: Boolean(getConfiguredAdminPassword()),
+        configured: Boolean(getConfiguredAdminPassword() || getConfiguredAdminPasswordHash()),
         maskedPreview: getConfiguredAdminPassword()
           ? maskSecretValue(getConfiguredAdminPassword())
+          : getConfiguredAdminPasswordHash()
+          ? '•••••••• (Bcrypt Env Hash)'
           : db.adminAccount?.passwordHash
           ? '•••••••• (Bcrypt Store)'
           : 'Not Configured',
@@ -2223,15 +2458,15 @@ export function createApiApp(): express.Express {
         rotationCount: 0,
       },
       {
-        id: 'env-admin-mfa',
-        name: 'ADMIN_MFA_KEY',
-        description: 'Administrator MFA security passkey override',
+        id: 'env-admin-pin',
+        name: 'ADMIN_PIN / ADMIN_MFA_KEY',
+        description: 'Two-factor 6-digit authentication PIN for Admin login',
         scope: 'env',
-        configured: Boolean(getConfiguredAdminMfaKey()),
-        maskedPreview: getConfiguredAdminMfaKey()
-          ? maskSecretValue(getConfiguredAdminMfaKey())
-          : db.adminAccount?.mfaEnabled
-          ? '•••••••• (Stored MFA)'
+        configured: Boolean(getConfiguredAdminPin()),
+        maskedPreview: getConfiguredAdminPin()
+          ? maskSecretValue(getConfiguredAdminPin())
+          : db.adminAccount?.passkeyHash
+          ? '•••••• (Stored PIN)'
           : 'Not Configured',
         lastRotatedAt: '',
         lastAccessedAt: '',
@@ -2301,6 +2536,12 @@ export function createApiApp(): express.Express {
       rotationCount: s.rotationCount,
     }));
 
+    const fileMeta = readAuthoritativeVersionMeta();
+    const effectiveLatestVersion =
+      cfg.publishedBy === 'system' || compareSemver(fileMeta.version, cfg.currentVersion) > 0
+        ? fileMeta.version
+        : cfg.currentVersion;
+
     res.json({
       overview: {
         totalUsers: normalUsers.length,
@@ -2315,12 +2556,17 @@ export function createApiApp(): express.Express {
         usersOnLatestVersion,
         usersRequiringUpdates,
         usersOnUnsupportedVersion,
-        currentApplicationVersion: CLIENT_APP_VERSION,
-        latestAvailableVersion: cfg.currentVersion,
+        currentApplicationVersion: fileMeta.version || CLIENT_APP_VERSION,
+        previousApplicationVersion: cfg.previousVersion || fileMeta.previousVersion,
+        latestAvailableVersion: effectiveLatestVersion,
+        androidApkVersion: cfg.androidApkVersion || fileMeta.androidApkVersion,
+        buildNumber: cfg.buildNumber || fileMeta.buildNumber,
+        commit: cfg.commit || fileMeta.commit,
+        deploymentStatus: cfg.deploymentStatus || fileMeta.deploymentStatus,
         minSupportedVersion: cfg.minSupportedVersion,
         overallSecurityStatus,
         overallSecurityLabel,
-        lastUpdateDate: cfg.publishedAt,
+        lastUpdateDate: cfg.publishedAt || fileMeta.releaseDate,
         failedLoginsCount,
         criticalSecurityAlertsCount: criticalEventsCount,
       },
@@ -2337,7 +2583,15 @@ export function createApiApp(): express.Express {
       securityChecks,
       securityEvents: db.securityEvents.slice(0, 150),
       secrets: [...envSecrets, ...vaultSecrets],
-      releaseConfig: cfg,
+      releaseConfig: {
+        ...cfg,
+        currentVersion: effectiveLatestVersion,
+        previousVersion: cfg.previousVersion || fileMeta.previousVersion,
+        androidApkVersion: cfg.androidApkVersion || fileMeta.androidApkVersion,
+        buildNumber: cfg.buildNumber || fileMeta.buildNumber,
+        commit: cfg.commit || fileMeta.commit,
+        deploymentStatus: cfg.deploymentStatus || fileMeta.deploymentStatus,
+      },
       notificationsFeed: db.notificationsFeed,
       notificationChannelStatus: {
         inAppBanner: true,
@@ -2652,6 +2906,7 @@ export function createApiApp(): express.Express {
   app.put('/api/admin/releases', requireAdmin, (req: AuthedRequest, res) => {
     const currentVersion = sanitizeText(req.body?.currentVersion, 24);
     const minSupportedVersion = sanitizeText(req.body?.minSupportedVersion, 24);
+    const androidApkRaw = sanitizeText(req.body?.androidApkVersion, 24);
     const isMandatory = Boolean(req.body?.isMandatory);
     const mandatoryReason = sanitizeText(req.body?.mandatoryReason, 300);
     const releaseNotesEn = sanitizeText(req.body?.releaseNotesEn, 1000);
@@ -2666,6 +2921,10 @@ export function createApiApp(): express.Express {
 
     if (!isValidSemver(currentVersion) || !isValidSemver(minSupportedVersion)) {
       res.status(400).json({ error: 'Versions must use SemVer format (e.g., 2.2.0).' });
+      return;
+    }
+    if (androidApkRaw && !isValidSemver(androidApkRaw)) {
+      res.status(400).json({ error: 'Android APK version must use SemVer format (e.g., 2.0.1).' });
       return;
     }
     if (compareSemver(minSupportedVersion, currentVersion) > 0) {
@@ -2689,8 +2948,19 @@ export function createApiApp(): express.Express {
 
     const db = loadDb();
     const nowIso = new Date().toISOString();
+    const prev = db.releaseConfig;
+    const previousVersion =
+      compareSemver(currentVersion, prev.currentVersion) !== 0
+        ? prev.currentVersion
+        : prev.previousVersion || '2.0.0';
+
     db.releaseConfig = {
       currentVersion,
+      previousVersion,
+      androidApkVersion: androidApkRaw || prev.androidApkVersion || '2.0.1',
+      buildNumber: (prev.buildNumber || 1) + 1,
+      commit: prev.commit || 'manual',
+      deploymentStatus: 'custom_release',
       minSupportedVersion,
       isMandatory,
       mandatoryReason,
@@ -2727,7 +2997,7 @@ export function createApiApp(): express.Express {
       actorEmail: req.authCtx!.actorEmail,
       actorName: req.authCtx!.actorName,
       action: 'publish_release',
-      changesMade: `Published v${currentVersion} (${isMandatory ? 'Mandatory' : 'Optional'}, min v${minSupportedVersion})`,
+      changesMade: `Published v${currentVersion} (APK v${db.releaseConfig.androidApkVersion}, min v${minSupportedVersion}, ${isMandatory ? 'Mandatory' : 'Optional'})`,
       outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: nowIso,
@@ -2890,14 +3160,20 @@ export function createApiApp(): express.Express {
       db.systemSettings.enableUsageTelemetry = req.body.enableUsageTelemetry;
     }
 
-    if (typeof req.body?.newMfaPasskey === 'string' && req.body.newMfaPasskey.trim()) {
-      const mfaVal = req.body.newMfaPasskey.trim();
-      if (mfaVal.length < 6 || mfaVal.length > 64) {
-        res.status(400).json({ error: 'MFA Security Passkey must be 6–64 characters.' });
+    const rawNewPin =
+      typeof req.body?.newMfaPasskey === 'string'
+        ? req.body.newMfaPasskey.trim()
+        : typeof req.body?.newAdminPin === 'string'
+        ? req.body.newAdminPin.trim()
+        : '';
+
+    if (rawNewPin) {
+      if (!/^\d{6}$/.test(rawNewPin)) {
+        res.status(400).json({ error: 'Authentication PIN must be exactly 6 digits.' });
         return;
       }
       if (db.adminAccount) {
-        const { hash, salt } = hashSecret(mfaVal);
+        const { hash, salt } = hashSecret(rawNewPin);
         db.adminAccount.passkeyHash = hash;
         db.adminAccount.passkeySalt = salt;
         db.adminAccount.mfaEnabled = true;
@@ -2910,7 +3186,7 @@ export function createApiApp(): express.Express {
       actorEmail: req.authCtx!.actorEmail,
       actorName: req.authCtx!.actorName,
       action: 'settings_updated',
-      changesMade: `Updated session/security settings (user idle ${db.systemSettings.userSessionTimeoutMinutes}m, admin idle ${db.systemSettings.adminSessionTimeoutMinutes}m, rate limit ${db.systemSettings.rateLimitMaxPerWindow}/15m)`,
+      changesMade: `${rawNewPin ? 'Rotated 6-digit Authentication PIN & updated ' : 'Updated '}session/security settings (user idle ${db.systemSettings.userSessionTimeoutMinutes}m, admin idle ${db.systemSettings.adminSessionTimeoutMinutes}m, rate limit ${db.systemSettings.rateLimitMaxPerWindow}/15m)`,
       outcome: 'success',
       ipMasked: maskIpAddress(getClientIp(req)),
       timestamp: new Date().toISOString(),

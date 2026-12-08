@@ -1,9 +1,15 @@
 {
+  "version": "2.1.0",
   "latestVersion": "2.1.0",
+  "previousVersion": "2.0.0",
   "minimumSupportedVersion": "2.0.0",
-  "releaseNotes": "Simplified User Profile, real Logout & session cleanup, live Vercel version checks, and Android WebView & PWA update handling.",
-  "releaseNotesTe": "సరళమైన యూజర్ ప్రొఫైల్, సురక్షితమైన లాగ్ అవుట్, లైవ్ వెర్షన్ తనిఖీ మరియు అప్‌డేట్ సపోర్ట్.",
+  "androidApkVersion": "2.0.1",
+  "buildNumber": 1,
+  "commit": "initial",
+  "releaseDate": "2026-12-08T12:00:00.000Z",
+  "deploymentStatus": "deployed",
+  "releaseNotes": "Two-step Admin login with 6-digit Authentication PIN, automatic version management, simplified User Profile, and live PWA & WebView updates.",
+  "releaseNotesTe": "రెండు-దశల అడ్మిన్ లాగిన్ (6-అంకెల PIN), ఆటోమేటిక్ వెర్షన్ మేనేజ్‌మెంట్ మరియు లైవ్ అప్‌డేట్ సపోర్ట్.",
   "apkDownloadUrl": "",
-  "updateMessage": "You are using the latest version of Mana Grocery.",
-  "releaseDate": "2026-12-08"
+  "updateMessage": "You are using the latest version of Mana Grocery."
 }

@@ -47,6 +47,8 @@ import {
 } from '../services/pushNotifications';
 import {
   CLIENT_APP_VERSION,
+  CLIENT_BUILD_NUMBER,
+  CLIENT_COMMIT,
   NotificationPrefs,
   UserAccountProfile,
   VersionCheckResult,
@@ -633,6 +635,13 @@ export function ProfileView({
                 ? `v${versionInfo.latestVersion}`
                 : '—'}
             </strong>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#526658] dark:text-[#96AB9C]">Build & commit:</span>
+            <span className="font-mono text-[#425749] dark:text-[#B2C7B9]">
+              #{versionInfo?.buildNumber || CLIENT_BUILD_NUMBER} ·{' '}
+              {versionInfo?.commit || CLIENT_COMMIT}
+            </span>
           </div>
           {versionInfo?.releaseDate && !isError && (
             <div className="flex items-center justify-between gap-2">

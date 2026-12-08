@@ -7,10 +7,51 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 import pkg from './package.json' with { type: 'json' };
 
+function readAuthoritativeVersionMeta() {
+  try {
+    const versionJsonPath = path.resolve(import.meta.dirname, 'public', 'version.json');
+    if (fs.existsSync(versionJsonPath)) {
+      const parsed = JSON.parse(fs.readFileSync(versionJsonPath, 'utf8')) as Record<string, unknown>;
+      return {
+        version:
+          typeof parsed.version === 'string' && parsed.version
+            ? parsed.version
+            : typeof parsed.latestVersion === 'string' && parsed.latestVersion
+            ? parsed.latestVersion
+            : pkg.version || '2.1.0',
+        previousVersion:
+          typeof parsed.previousVersion === 'string' ? parsed.previousVersion : '2.0.0',
+        androidApkVersion:
+          typeof parsed.androidApkVersion === 'string' ? parsed.androidApkVersion : '2.0.1',
+        buildNumber: Number(parsed.buildNumber) || 1,
+        commit: typeof parsed.commit === 'string' ? parsed.commit : 'local',
+        releaseDate:
+          typeof parsed.releaseDate === 'string' ? parsed.releaseDate : new Date().toISOString(),
+      };
+    }
+  } catch {
+    // fallback to package.json
+  }
+  return {
+    version: pkg.version || '2.1.0',
+    previousVersion: '2.0.0',
+    androidApkVersion: '2.0.1',
+    buildNumber: 1,
+    commit: 'local',
+    releaseDate: new Date().toISOString(),
+  };
+}
+
 export default defineConfig(() => {
+  const versionMeta = readAuthoritativeVersionMeta();
   return {
     define: {
-      'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version || '2.1.0'),
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(versionMeta.version),
+      'import.meta.env.VITE_APP_PREVIOUS_VERSION': JSON.stringify(versionMeta.previousVersion),
+      'import.meta.env.VITE_ANDROID_APK_VERSION': JSON.stringify(versionMeta.androidApkVersion),
+      'import.meta.env.VITE_APP_BUILD_NUMBER': JSON.stringify(String(versionMeta.buildNumber)),
+      'import.meta.env.VITE_APP_COMMIT': JSON.stringify(versionMeta.commit),
+      'import.meta.env.VITE_APP_RELEASE_DATE': JSON.stringify(versionMeta.releaseDate),
     },
     plugins: [
       react(),

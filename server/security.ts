@@ -28,8 +28,20 @@ export function getConfiguredAdminPassword(): string {
   );
 }
 
+export function getConfiguredAdminPasswordHash(): string {
+  return process.env.ADMIN_PASSWORD_HASH?.trim() || '';
+}
+
+export function getConfiguredAdminPin(): string {
+  return (
+    process.env.ADMIN_PIN?.trim() ||
+    process.env.ADMIN_MFA_KEY?.trim() ||
+    ''
+  );
+}
+
 export function getConfiguredAdminMfaKey(): string {
-  return process.env.ADMIN_MFA_KEY?.trim() || '';
+  return getConfiguredAdminPin();
 }
 
 export function hashPasswordBcrypt(plain: string): string {
