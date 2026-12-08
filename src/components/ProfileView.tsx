@@ -1,10 +1,13 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Bell,
-  Calendar,
   Camera,
   CheckCircle2,
+  ChevronRight,
+  Download,
   Eye,
   EyeOff,
   FileText,
@@ -15,9 +18,9 @@ import {
   LogIn,
   LogOut,
   Mail,
-  MonitorSmartphone,
   Moon,
   RefreshCw,
+  Settings,
   Shield,
   ShieldCheck,
   ShoppingBag,
@@ -32,20 +35,25 @@ import {
   deleteAccount,
   fetchAllUserCloudLists,
   loginUser,
-  logoutAllDevices,
-  logoutCurrentSession,
   registerUser,
+  reportAppDownload,
   requestPasswordReset,
   updateUserProfile,
 } from '../services/apiClient';
-import { requestBrowserNotificationPermission } from '../services/pushNotifications';
+import {
+  getNotificationPermissionState,
+  isPushNotificationActuallyActive,
+  requestBrowserNotificationPermission,
+} from '../services/pushNotifications';
 import {
   CLIENT_APP_VERSION,
   NotificationPrefs,
   UserAccountProfile,
   VersionCheckResult,
+  VersionCheckStatus,
 } from '../types/appSecurity';
 import { GroceryItem, LanguageCode } from '../types/grocery';
+import { detectClientDeviceDetails, getOrCreateDeviceId } from '../utils/deviceDetection';
 import {
   formatMonthLabel,
   listLocalMonthSummaries,
@@ -58,10 +66,15 @@ interface ProfileViewProps {
   isDark: boolean;
   user: UserAccountProfile | null;
   versionInfo: VersionCheckResult | null;
+  versionCheckStatus: VersionCheckStatus;
+  versionCheckError: string | null;
+  isUpdatingApp: boolean;
+  swNeedRefresh: boolean;
   notificationPrefs: NotificationPrefs;
   resetToken: string | null;
   onClearResetToken: () => void;
   onUserChanged: (user: UserAccountProfile | null) => void;
+  onLogoutUser: () => Promise<void>;
   onPrefsChanged: (prefs: NotificationPrefs) => void;
   onOpenMonthInList: (monthKey: string) => void;
   onToggleLang: () => void;
@@ -73,7 +86,14 @@ interface ProfileViewProps {
 }
 
 type AuthScreenMode = 'login' | 'register' | 'forgot' | 'reset';
-type ProfileSubTab = 'overview' | 'lists' | 'history' | 'edit' | 'password' | 'privacy';
+type ProfileSubTab =
+  | 'overview'
+  | 'lists'
+  | 'history'
+  | 'edit'
+  | 'password'
+  | 'privacy'
+  | 'account_settings';
 
 function getPasswordChecks(pw: string) {
   return {
@@ -90,10 +110,15 @@ export function ProfileView({
   isDark,
   user,
   versionInfo,
+  versionCheckStatus,
+  versionCheckError,
+  isUpdatingApp,
+  swNeedRefresh,
   notificationPrefs,
   resetToken,
   onClearResetToken,
   onUserChanged,
+  onLogoutUser,
   onPrefsChanged,
   onOpenMonthInList,
   onToggleLang,
@@ -119,7 +144,6 @@ export function ProfileView({
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotResult, setForgotResult] = useState<{
     message: string;
-    previewResetLink?: string;
   } | null>(null);
 
   const [activeResetToken, setActiveResetToken] = useState(resetToken || '');
@@ -136,8 +160,16 @@ export function ProfileView({
   const [confirmNewPw, setConfirmNewPw] = useState('');
   const [showChangePw, setShowChangePw] = useState(false);
 
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [logoutBusy, setLogoutBusy] = useState(false);
+
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
+
+  const [pushPermState, setPushPermState] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermissionState()
+  );
 
   const [cloudLists, setCloudLists] = useState<
     Record<string, { items: GroceryItem[]; monthlyBudget: number; updatedAt: string }>
@@ -331,7 +363,6 @@ export function ProfileView({
       const res = await requestPasswordReset(forgotEmail.trim());
       setForgotResult({
         message: res.message,
-        previewResetLink: res.previewResetLink,
       });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to send reset link.');
@@ -437,41 +468,81 @@ export function ProfileView({
   };
 
   const handleTogglePref = async (key: keyof NotificationPrefs) => {
-    const nextPrefs = { ...notificationPrefs, [key]: !notificationPrefs[key] };
-    if (key === 'pushEnabled' && nextPrefs.pushEnabled) {
-      const perm = await requestBrowserNotificationPermission();
-      if (perm !== 'granted') {
-        onNotify('Browser notification permission was not granted.');
-        return;
+    setErrorMsg(null);
+    const nextValue = key === 'pushEnabled' ? !pushActuallyActive : !notificationPrefs[key];
+    const nextPrefs = { ...notificationPrefs, [key]: nextValue };
+
+    if (key === 'pushEnabled') {
+      const currentSupport = getNotificationPermissionState();
+      setPushPermState(currentSupport);
+      if (nextPrefs.pushEnabled) {
+        if (currentSupport === 'unsupported') {
+          onPrefsChanged({ ...notificationPrefs, pushEnabled: false });
+          setErrorMsg('Browser push notifications are not supported on this device or WebView.');
+          return;
+        }
+        if (currentSupport === 'denied') {
+          onPrefsChanged({ ...notificationPrefs, pushEnabled: false });
+          setErrorMsg(
+            'Push notifications are blocked in your browser settings. Enable notification permissions to use push alerts.'
+          );
+          return;
+        }
+        const perm = await requestBrowserNotificationPermission();
+        setPushPermState(perm);
+        if (perm !== 'granted') {
+          onPrefsChanged({ ...notificationPrefs, pushEnabled: false });
+          setErrorMsg(
+            perm === 'unsupported'
+              ? 'Push notifications are not supported on this device.'
+              : 'Notification permission was not granted.'
+          );
+          return;
+        }
       }
     }
+
+    const prevPrefs = notificationPrefs;
     onPrefsChanged(nextPrefs);
     if (user) {
-      void updateUserProfile({ notificationPrefs: nextPrefs })
-        .then((res) => onUserChanged(res.user))
-        .catch(() => {});
+      try {
+        const res = await updateUserProfile({ notificationPrefs: nextPrefs });
+        onUserChanged(res.user);
+        onNotify(lang === 'te' ? 'సెట్టింగులు సేవ్ అయ్యాయి' : 'Preferences updated');
+      } catch (err) {
+        onPrefsChanged(prevPrefs);
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to save preference right now.');
+      }
     }
   };
 
-  const handleLogout = async () => {
-    setBusy(true);
+  const handleConfirmLogout = async () => {
+    setLogoutError(null);
+    setLogoutBusy(true);
     try {
-      await logoutCurrentSession();
-      onUserChanged(null);
-      onNotify(lang === 'te' ? 'లాగ్ అవుట్ పూర్తయింది' : 'Logged out');
+      await onLogoutUser();
+      setConfirmLogoutOpen(false);
+      setSubTab('overview');
+      setAuthMode('login');
+      setCloudLists({});
+      setEditName('');
+      setEditAvatarUrl('');
+      setCurPw('');
+      setNewPw('');
+      setConfirmNewPw('');
+      setDeletePassword('');
+      setConfirmDeleteOpen(false);
+      setErrorMsg(null);
+      setSuccessMsg(null);
+      onNotify(lang === 'te' ? 'లాగ్ అవుట్ పూర్తయింది' : 'Logged out successfully.');
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Logout failed. Please check your connection and try again.';
+      setLogoutError(message);
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleLogoutAll = async () => {
-    setBusy(true);
-    try {
-      await logoutAllDevices();
-      onUserChanged(null);
-      onNotify('Logged out from all active devices');
-    } finally {
-      setBusy(false);
+      setLogoutBusy(false);
     }
   };
 
@@ -482,6 +553,8 @@ export function ProfileView({
     try {
       await deleteAccount(deletePassword);
       onUserChanged(null);
+      setSubTab('overview');
+      setAuthMode('login');
       setConfirmDeleteOpen(false);
       setDeletePassword('');
       onNotify('Your account and personal lists were permanently deleted.');
@@ -490,6 +563,187 @@ export function ProfileView({
     } finally {
       setBusy(false);
     }
+  };
+
+  const deviceDetails = useMemo(() => detectClientDeviceDetails(), []);
+  const isAndroidWebView = deviceDetails.installStatus === 'Android WebView';
+  const effectiveUpdateAvailable = Boolean(versionInfo?.updateAvailable || swNeedRefresh);
+  const pushActuallyActive = isPushNotificationActuallyActive(notificationPrefs.pushEnabled);
+
+  const renderUpdatesCard = () => {
+    const isChecking = versionCheckStatus === 'checking';
+    const isError = versionCheckStatus === 'error';
+    const hasUpdate = versionCheckStatus === 'update_available' || swNeedRefresh;
+    const isUpToDate = versionCheckStatus === 'up_to_date' && !swNeedRefresh;
+
+    const statusBadge = isChecking
+      ? {
+          text: 'Checking...',
+          cls: 'bg-[#FEF3C7] text-[#92400E] dark:bg-[#3A2D11] dark:text-[#FCD34D]',
+        }
+      : isError
+      ? {
+          text: 'Check Failed',
+          cls: 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-[#421818] dark:text-[#FCA5A5]',
+        }
+      : hasUpdate
+      ? {
+          text: 'Update Available',
+          cls: 'bg-[#FEF3C7] text-[#B45309] dark:bg-[#3A2D11] dark:text-[#FCD34D]',
+        }
+      : isUpToDate
+      ? {
+          text: 'Up to date',
+          cls: 'bg-[#DCFCE7] text-[#087849] dark:bg-[#193827] dark:text-[#44C783]',
+        }
+      : {
+          text: 'Not Checked',
+          cls: 'bg-[#EEF3EF] text-[#526658] dark:bg-[#1B2C22] dark:text-[#96AB9C]',
+        };
+
+    return (
+      <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-4 sm:p-5 flex flex-col gap-3 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9]">
+              {lang === 'te' ? 'యాప్ అప్‌డేట్లు (Application Updates)' : 'Application Updates'}
+            </h3>
+            <p className="text-[11px] text-[#526658] dark:text-[#96AB9C]">Mana Grocery</p>
+          </div>
+          <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${statusBadge.cls}`}>
+            {statusBadge.text}
+          </span>
+        </div>
+
+        <div className="rounded-xl bg-[#F7FAF8] dark:bg-[#15241C] border border-[#E3EDE7] dark:border-[#23372B] p-3 text-xs space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#526658] dark:text-[#96AB9C]">Installed version:</span>
+            <strong className="font-mono text-[#17251E] dark:text-[#E7EFE9]">
+              v{CLIENT_APP_VERSION}
+            </strong>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#526658] dark:text-[#96AB9C]">Latest version:</span>
+            <strong className="font-mono text-[#087849] dark:text-[#44C783]">
+              {isChecking
+                ? 'Checking...'
+                : isError
+                ? 'Unavailable'
+                : versionInfo?.latestVersion
+                ? `v${versionInfo.latestVersion}`
+                : '—'}
+            </strong>
+          </div>
+          {versionInfo?.releaseDate && !isError && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#526658] dark:text-[#96AB9C]">Release date:</span>
+              <span className="text-[#425749] dark:text-[#B2C7B9]">
+                {versionInfo.releaseDate.slice(0, 10)}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {isChecking && (
+          <p className="text-xs text-[#92400E] dark:text-[#FCD34D] font-medium">
+            Checking for updates...
+          </p>
+        )}
+
+        {isUpToDate && (
+          <p className="text-xs text-[#087849] dark:text-[#44C783] font-medium">
+            You are using the latest version.
+          </p>
+        )}
+
+        {isError && (
+          <div className="rounded-xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-3 text-xs text-[#B91C1C] dark:text-[#FCA5A5] flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{versionCheckError || 'Update check failed. Please try again.'}</span>
+          </div>
+        )}
+
+        {hasUpdate && (
+          <div className="rounded-xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3 space-y-2 text-xs">
+            <p className="font-bold text-[#087849] dark:text-[#44C783]">
+              New version available{versionInfo?.latestVersion ? ` (v${versionInfo.latestVersion})` : ''}.
+            </p>
+            {(versionInfo?.releaseNotesEn || versionInfo?.releaseNotesTe) && (
+              <p className="text-[#425749] dark:text-[#B2C7B9] leading-relaxed">
+                {lang === 'te' && versionInfo.releaseNotesTe
+                  ? versionInfo.releaseNotesTe
+                  : versionInfo.releaseNotesEn}
+              </p>
+            )}
+            {isAndroidWebView && (
+              <div className="rounded-lg bg-white/80 dark:bg-[#172B20] border border-[#CDE6D5] dark:border-[#284F39] p-2.5 text-[11px] text-[#425749] dark:text-[#B2C7B9] space-y-1">
+                <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                  Android APK Update Instructions:
+                </p>
+                {versionInfo?.apkDownloadUrl ? (
+                  <ol className="list-decimal list-inside space-y-0.5">
+                    <li>Tap Update Now below to download the new APK file.</li>
+                    <li>Open the downloaded APK and allow installation if prompted.</li>
+                    <li>Web updates refresh screens automatically; APK updates require reinstalling the APK.</li>
+                  </ol>
+                ) : (
+                  <p>
+                    Web improvements load automatically when refreshed. A new standalone APK file has not been published yet for direct download.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={isChecking || isUpdatingApp}
+            onClick={() => void onCheckUpdates()}
+            className="min-h-[42px] px-4 rounded-xl border border-[#B7E7CA] dark:border-[#2A593F] bg-[#F7FAF8] dark:bg-[#15241C] text-xs font-semibold text-[#087849] dark:text-[#44C783] inline-flex items-center justify-center gap-1.5 hover:bg-[#E6F7ED] dark:hover:bg-[#1B3325] disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />
+            <span>
+              {isChecking
+                ? 'Checking...'
+                : isError
+                ? 'Retry Update Check'
+                : 'Check for Updates'}
+            </span>
+          </button>
+
+          {effectiveUpdateAvailable && (!isAndroidWebView || Boolean(versionInfo?.apkDownloadUrl) || swNeedRefresh) && (
+            isAndroidWebView && versionInfo?.apkDownloadUrl ? (
+              <a
+                href={versionInfo.apkDownloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  void reportAppDownload(getOrCreateDeviceId(), 'apk', CLIENT_APP_VERSION).catch(
+                    () => {}
+                  );
+                }}
+                className="min-h-[42px] px-4 rounded-xl bg-[#087849] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Update Now (APK)</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled={isUpdatingApp}
+                onClick={() => void onUpdateAppNow()}
+                className="min-h-[42px] px-4 rounded-xl bg-[#087849] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingApp ? 'animate-spin' : ''}`} />
+                <span>{isUpdatingApp ? 'Updating...' : 'Update Now'}</span>
+              </button>
+            )
+          )}
+        </div>
+      </div>
+    );
   };
 
   // =========================================================
@@ -862,28 +1116,8 @@ export function ProfileView({
                 </button>
 
                 {forgotResult && (
-                  <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3.5 space-y-2 text-xs text-[#087849] dark:text-[#44C783]">
+                  <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3.5 text-xs text-[#087849] dark:text-[#44C783]">
                     <p>{forgotResult.message}</p>
-                    {forgotResult.previewResetLink && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          try {
-                            const parsed = new URL(forgotResult.previewResetLink!);
-                            const tok = parsed.searchParams.get('resetToken') || '';
-                            setActiveResetToken(tok);
-                            setAuthMode('reset');
-                            setErrorMsg(null);
-                          } catch {
-                            // ignore
-                          }
-                        }}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-[#087849] text-white font-semibold inline-flex items-center gap-1.5"
-                      >
-                        <KeyRound className="w-3.5 h-3.5" />
-                        <span>Open Secure Password Reset Form</span>
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -1007,32 +1241,11 @@ export function ProfileView({
                 {lang === 'te' ? 'తాజా సరుకులు · ఆనందమైన ఇల్లు' : 'Fresh Groceries · Happy Home'}
               </span>
             </div>
-            <span className="font-mono text-[11px] bg-white/15 px-2.5 py-1 rounded-lg">
-              v{CLIENT_APP_VERSION}
-            </span>
           </div>
         </div>
 
-        {/* App Version & Check Updates Card for Guests */}
-        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-4 flex items-center justify-between gap-3 text-xs shadow-xs">
-          <div>
-            <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
-              Mana Grocery Application Version
-            </p>
-            <p className="text-[#526658] dark:text-[#96AB9C] mt-0.5 font-mono">
-              Installed: v{CLIENT_APP_VERSION} · Latest: v
-              {versionInfo?.latestVersion || CLIENT_APP_VERSION}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void onCheckUpdates()}
-            className="min-h-[40px] px-3.5 rounded-xl border border-[#B7E7CA] dark:border-[#2A593F] bg-[#E6F7ED] dark:bg-[#17281E] text-[#087849] dark:text-[#44C783] font-semibold inline-flex items-center gap-1.5 hover:opacity-95"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Check Updates</span>
-          </button>
-        </div>
+        {/* Single Application Updates Card for Guests */}
+        {renderUpdatesCard()}
 
         {/* Profile Settings & Separated Admin Access Option */}
         <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-4 flex flex-col gap-3 text-xs shadow-xs">
@@ -1100,98 +1313,61 @@ export function ProfileView({
     .join('');
 
   return (
-    <section className="flex flex-col gap-5 pb-6">
-      {/* Top Profile Header Card */}
-      <div className="rounded-3xl bg-gradient-to-r from-[#087849] to-[#0E945B] text-white p-5 sm:p-6 shadow-[0_10px_28px_rgba(8,120,73,0.18)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
+    <section className="max-w-xl mx-auto w-full flex flex-col gap-4 pb-6">
+      {/* Compact User Profile Header Card (No User ID, No Account Created Date) */}
+      <div className="rounded-3xl bg-gradient-to-r from-[#087849] to-[#0E945B] text-white p-5 shadow-[0_10px_28px_rgba(8,120,73,0.18)] flex items-center justify-between gap-3.5">
+        <div className="flex items-center gap-3.5 min-w-0">
           {user.avatarUrl ? (
             <img
               src={user.avatarUrl}
               alt={user.name}
-              className="w-16 h-16 rounded-2xl object-cover border-2 border-white/50 bg-white/10 shrink-0 shadow-sm"
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-white/50 bg-white/10 shrink-0 shadow-sm"
             />
           ) : (
-            <div className="w-16 h-16 rounded-2xl bg-white text-[#087849] font-extrabold text-xl inline-flex items-center justify-center shrink-0 shadow-sm">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white text-[#087849] font-extrabold text-xl inline-flex items-center justify-center shrink-0 shadow-sm">
               {avatarInitials || 'MG'}
             </div>
           )}
 
           <div className="min-w-0">
-            <h2 className="text-xl font-bold truncate tracking-tight">{user.name}</h2>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D8F3E3]">
+              {lang === 'te' ? 'నా ప్రొఫైల్' : 'My Profile'}
+            </p>
+            <h2 className="text-lg sm:text-xl font-bold truncate tracking-tight">{user.name}</h2>
             <p className="text-xs sm:text-sm text-[#D8F3E3] truncate">{user.email}</p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] text-[#E6F7ED]">
-              <span className="font-mono bg-black/20 px-2.5 py-0.5 rounded-lg">
-                ID: {user.id}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="w-3 h-3" />
-                Joined {new Date(user.createdAt).toLocaleDateString()}
-              </span>
-            </div>
           </div>
         </div>
 
         <button
           type="button"
-          disabled={busy}
-          onClick={() => void handleLogout()}
-          className="min-h-[44px] px-4 rounded-xl bg-white/18 hover:bg-white/25 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors"
+          onClick={() => {
+            setSubTab('edit');
+            setErrorMsg(null);
+            setSuccessMsg(null);
+          }}
+          className="min-h-[40px] px-3.5 rounded-xl bg-white/18 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
         >
-          <LogOut className="w-4 h-4" />
-          <span>{lang === 'te' ? 'లాగ్ అవుట్ (Logout)' : 'Logout'}</span>
+          <Camera className="w-3.5 h-3.5" />
+          <span>{lang === 'te' ? 'మార్చండి' : 'Edit Profile'}</span>
         </button>
       </div>
 
-      {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            { id: 'overview', label: lang === 'te' ? 'ప్రొఫైల్ (Profile)' : 'Profile', Icon: UserIcon },
-            {
-              id: 'lists',
-              label: lang === 'te' ? 'నా సరుకుల జాబితాలు' : 'My Grocery Lists',
-              Icon: ListChecks,
-            },
-            {
-              id: 'history',
-              label: lang === 'te' ? 'షాపింగ్ చరిత్ర' : 'Shopping History',
-              Icon: ShoppingBag,
-            },
-            { id: 'edit', label: lang === 'te' ? 'ప్రొఫైల్ మార్చండి' : 'Edit Profile', Icon: Camera },
-            {
-              id: 'password',
-              label: lang === 'te' ? 'పాస్‌వర్డ్ మార్చండి' : 'Change Password',
-              Icon: KeyRound,
-            },
-            {
-              id: 'privacy',
-              label: lang === 'te' ? 'గోప్యతా విధానం' : 'Privacy Policy',
-              Icon: Shield,
-            },
-          ] as const
-        ).map(({ id, label, Icon }) => {
-          const active = subTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                setSubTab(id);
-                setErrorMsg(null);
-                setSuccessMsg(null);
-              }}
-              className={`min-h-[42px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 border transition-all ${
-                active
-                  ? 'bg-[#E6F7ED] border-[#96DFB5] text-[#087849] dark:bg-[#193827] dark:border-[#2A593F] dark:text-[#44C783] shadow-xs'
-                  : 'bg-white dark:bg-[#111D16] border-[#DCE8E0] dark:border-[#223429] text-[#425749] dark:text-[#B2C7B9] hover:bg-[#F2F7F4]'
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Back to Profile bar when inside any sub-view */}
+      {subTab !== 'overview' && (
+        <button
+          type="button"
+          onClick={() => {
+            setSubTab('overview');
+            setErrorMsg(null);
+            setSuccessMsg(null);
+            setConfirmDeleteOpen(false);
+          }}
+          className="self-start min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] text-xs font-semibold text-[#087849] dark:text-[#44C783] inline-flex items-center gap-1.5 shadow-2xs"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>{lang === 'te' ? 'ప్రొఫైల్‌కు తిరిగి వెళ్ళండి' : 'Back to My Profile'}</span>
+        </button>
+      )}
 
       {errorMsg && (
         <div className="rounded-2xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-3.5 text-xs sm:text-sm text-[#B91C1C] dark:text-[#FCA5A5]">
@@ -1204,205 +1380,178 @@ export function ProfileView({
         </div>
       )}
 
-      {/* SUBTAB 1: PROFILE OVERVIEW */}
+      {/* SUBTAB 1: SIMPLIFIED MOBILE-FIRST PROFILE OVERVIEW */}
       {subTab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
-            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9]">
-              Account Information
-            </h3>
-            <dl className="grid grid-cols-2 gap-y-2.5 text-xs">
-              <dt className="text-[#526658] dark:text-[#96AB9C]">Full Name</dt>
-              <dd className="font-semibold text-right text-[#17251E] dark:text-[#E7EFE9]">
-                {user.name}
-              </dd>
-              <dt className="text-[#526658] dark:text-[#96AB9C]">Registered Email</dt>
-              <dd className="font-semibold text-right break-all">{user.email}</dd>
-              <dt className="text-[#526658] dark:text-[#96AB9C]">User ID</dt>
-              <dd className="font-mono font-semibold text-right">{user.id}</dd>
-              <dt className="text-[#526658] dark:text-[#96AB9C]">Account Created</dt>
-              <dd className="text-right">{new Date(user.createdAt).toLocaleString()}</dd>
-              <dt className="text-[#526658] dark:text-[#96AB9C]">Saved Monthly Lists</dt>
-              <dd className="font-bold text-[#087849] dark:text-[#44C783] text-right">
-                {combinedMonthSummaries.length}
-              </dd>
-            </dl>
-          </div>
-
-          <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-2">
-                <MonitorSmartphone className="w-4 h-4 text-[#087849] dark:text-[#44C783]" />
-                <span>Application Version & Updates</span>
+        <div className="flex flex-col gap-4">
+          {/* Account Section */}
+          <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] overflow-hidden shadow-xs">
+            <div className="px-4 pt-4 pb-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#526658] dark:text-[#96AB9C]">
+                {lang === 'te' ? 'ఖాతా (Account)' : 'Account'}
               </h3>
-              <span className="font-mono text-xs px-2.5 py-0.5 rounded-lg bg-[#E6F7ED] dark:bg-[#193827] text-[#087849] dark:text-[#44C783] font-bold">
-                v{CLIENT_APP_VERSION}
-              </span>
             </div>
-
-            <div className="text-xs text-[#425749] dark:text-[#B2C7B9] space-y-1.5">
-              <p>
-                Latest Version: <strong>v{versionInfo?.latestVersion || CLIENT_APP_VERSION}</strong>
-              </p>
-              <p>
-                Device: <strong>{user.deviceDetails?.deviceInfo || 'Web / Mobile'}</strong>
-              </p>
-              <p>
-                Status:{' '}
-                {versionInfo?.updateAvailable ? (
-                  <span className="text-[#B45309] dark:text-[#FCD34D] font-bold">
-                    Update Available (v{versionInfo.latestVersion})
-                  </span>
-                ) : (
-                  <span className="text-[#087849] dark:text-[#44C783] font-bold">Up to date</span>
-                )}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2 mt-auto pt-1">
-              <button
-                type="button"
-                onClick={() => void onCheckUpdates()}
-                className="min-h-[40px] px-3.5 rounded-xl border border-[#B7E7CA] dark:border-[#2A593F] bg-[#F7FAF8] dark:bg-[#15241C] text-xs font-semibold text-[#087849] dark:text-[#44C783] inline-flex items-center gap-1.5"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Check for Updates</span>
-              </button>
-              {versionInfo?.updateAvailable && (
-                <button
-                  type="button"
-                  onClick={() => void onUpdateAppNow()}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-[#087849] text-white text-xs font-semibold"
-                >
-                  Update Now
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Notifications Preferences */}
-          <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
-            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#087849] dark:text-[#44C783]" />
-              <span>Notification Settings</span>
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="divide-y divide-[#EEF3EF] dark:divide-[#1E2E25]">
               {(
                 [
-                  { key: 'updates', label: 'Application Update Alerts' },
-                  { key: 'announcements', label: 'Feature & Security Announcements' },
-                  { key: 'pushEnabled', label: 'Browser Push Notifications' },
+                  {
+                    id: 'lists',
+                    label: lang === 'te' ? 'నా సరుకుల జాబితాలు' : 'My Grocery Lists',
+                    Icon: ListChecks,
+                  },
+                  {
+                    id: 'history',
+                    label: lang === 'te' ? 'షాపింగ్ చరిత్ర' : 'Shopping History',
+                    Icon: ShoppingBag,
+                  },
+                  {
+                    id: 'password',
+                    label: lang === 'te' ? 'పాస్‌వర్డ్ మార్చండి' : 'Change Password',
+                    Icon: KeyRound,
+                  },
+                  {
+                    id: 'privacy',
+                    label: lang === 'te' ? 'గోప్యతా విధానం' : 'Privacy Policy',
+                    Icon: Shield,
+                  },
+                  {
+                    id: 'account_settings',
+                    label: lang === 'te' ? 'ఖాతా నిర్వహణ (Account Settings)' : 'Account Settings',
+                    Icon: Settings,
+                  },
                 ] as const
-              ).map(({ key, label }) => (
-                <label
-                  key={key}
-                  className="rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15231B] p-3.5 flex items-center justify-between gap-2 cursor-pointer"
+              ).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setSubTab(id);
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className="w-full min-h-[48px] px-4 flex items-center justify-between gap-3 text-left text-sm font-medium text-[#17251E] dark:text-[#E7EFE9] hover:bg-[#F5FAF6] dark:hover:bg-[#16261D] transition-colors"
                 >
-                  <span className="font-medium">{label}</span>
-                  <input
-                    type="checkbox"
-                    checked={notificationPrefs[key]}
-                    onChange={() => void handleTogglePref(key)}
-                    className="w-4 h-4 accent-[#087849]"
-                  />
-                </label>
+                  <span className="inline-flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-[#E6F7ED] dark:bg-[#173022] text-[#087849] dark:text-[#44C783] inline-flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <span className="truncate">{label}</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#7E9486] shrink-0" />
+                </button>
               ))}
             </div>
           </div>
 
-          {/* Session & Account Deletion Actions */}
-          <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
-            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9]">
-              Account Security Controls
-            </h3>
-            <div className="flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleLogoutAll()}
-                className="min-h-[42px] px-4 rounded-xl border border-[#DCE8E0] dark:border-[#2A593F] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#F2F7F4] dark:hover:bg-[#182B20]"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Logout All Devices</span>
-              </button>
+          {/* Application Updates Section (Single Source of Truth) */}
+          {renderUpdatesCard()}
 
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOpen((v) => !v)}
-                className="min-h-[42px] px-4 rounded-xl border border-[#FECACA] dark:border-[#5B2121] text-[#B91C1C] dark:text-[#FCA5A5] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#FEF2F2] dark:hover:bg-[#2A1212]"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete My Account</span>
-              </button>
+          {/* Preferences Section (Notification Settings + Language & Appearance) */}
+          <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-4 sm:p-5 flex flex-col gap-3 shadow-xs">
+            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-2">
+              <Bell className="w-4 h-4 text-[#087849] dark:text-[#44C783]" />
+              <span>Preferences</span>
+            </h3>
+
+            <div className="flex flex-col gap-2.5 text-xs">
+              <label className="rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15231B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+                <div>
+                  <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Application Update Alerts
+                  </p>
+                  <p className="text-[11px] text-[#526658] dark:text-[#96AB9C]">
+                    {notificationPrefs.updates ? 'Enabled' : 'Disabled'}
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={notificationPrefs.updates}
+                  onChange={() => void handleTogglePref('updates')}
+                  className="w-4 h-4 accent-[#087849]"
+                />
+              </label>
+
+              <label className="rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15231B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+                <div>
+                  <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Feature & Security Announcements
+                  </p>
+                  <p className="text-[11px] text-[#526658] dark:text-[#96AB9C]">
+                    {notificationPrefs.announcements ? 'Enabled' : 'Disabled'}
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={notificationPrefs.announcements}
+                  onChange={() => void handleTogglePref('announcements')}
+                  className="w-4 h-4 accent-[#087849]"
+                />
+              </label>
+
+              <label className="rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15231B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+                <div>
+                  <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+                    Browser Push Notifications
+                  </p>
+                  <p
+                    className={`text-[11px] ${
+                      pushActuallyActive
+                        ? 'text-[#087849] dark:text-[#44C783] font-semibold'
+                        : 'text-[#526658] dark:text-[#96AB9C]'
+                    }`}
+                  >
+                    {pushPermState === 'unsupported'
+                      ? 'Not supported on this device/WebView'
+                      : pushPermState === 'denied'
+                      ? 'Blocked in browser settings'
+                      : pushActuallyActive
+                      ? 'Enabled'
+                      : 'Permission needed'}
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={pushActuallyActive}
+                  disabled={pushPermState === 'unsupported'}
+                  onChange={() => void handleTogglePref('pushEnabled')}
+                  className="w-4 h-4 accent-[#087849] disabled:opacity-50"
+                />
+              </label>
             </div>
 
-            {confirmDeleteOpen && (
-              <form
-                onSubmit={(e) => void handleDeleteAccountSubmit(e)}
-                className="mt-2 rounded-2xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-4 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
-              >
-                <input
-                  type="password"
-                  required
-                  value={deletePassword}
-                  onChange={(e) => setDeletePassword(e.target.value)}
-                  placeholder="Enter your current password to confirm deletion"
-                  className="flex-1 min-h-[42px] px-3.5 rounded-xl border border-[#FCA5A5] bg-white dark:bg-[#141F18] text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#DC2626] text-white text-xs font-bold"
-                >
-                  Permanently Delete
-                </button>
-              </form>
-            )}
-          </div>
-
-          {/* Language, Appearance & Separated Admin Access Settings */}
-          <div className="md:col-span-2 rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs text-xs">
-            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9]">
-              {lang === 'te'
-                ? 'భాష, థీమ్ & సిస్టమ్ సెట్టింగులు'
-                : 'Language, Appearance & System Settings'}
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5 pt-1 text-xs">
               <button
                 type="button"
                 onClick={onToggleLang}
-                className="min-h-[42px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+                className="min-h-[42px] px-3 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
               >
-                <span className="inline-flex items-center gap-2 font-semibold">
-                  <Languages className="w-4 h-4 text-[#087849] dark:text-[#44C783]" />
-                  <span>Language Settings</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <Languages className="w-3.5 h-3.5 text-[#087849] dark:text-[#44C783]" />
+                  <span>Language</span>
                 </span>
                 <span className="font-bold text-[#087849] dark:text-[#44C783]">
-                  {lang === 'te' ? 'తెలుగు / EN' : 'EN / తెలుగు'}
+                  {lang === 'te' ? 'తెలుగు' : 'English'}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={onToggleDark}
-                className="min-h-[42px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+                className="min-h-[42px] px-3 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
               >
-                <span className="inline-flex items-center gap-2 font-semibold">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
                   {isDark ? (
-                    <Moon className="w-4 h-4 text-[#F0C24D]" />
+                    <Moon className="w-3.5 h-3.5 text-[#F0C24D]" />
                   ) : (
-                    <Sun className="w-4 h-4 text-[#087849]" />
+                    <Sun className="w-3.5 h-3.5 text-[#087849]" />
                   )}
-                  <span>Appearance Settings</span>
+                  <span>Theme</span>
                 </span>
                 <span className="font-bold text-[#087849] dark:text-[#44C783]">
-                  {isDark ? 'Dark Mode' : 'Light Mode'}
+                  {isDark ? 'Dark' : 'Light'}
                 </span>
               </button>
             </div>
-            <div className="pt-2 border-t border-[#EEF3EF] dark:border-[#1E2E25] flex items-center justify-between gap-2">
-              <span className="text-[11px] text-[#526658] dark:text-[#96AB9C]">
-                Application Version: v{CLIENT_APP_VERSION} · Authorized Staff Only
-              </span>
+
+            <div className="pt-2 border-t border-[#EEF3EF] dark:border-[#1E2E25] flex items-center justify-end">
               <button
                 type="button"
                 onClick={onOpenAdminAccess}
@@ -1413,6 +1562,20 @@ export function ProfileView({
               </button>
             </div>
           </div>
+
+          {/* Logout Button with Confirmation Dialog */}
+          <button
+            type="button"
+            disabled={logoutBusy}
+            onClick={() => {
+              setLogoutError(null);
+              setConfirmLogoutOpen(true);
+            }}
+            className="min-h-[48px] w-full rounded-2xl bg-white dark:bg-[#111D16] border border-[#FECACA] dark:border-[#5B2121] text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#2A1212] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>{lang === 'te' ? 'లాగ్ అవుట్ (Logout)' : 'Logout'}</span>
+          </button>
         </div>
       )}
 
@@ -1701,9 +1864,148 @@ export function ProfileView({
             updates and security fixes.
           </p>
           <p>
-            <strong>Your Control:</strong> You can edit your profile, log out from all devices, or
-            permanently delete your account and all saved lists at any time from your Profile page.
+            <strong>Your Control:</strong> You can edit your profile or manage account deletion at
+            any time from Account Settings.
           </p>
+        </div>
+      )}
+
+      {/* SUBTAB 7: SEPARATE ACCOUNT SETTINGS FLOW (Account Deletion moved out of main Profile) */}
+      {subTab === 'account_settings' && (
+        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-4 shadow-xs">
+          <div>
+            <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">
+              Account Settings
+            </h3>
+            <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-1">
+              Manage permanent deletion of your Mana Grocery account. Logging out does not delete
+              your saved grocery lists.
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-4 flex flex-col gap-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-[#B91C1C] dark:text-[#FCA5A5]">
+                  Delete Account Permanently
+                </p>
+                <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA] mt-0.5">
+                  This permanently erases your account profile and all saved monthly lists. This
+                  action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            {!confirmDeleteOpen ? (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOpen(true)}
+                className="min-h-[42px] px-4 rounded-xl border border-[#FCA5A5] bg-white dark:bg-[#1A1010] text-[#B91C1C] dark:text-[#FCA5A5] text-xs font-bold inline-flex items-center gap-1.5 self-start"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete My Account</span>
+              </button>
+            ) : (
+              <form
+                onSubmit={(e) => void handleDeleteAccountSubmit(e)}
+                className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
+              >
+                <input
+                  type="password"
+                  required
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="Enter your current password to confirm"
+                  className="flex-1 min-h-[42px] px-3.5 rounded-xl border border-[#FCA5A5] bg-white dark:bg-[#141F18] text-xs"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteOpen(false);
+                      setDeletePassword('');
+                    }}
+                    className="min-h-[42px] px-3.5 rounded-xl border border-[#DCE8E0] bg-white text-xs font-semibold text-[#425749]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="min-h-[42px] px-4 rounded-xl bg-[#DC2626] text-white text-xs font-bold"
+                  >
+                    {busy ? 'Deleting...' : 'Confirm Delete'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Logout Confirmation Dialog */}
+      {confirmLogoutOpen && (
+        <div
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !logoutBusy) {
+              setConfirmLogoutOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 sm:p-6 shadow-2xl flex flex-col gap-4"
+          >
+            <div className="flex items-center gap-3">
+              <span className="w-11 h-11 rounded-2xl bg-[#FEE2E2] text-[#B91C1C] dark:bg-[#421818] dark:text-[#FCA5A5] inline-flex items-center justify-center shrink-0">
+                <LogOut className="w-5 h-5" />
+              </span>
+              <div>
+                <h3
+                  id="logout-confirm-title"
+                  className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]"
+                >
+                  Confirm Logout
+                </h3>
+                <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5">
+                  Are you sure you want to logout?
+                </p>
+              </div>
+            </div>
+
+            {logoutError && (
+              <div className="rounded-xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-3 text-xs text-[#B91C1C] dark:text-[#FCA5A5]">
+                {logoutError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={() => {
+                  setConfirmLogoutOpen(false);
+                  setLogoutError(null);
+                }}
+                className="min-h-[42px] px-4 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] text-xs font-semibold text-[#425749] dark:text-[#B2C7B9] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={() => void handleConfirmLogout()}
+                className="min-h-[42px] px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{logoutBusy ? 'Logging out...' : logoutError ? 'Retry Logout' : 'Logout'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>

@@ -5,8 +5,13 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+import pkg from './package.json' with { type: 'json' };
+
 export default defineConfig(() => {
   return {
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version || '2.1.0'),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -51,8 +56,12 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           cleanupOutdatedCaches: true,
-          navigateFallbackDenylist: [/^\/api\//, /^\/sw\.js$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/sw\.js$/, /^\/version\.json$/],
           runtimeCaching: [
+            {
+              urlPattern: /^\/version\.json.*/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^\/api\/.*/i,
               handler: 'NetworkOnly',
@@ -122,6 +131,10 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      allowedHosts: ['.run.app', '.vercel.app', 'localhost', '127.0.0.1'],
+    },
+    preview: {
+      allowedHosts: ['.run.app', '.vercel.app', 'localhost', '127.0.0.1'],
     },
   };
 });

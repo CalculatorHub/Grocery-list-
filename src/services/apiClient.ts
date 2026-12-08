@@ -14,12 +14,26 @@ import {
 import { GroceryItem } from '../types/grocery';
 import { detectClientDeviceDetails, getOrCreateDeviceId } from '../utils/deviceDetection';
 
-// Session bearer token held strictly in JS memory (never localStorage or sessionStorage)
-let inMemoryToken: string | null = null;
+// Separate session bearer tokens held strictly in JS memory (never localStorage or sessionStorage)
+let inMemoryUserToken: string | null = null;
+let inMemoryAdminToken: string | null = null;
 let onInactivityLogoutCallback: ((reason: string) => void) | null = null;
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 export function setInMemoryAuthToken(token: string | null): void {
-  inMemoryToken = token;
+  inMemoryUserToken = token;
+}
+
+export function setInMemoryAdminToken(token: string | null): void {
+  inMemoryAdminToken = token;
 }
 
 export function registerInactivityHandler(cb: (reason: string) => void): void {
@@ -27,13 +41,15 @@ export function registerInactivityHandler(cb: (reason: string) => void): void {
 }
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const isAdminApi = path.startsWith('/api/admin');
+  const activeToken = isAdminApi ? inMemoryAdminToken : inMemoryUserToken;
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
   }
   headers.set('X-Requested-With', 'ManaGrocery');
-  if (inMemoryToken) {
-    headers.set('Authorization', `Bearer ${inMemoryToken}`);
+  if (activeToken) {
+    headers.set('Authorization', `Bearer ${activeToken}`);
   }
 
   let res: Response;
@@ -49,16 +65,41 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     );
   }
 
-  const payload = await res.json().catch(() => ({}));
+  const rawText = await res.text().catch(() => '');
+  let payload: Record<string, unknown> = {};
+  if (rawText) {
+    try {
+      const parsed = JSON.parse(rawText);
+      if (parsed && typeof parsed === 'object') {
+        payload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      payload = {};
+    }
+  }
 
   if (!res.ok) {
     if (res.status === 401 && payload?.code === 'INACTIVITY_EXPIRED') {
-      inMemoryToken = null;
-      onInactivityLogoutCallback?.(payload.error || 'Session expired due to inactivity.');
+      if (isAdminApi) {
+        inMemoryAdminToken = null;
+      } else {
+        inMemoryUserToken = null;
+        onInactivityLogoutCallback?.(
+          (typeof payload.error === 'string' && payload.error) ||
+            'Session expired due to inactivity.'
+        );
+      }
     }
+
     let message: string;
     if (typeof payload?.error === 'string' && payload.error) {
       message = payload.error;
+    } else if (typeof payload?.message === 'string' && payload.message) {
+      message = payload.message;
+    } else if (res.status === 403) {
+      message = isAdminApi
+        ? 'Administrator access forbidden (HTTP 403). Please verify your administrator session or permissions and try again.'
+        : 'Access forbidden (HTTP 403). The server or hosting proxy blocked this request. Refresh the page and try again.';
     } else if (res.status === 404 && path.includes('/auth/register')) {
       message =
         'Registration service unavailable (HTTP 404). Backend registration endpoint could not be reached.';
@@ -67,7 +108,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     } else {
       message = `Request failed (${res.status})`;
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
 
   return payload as T;
@@ -127,7 +168,6 @@ export function requestPasswordReset(email: string): Promise<{
   emailDeliveryConfigured: boolean;
   emailSent?: boolean;
   message: string;
-  previewResetLink?: string;
 }> {
   return apiFetch('/api/auth/forgot-password', {
     method: 'POST',
@@ -179,8 +219,28 @@ export function changeUserPassword(body: {
 export async function logoutCurrentSession(): Promise<void> {
   try {
     await apiFetch('/api/auth/logout', { method: 'POST' });
-  } finally {
     setInMemoryAuthToken(null);
+  } catch (err) {
+    // If session already expired or was invalidated (HTTP 401), clear client token cleanly
+    if (err instanceof ApiError && err.status === 401) {
+      setInMemoryAuthToken(null);
+      return;
+    }
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (
+      msg.includes('expired') ||
+      msg.includes('unauthorized') ||
+      msg.includes('invalidated') ||
+      msg.includes('authentication required') ||
+      msg.includes('log in again') ||
+      msg.includes('(401)')
+    ) {
+      setInMemoryAuthToken(null);
+      return;
+    }
+    throw err instanceof Error
+      ? err
+      : new Error('Unable to sign out right now. Please check your connection and try again.');
   }
 }
 
@@ -233,11 +293,161 @@ export function saveUserCloudList(
 // =========================================================
 // VERSION CHECK, AUTOMATIC TELEMETRY & DOWNLOAD TRACKING
 // =========================================================
-export function checkApplicationVersion(
+function compareClientSemver(a: string, b: string): number {
+  const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+function isSafeHttpsUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const u = new URL(trimmed);
+    return u.protocol === 'https:' ? u.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+interface StaticVersionJson {
+  latestVersion?: unknown;
+  minimumSupportedVersion?: unknown;
+  releaseNotes?: unknown;
+  releaseNotesTe?: unknown;
+  apkDownloadUrl?: unknown;
+  updateMessage?: unknown;
+  releaseDate?: unknown;
+}
+
+async function fetchStaticVersionConfig(): Promise<StaticVersionJson> {
+  const res = await fetch(`/version.json?_=${Date.now()}`, {
+    method: 'GET',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`Version config unavailable (${res.status})`);
+  }
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json') && !contentType.includes('text/plain')) {
+    throw new Error('Invalid version configuration response.');
+  }
+  const data = (await res.json()) as StaticVersionJson;
+  if (
+    !data ||
+    typeof data.latestVersion !== 'string' ||
+    !/^\d+\.\d+\.\d+$/.test(data.latestVersion.trim())
+  ) {
+    throw new Error('Malformed version configuration.');
+  }
+  return data;
+}
+
+export async function checkApplicationVersion(
   installedVersion: string = CLIENT_APP_VERSION
 ): Promise<VersionCheckResult> {
   const params = new URLSearchParams({ installedVersion });
-  return apiFetch(`/api/version/check?${params.toString()}`);
+
+  const [staticRes, apiRes] = await Promise.allSettled([
+    fetchStaticVersionConfig(),
+    apiFetch<VersionCheckResult>(`/api/version/check?${params.toString()}`, {
+      cache: 'no-store',
+    }),
+  ]);
+
+  const staticCfg = staticRes.status === 'fulfilled' ? staticRes.value : null;
+  const apiCfg = apiRes.status === 'fulfilled' ? apiRes.value : null;
+
+  if (!staticCfg && !apiCfg) {
+    throw new Error('Update check failed. Please try again.');
+  }
+
+  const staticLatest =
+    staticCfg && typeof staticCfg.latestVersion === 'string'
+      ? staticCfg.latestVersion.trim()
+      : '';
+  const apiLatest = apiCfg?.latestVersion || '';
+
+  const latestVersion =
+    staticLatest && apiLatest
+      ? compareClientSemver(staticLatest, apiLatest) >= 0
+        ? staticLatest
+        : apiLatest
+      : staticLatest || apiLatest || installedVersion;
+
+  const minSupportedVersion =
+    (staticCfg && typeof staticCfg.minimumSupportedVersion === 'string'
+      ? staticCfg.minimumSupportedVersion.trim()
+      : '') ||
+    apiCfg?.minSupportedVersion ||
+    '2.0.0';
+
+  const updateAvailable = compareClientSemver(latestVersion, installedVersion) > 0;
+  const belowMinimum = compareClientSemver(installedVersion, minSupportedVersion) < 0;
+  const isMandatory = belowMinimum || Boolean(apiCfg?.isMandatory && updateAvailable);
+
+  const apkDownloadUrl =
+    isSafeHttpsUrl(apiCfg?.apkDownloadUrl) || isSafeHttpsUrl(staticCfg?.apkDownloadUrl);
+
+  const releaseNotesEn =
+    (staticCfg &&
+    compareClientSemver(staticLatest || '0.0.0', apiLatest || '0.0.0') >= 0 &&
+    typeof staticCfg.releaseNotes === 'string'
+      ? staticCfg.releaseNotes.trim()
+      : '') ||
+    apiCfg?.releaseNotesEn ||
+    (staticCfg && typeof staticCfg.releaseNotes === 'string' ? staticCfg.releaseNotes.trim() : '');
+
+  const releaseNotesTe =
+    (staticCfg && typeof staticCfg.releaseNotesTe === 'string'
+      ? staticCfg.releaseNotesTe.trim()
+      : '') ||
+    apiCfg?.releaseNotesTe ||
+    '';
+
+  const releaseDate =
+    (staticCfg && typeof staticCfg.releaseDate === 'string'
+      ? staticCfg.releaseDate.trim()
+      : '') ||
+    apiCfg?.publishedAt ||
+    '';
+
+  const updateMessage =
+    (staticCfg && typeof staticCfg.updateMessage === 'string'
+      ? staticCfg.updateMessage.trim()
+      : '') ||
+    apiCfg?.updateMessage ||
+    (updateAvailable ? `New version v${latestVersion} is available.` : 'You are using the latest version.');
+
+  return {
+    installedVersion,
+    latestVersion,
+    minSupportedVersion,
+    updateAvailable,
+    belowMinimum,
+    isMandatory,
+    mandatoryReason: apiCfg?.mandatoryReason || '',
+    releaseNotesEn,
+    releaseNotesTe,
+    updateMessage,
+    releaseDate,
+    announcementTitle: apiCfg?.announcementTitle || '',
+    announcementBody: apiCfg?.announcementBody || '',
+    apkDownloadUrl,
+    apkSha256: apiCfg?.apkSha256 || '',
+    iosStoreUrl: apiCfg?.iosStoreUrl || '',
+    publishedAt: releaseDate || apiCfg?.publishedAt || '',
+    notificationsFeed: apiCfg?.notificationsFeed || [],
+  };
 }
 
 export function checkinDeviceTelemetry(
@@ -296,7 +506,7 @@ export async function adminFirstRunSetup(body: {
     method: 'POST',
     body: JSON.stringify({ ...body, ...device }),
   });
-  setInMemoryAuthToken(res.token);
+  setInMemoryAdminToken(res.token);
   return res;
 }
 
@@ -316,7 +526,7 @@ export async function adminSignInWithCredentials(body: {
     method: 'POST',
     body: JSON.stringify({ ...body, ...device }),
   });
-  setInMemoryAuthToken(res.token);
+  setInMemoryAdminToken(res.token);
   return res;
 }
 
@@ -332,7 +542,7 @@ export async function adminSignInWithGoogle(idToken: string): Promise<{
     method: 'POST',
     body: JSON.stringify({ idToken, ...device }),
   });
-  setInMemoryAuthToken(res.token);
+  setInMemoryAdminToken(res.token);
   return res;
 }
 
@@ -340,7 +550,7 @@ export async function adminLogout(): Promise<void> {
   try {
     await apiFetch('/api/admin/auth/logout', { method: 'POST' });
   } finally {
-    setInMemoryAuthToken(null);
+    setInMemoryAdminToken(null);
   }
 }
 

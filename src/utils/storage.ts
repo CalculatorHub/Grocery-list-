@@ -198,6 +198,26 @@ export function clearUserLocalCache(userId: string): void {
   }
 }
 
+export function clearTemporaryUserCaches(userId?: string | null): void {
+  if (userId) {
+    clearUserLocalCache(userId);
+  }
+  try {
+    localStorage.removeItem('manaGrocery_notified_ids');
+    // Clear any temporary session storage entries created during authenticated flow
+    const sessionKeysToRemove: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith('manaGrocery_')) {
+        sessionKeysToRemove.push(k);
+      }
+    }
+    sessionKeysToRemove.forEach((k) => sessionStorage.removeItem(k));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export interface StoredMonthSummary {
   monthKey: string;
   items: GroceryItem[];

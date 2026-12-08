@@ -269,7 +269,21 @@ export function getDbStorageMode(): 'local-disk' | 'serverless-tmp' {
   return activeDataDir === SERVERLESS_TMP_DIR ? 'serverless-tmp' : 'local-disk';
 }
 
-export const CLIENT_APP_VERSION = '2.1.0';
+function readPackageVersion(): string {
+  try {
+    const pkgPath = path.resolve(process.cwd(), 'package.json');
+    const raw = fs.readFileSync(pkgPath, 'utf8');
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    if (typeof parsed.version === 'string' && /^\d+\.\d+\.\d+$/.test(parsed.version.trim())) {
+      return parsed.version.trim();
+    }
+  } catch {
+    // fallback if bundled without package.json in cwd
+  }
+  return '2.1.0';
+}
+
+export const CLIENT_APP_VERSION = readPackageVersion();
 
 function createDefaultState(): DatabaseState {
   const now = new Date().toISOString();

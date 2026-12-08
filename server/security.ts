@@ -139,14 +139,29 @@ export function validateHttpsUrl(url: unknown): string {
   try {
     const parsed = new URL(s);
     if (parsed.protocol !== 'https:') return '';
-    const host = parsed.hostname.toLowerCase();
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (ipv4Match) {
+      const a = Number(ipv4Match[1]);
+      const b = Number(ipv4Match[2]);
+      if (
+        a === 0 ||
+        a === 10 ||
+        a === 127 ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168)
+      ) {
+        return '';
+      }
+    }
     if (
       host === 'localhost' ||
-      host === '127.0.0.1' ||
+      host.endsWith('.localhost') ||
       host === '::1' ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      host === '169.254.169.254'
+      host.startsWith('fe80:') ||
+      host.startsWith('fc') ||
+      host.startsWith('fd')
     ) {
       return '';
     }

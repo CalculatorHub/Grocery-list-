@@ -1,4 +1,7 @@
-export const CLIENT_APP_VERSION = '2.1.0';
+export const CLIENT_APP_VERSION: string =
+  import.meta.env.VITE_APP_VERSION || '2.1.0';
+
+export type VersionCheckStatus = 'idle' | 'checking' | 'up_to_date' | 'update_available' | 'error';
 
 export interface NotificationPrefs {
   updates: boolean;
@@ -68,6 +71,8 @@ export interface VersionCheckResult {
   mandatoryReason: string;
   releaseNotesEn: string;
   releaseNotesTe: string;
+  updateMessage?: string;
+  releaseDate?: string;
   announcementTitle: string;
   announcementBody: string;
   apkDownloadUrl: string;

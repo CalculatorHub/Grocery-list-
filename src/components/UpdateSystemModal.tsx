@@ -195,24 +195,26 @@ export function UpdateSystemModal({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 pl-0 sm:pl-13">
-        <button
-          type="button"
-          disabled={isUpdating}
-          onClick={() => void onUpdateNow()}
-          className="min-h-[42px] px-4 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-95 disabled:opacity-60"
-        >
-          <RefreshCw
-            className={`w-4 h-4 ${isUpdating ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          <span>
-            {isUpdating
-              ? 'Updating...'
-              : lang === 'te'
-              ? 'ఇప్పుడే అప్‌డేట్ చేయండి (Update Now)'
-              : 'Update Now'}
-          </span>
-        </button>
+        {(swUpdateReady || versionInfo.apkDownloadUrl || !(/android/i.test(navigator.userAgent) && /;\s*wv\)|version\/\d+\.\d+.*chrome\//i.test(navigator.userAgent))) && (
+          <button
+            type="button"
+            disabled={isUpdating}
+            onClick={() => void onUpdateNow()}
+            className="min-h-[42px] px-4 rounded-xl bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-95 disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${isUpdating ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>
+              {isUpdating
+                ? 'Updating...'
+                : lang === 'te'
+                ? 'ఇప్పుడే అప్‌డేట్ చేయండి (Update Now)'
+                : 'Update Now'}
+            </span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -231,7 +233,7 @@ export function UpdateSystemModal({
             className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#182920] border border-[#cde6d5] dark:border-[#2a593f] text-[#146c43] dark:text-[#44c783] text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
-            <span>APK / Store</span>
+            <span>Download Android APK</span>
           </a>
         )}
       </div>

@@ -28,7 +28,9 @@ import {
   checkinDeviceTelemetry,
   fetchCurrentSession,
   fetchUserCloudList,
+  logoutCurrentSession,
   registerInactivityHandler,
+  reportAppDownload,
   saveUserCloudList,
   sendSessionHeartbeat,
 } from './services/apiClient';
@@ -44,7 +46,9 @@ import {
   NotificationPrefs,
   UserAccountProfile,
   VersionCheckResult,
+  VersionCheckStatus,
 } from './types/appSecurity';
+import { detectClientDeviceDetails, getOrCreateDeviceId } from './utils/deviceDetection';
 import {
   addSharedItem,
   createInviteToken,
@@ -68,6 +72,7 @@ import {
 import { generateGroceryPdf, triggerBlobDownload } from './utils/pdfExport';
 import { buildWhatsAppShareUrl, formatShareableGroceryText } from './utils/shareFormatters';
 import {
+  clearTemporaryUserCaches,
   createUniqueId,
   formatMonthLabel,
   getCurrentMonthKey,
@@ -120,6 +125,8 @@ export default function App() {
 
   // PWA Service Worker, Version Check & Push Notification state
   const [versionInfo, setVersionInfo] = useState<VersionCheckResult | null>(null);
+  const [versionCheckStatus, setVersionCheckStatus] = useState<VersionCheckStatus>('idle');
+  const [versionCheckError, setVersionCheckError] = useState<string | null>(null);
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null);
   const [isUpdatingApp, setIsUpdatingApp] = useState<boolean>(false);
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(() =>
@@ -128,12 +135,29 @@ export default function App() {
 
   // Authenticated User Account state
   const [accountUser, setAccountUser] = useState<UserAccountProfile | null>(null);
+  const accountUserRef = useRef<UserAccountProfile | null>(null);
+  const loggedOutLockRef = useRef<boolean>(false);
   const lastHeartbeatRef = useRef<number>(0);
 
   useEffect(() => {
-    const handlePop = () => {
+    accountUserRef.current = accountUser;
+    if (accountUser) {
+      loggedOutLockRef.current = false;
+    }
+  }, [accountUser]);
+
+  useEffect(() => {
+    const handlePop = (ev: PopStateEvent) => {
       const p = window.location.pathname;
       setIsAdminRoute(p === '/admin' || p.startsWith('/admin/'));
+      // Prevent back navigation from restoring authenticated/protected state after logout
+      if (!accountUserRef.current && (loggedOutLockRef.current || ev.state?.mgAuth === 'authenticated')) {
+        setIsShoppingMode(false);
+        setIsShareModalOpen(false);
+        setIsCustomModalOpen(false);
+        setActiveTab('profile');
+        window.history.pushState({ mgAuth: 'logged_out', tab: 'profile' }, '', '/');
+      }
     };
     window.addEventListener('popstate', handlePop);
     return () => window.removeEventListener('popstate', handlePop);
@@ -228,9 +252,17 @@ export default function App() {
   }, []);
 
   const handleCheckUpdatesNow = useCallback(async () => {
+    setVersionCheckStatus('checking');
+    setVersionCheckError(null);
     try {
+      if ('serviceWorker' in navigator) {
+        const reg = swRegistrationRef.current || (await navigator.serviceWorker.getRegistration());
+        void reg?.update().catch(() => {});
+      }
+
       const info = await checkApplicationVersion(CLIENT_APP_VERSION);
       setVersionInfo(info);
+      setVersionCheckStatus(info.updateAvailable ? 'update_available' : 'up_to_date');
 
       // Dispatch push notifications for new version / mandatory / announcements
       if (info.isMandatory) {
@@ -260,8 +292,13 @@ export default function App() {
           void dispatchAppNotification(info.announcementTitle, info.announcementBody);
         }
       }
-    } catch {
-      // Offline or unreachable; handled gracefully
+    } catch (err) {
+      setVersionCheckStatus('error');
+      setVersionCheckError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Update check failed. Please try again.'
+      );
     }
   }, [notificationPrefs.announcements, notificationPrefs.updates]);
 
@@ -379,20 +416,75 @@ export default function App() {
   const handleUpdateNow = useCallback(async () => {
     setIsUpdatingApp(true);
     try {
-      if (swNeedRefresh) {
-        await updateServiceWorker(true);
-      } else if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        await reg?.update();
+      const device = detectClientDeviceDetails();
+      const isAndroidWebView = device.installStatus === 'Android WebView';
+
+      if (isAndroidWebView && versionInfo?.apkDownloadUrl) {
+        void reportAppDownload(getOrCreateDeviceId(), 'apk', CLIENT_APP_VERSION).catch(() => {});
+        const link = document.createElement('a');
+        link.href = versionInfo.apkDownloadUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        showToast(
+          lang === 'te'
+            ? 'APK డౌన్‌లోడ్ ప్రారంభమైంది. దయచేసి ఇన్‌స్టాల్ చేయండి.'
+            : 'Opening Android APK download. Follow the installer prompt to update.'
+        );
+        return;
       }
-      await handleCheckUpdatesNow();
+
+      if ('serviceWorker' in navigator) {
+        const reg = swRegistrationRef.current || (await navigator.serviceWorker.getRegistration());
+        await reg?.update().catch(() => {});
+        if (swNeedRefresh || reg?.waiting) {
+          await updateServiceWorker(true);
+        }
+      }
       window.location.reload();
     } catch {
       window.location.reload();
     } finally {
       setIsUpdatingApp(false);
     }
-  }, [handleCheckUpdatesNow, swNeedRefresh, updateServiceWorker]);
+  }, [lang, showToast, swNeedRefresh, updateServiceWorker, versionInfo?.apkDownloadUrl]);
+
+  const handleUserLogout = useCallback(async () => {
+    const prevUserId = accountUserRef.current?.id || null;
+    await logoutCurrentSession();
+
+    // Clear temporary user caches without deleting database records
+    clearTemporaryUserCaches(prevUserId);
+    accountUserRef.current = null;
+    loggedOutLockRef.current = true;
+    setAccountUser(null);
+
+    // Clear Firebase live sync state if active
+    setSavedLiveLists([]);
+    setActiveSharedListId(null);
+    setActiveSharedList(null);
+    setLiveItems([]);
+    setSharedMembers([]);
+    if (auth.currentUser) {
+      await signOut(auth).catch(() => {});
+    }
+
+    // Reset temporary UI state & reload guest list scope cleanly
+    setIsShoppingMode(false);
+    setIsShareModalOpen(false);
+    setIsCustomModalOpen(false);
+    setDismissedUpdateVersion(null);
+    const guestResult = getStoredItems(monthKey, null);
+    setLocalItems(guestResult.items);
+    setMonthlyBudget(getMonthlyBudget(monthKey, null));
+
+    // Redirect to Login screen and prevent browser Back from reopening authenticated view
+    setActiveTab('profile');
+    window.history.replaceState({ mgAuth: 'logged_out', tab: 'profile' }, '', '/');
+    window.history.pushState({ mgAuth: 'logged_out', tab: 'profile', locked: true }, '', '/');
+  }, [monthKey]);
 
   // Auth listener
   useEffect(() => {
@@ -1143,6 +1235,10 @@ export default function App() {
               isDark={isDark}
               user={accountUser}
               versionInfo={versionInfo}
+              versionCheckStatus={versionCheckStatus}
+              versionCheckError={versionCheckError}
+              isUpdatingApp={isUpdatingApp}
+              swNeedRefresh={swNeedRefresh}
               notificationPrefs={notificationPrefs}
               resetToken={resetToken}
               onClearResetToken={() => {
@@ -1150,12 +1246,16 @@ export default function App() {
                 window.history.replaceState({}, '', window.location.pathname);
               }}
               onUserChanged={(nextUser) => {
+                accountUserRef.current = nextUser;
                 setAccountUser(nextUser);
                 if (nextUser) {
+                  loggedOutLockRef.current = false;
                   setNotificationPrefs(nextUser.notificationPrefs);
                   saveLocalNotificationPrefs(nextUser.notificationPrefs);
+                  window.history.replaceState({ mgAuth: 'authenticated', tab: 'profile' }, '', '/');
                 }
               }}
+              onLogoutUser={handleUserLogout}
               onPrefsChanged={(prefs) => {
                 setNotificationPrefs(prefs);
                 saveLocalNotificationPrefs(prefs);

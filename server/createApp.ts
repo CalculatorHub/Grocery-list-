@@ -51,6 +51,7 @@ import {
 
 const PORT = Number(process.env.PORT) || 3000;
 const SESSION_COOKIE_NAME = 'mg_sid';
+const ADMIN_SESSION_COOKIE_NAME = 'mg_admin_sid';
 const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 const REMEMBER_ME_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h max
@@ -96,14 +97,18 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
   return result;
 }
 
-function extractRawToken(req: Request): string {
+function getCookieNameForRole(role: 'user' | 'admin'): string {
+  return role === 'admin' ? ADMIN_SESSION_COOKIE_NAME : SESSION_COOKIE_NAME;
+}
+
+function extractRawToken(req: Request, role: 'user' | 'admin' = 'user'): string {
   const authHeader = req.headers.authorization;
   if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
     if (token) return token;
   }
   const cookies = parseCookies(req.headers.cookie);
-  return cookies[SESSION_COOKIE_NAME] || '';
+  return cookies[getCookieNameForRole(role)] || '';
 }
 
 function isHttpsRequest(req: Request): boolean {
@@ -114,10 +119,17 @@ function isHttpsRequest(req: Request): boolean {
   return req.secure;
 }
 
-function setSessionCookie(req: Request, res: Response, token: string, ttlMs: number): void {
+function setSessionCookie(
+  req: Request,
+  res: Response,
+  token: string,
+  ttlMs: number,
+  role: 'user' | 'admin' = 'user'
+): void {
   const secure = isHttpsRequest(req);
+  const cookieName = getCookieNameForRole(role);
   const parts = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    `${cookieName}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
     `Max-Age=${Math.max(60, Math.floor(ttlMs / 1000))}`,
@@ -127,18 +139,23 @@ function setSessionCookie(req: Request, res: Response, token: string, ttlMs: num
   } else {
     parts.push('SameSite=Lax');
   }
-  res.setHeader('Set-Cookie', parts.join('; '));
+  res.append('Set-Cookie', parts.join('; '));
 }
 
-function clearSessionCookie(req: Request, res: Response): void {
+function clearSessionCookie(
+  req: Request,
+  res: Response,
+  role: 'user' | 'admin' = 'user'
+): void {
   const secure = isHttpsRequest(req);
-  const parts = [`${SESSION_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0'];
+  const cookieName = getCookieNameForRole(role);
+  const parts = [`${cookieName}=`, 'Path=/', 'HttpOnly', 'Max-Age=0'];
   if (secure) {
     parts.push('Secure', 'SameSite=None', 'Partitioned');
   } else {
     parts.push('SameSite=Lax');
   }
-  res.setHeader('Set-Cookie', parts.join('; '));
+  res.append('Set-Cookie', parts.join('; '));
 }
 
 function normalizeDeviceType(raw: unknown, ua: string): DeviceTypeLabel {
@@ -288,12 +305,12 @@ function createSession(
     db.sessions = db.sessions.filter((s) => s.tokenHash !== oldest);
   }
 
-  setSessionCookie(opts.req, opts.res, rawToken, ttlMs);
+  setSessionCookie(opts.req, opts.res, rawToken, ttlMs, opts.role);
   return rawToken;
 }
 
 function resolveOptionalAuth(req: Request, db: DatabaseState): AuthenticatedContext | null {
-  const rawToken = extractRawToken(req);
+  const rawToken = extractRawToken(req, 'user');
   if (!rawToken) return null;
   const tokenHash = hashToken(rawToken);
   const session = db.sessions.find((s) => s.tokenHash === tokenHash);
@@ -317,7 +334,7 @@ function resolveOptionalAuth(req: Request, db: DatabaseState): AuthenticatedCont
 }
 
 function authenticateUserRequest(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const rawToken = extractRawToken(req);
+  const rawToken = extractRawToken(req, 'user');
   if (!rawToken) {
     res.status(401).json({ error: 'Authentication required.' });
     return;
@@ -328,7 +345,7 @@ function authenticateUserRequest(req: AuthedRequest, res: Response, next: NextFu
   const tokenHash = hashToken(rawToken);
   const session = db.sessions.find((s) => s.tokenHash === tokenHash && s.role === 'user');
   if (!session) {
-    clearSessionCookie(req, res);
+    clearSessionCookie(req, res, 'user');
     res.status(401).json({ error: 'Invalid or expired session.' });
     return;
   }
@@ -337,7 +354,7 @@ function authenticateUserRequest(req: AuthedRequest, res: Response, next: NextFu
   if (!user || user.sessionVersion !== session.sessionVersion || user.status !== 'active') {
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
-    clearSessionCookie(req, res);
+    clearSessionCookie(req, res, 'user');
     res.status(401).json({
       error:
         user?.status === 'suspended'
@@ -355,7 +372,7 @@ function authenticateUserRequest(req: AuthedRequest, res: Response, next: NextFu
   if (now - session.lastActivityAt > effectiveIdleMin * 60 * 1000) {
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
-    clearSessionCookie(req, res);
+    clearSessionCookie(req, res, 'user');
     res.status(401).json({
       code: 'INACTIVITY_EXPIRED',
       error: 'Session expired due to inactivity. Please log in again.',
@@ -384,7 +401,7 @@ function authenticateUserRequest(req: AuthedRequest, res: Response, next: NextFu
 }
 
 function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const rawToken = extractRawToken(req);
+  const rawToken = extractRawToken(req, 'admin');
   if (!rawToken) {
     const db = loadDb();
     appendSecurityEvent(db, {
@@ -406,8 +423,14 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): vo
   const tokenHash = hashToken(rawToken);
   const session = db.sessions.find((s) => s.tokenHash === tokenHash);
 
-  if (!session || session.role !== 'admin') {
-    const offendingUser = session ? db.users.find((u) => u.id === session.userId) : null;
+  if (!session) {
+    clearSessionCookie(req, res, 'admin');
+    res.status(401).json({ error: 'Administrator session expired or invalidated.' });
+    return;
+  }
+
+  if (session.role !== 'admin') {
+    const offendingUser = db.users.find((u) => u.id === session.userId);
     appendSecurityEvent(db, {
       id: crypto.randomUUID(),
       severity: 'critical',
@@ -426,7 +449,7 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): vo
   if (!admin || admin.id !== session.userId || admin.sessionVersion !== session.sessionVersion) {
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
-    clearSessionCookie(req, res);
+    clearSessionCookie(req, res, 'admin');
     res.status(401).json({ error: 'Administrator session invalidated.' });
     return;
   }
@@ -436,7 +459,7 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): vo
   if (now - session.lastActivityAt > idleLimitMs) {
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
-    clearSessionCookie(req, res);
+    clearSessionCookie(req, res, 'admin');
     res.status(401).json({
       code: 'INACTIVITY_EXPIRED',
       error: 'Admin session expired due to inactivity.',
@@ -511,9 +534,22 @@ function readFirebaseConfigStatus(): { configured: boolean; projectId: string } 
 }
 
 function getRequestOrigin(req: Request): string {
+  const configuredAppUrl = validateHttpsUrl(process.env.APP_URL);
+  if (configuredAppUrl) {
+    try {
+      return new URL(configuredAppUrl).origin;
+    } catch {
+      // fall through to validated request host
+    }
+  }
   const proto = isHttpsRequest(req) ? 'https' : req.protocol || 'http';
-  const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
-  return `${proto}://${Array.isArray(host) ? host[0] : host}`;
+  const rawForwarded = Array.isArray(req.headers['x-forwarded-host'])
+    ? req.headers['x-forwarded-host'][0]
+    : req.headers['x-forwarded-host'];
+  const firstForwarded = typeof rawForwarded === 'string' ? rawForwarded.split(',')[0].trim() : '';
+  const rawHost = firstForwarded || (typeof req.headers.host === 'string' ? req.headers.host.trim() : '');
+  const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(rawHost) ? rawHost : `localhost:${PORT}`;
+  return `${proto}://${safeHost}`;
 }
 
 async function createAndMaybeDispatchResetLink(
@@ -591,20 +627,49 @@ export function createApiApp(): express.Express {
     next();
   });
 
-  // CSRF check on mutating API calls
+  // CSRF check on mutating API calls (normalized for multi-hop proxies & WebViews)
   app.use('/api', (req, res, next) => {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
       const requestedWith = req.headers['x-requested-with'];
-      const origin = req.headers.origin;
-      const host = req.headers['x-forwarded-host'] || req.headers.host;
-      let sameOrigin = false;
-      if (typeof origin === 'string' && typeof host === 'string') {
-        try {
-          sameOrigin = new URL(origin).host === host;
-        } catch {
-          sameOrigin = false;
+      const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+      const refererHeader = typeof req.headers.referer === 'string' ? req.headers.referer : '';
+      const candidateHosts = new Set<string>();
+      for (const raw of [req.headers['x-forwarded-host'], req.headers.host]) {
+        const values = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
+        for (const item of values) {
+          for (const part of item.split(',')) {
+            const cleaned = part.trim().toLowerCase().replace(/:(80|443)$/, '');
+            if (cleaned) candidateHosts.add(cleaned);
+          }
         }
       }
+      const configuredAppUrl = validateHttpsUrl(process.env.APP_URL);
+      if (configuredAppUrl) {
+        try {
+          const parsedApp = new URL(configuredAppUrl);
+          candidateHosts.add(parsedApp.host.toLowerCase().replace(/:(80|443)$/, ''));
+          candidateHosts.add(parsedApp.hostname.toLowerCase());
+        } catch {
+          // ignore
+        }
+      }
+
+      const matchesHost = (rawUrl: string): boolean => {
+        if (!rawUrl) return false;
+        try {
+          const parsed = new URL(rawUrl);
+          const urlHost = parsed.host.toLowerCase().replace(/:(80|443)$/, '');
+          const urlHostname = parsed.hostname.toLowerCase();
+          for (const candidate of candidateHosts) {
+            if (candidate === urlHost || candidate === urlHostname) return true;
+          }
+        } catch {
+          return false;
+        }
+        return false;
+      };
+
+      const sameOrigin = matchesHost(originHeader) || (!originHeader && matchesHost(refererHeader));
       if (requestedWith !== 'ManaGrocery' && !sameOrigin) {
         const db = loadDb();
         appendSecurityEvent(db, {
@@ -612,7 +677,7 @@ export function createApiApp(): express.Express {
           severity: 'warning',
           category: 'csrf',
           message: `Blocked cross-origin ${req.method} request to ${req.path}`,
-          actor: sanitizeText(origin, 120) || 'unknown-origin',
+          actor: sanitizeText(originHeader || refererHeader, 120) || 'unknown-origin',
           ipMasked: maskIpAddress(getClientIp(req)),
           timestamp: new Date().toISOString(),
         });
@@ -682,7 +747,10 @@ export function createApiApp(): express.Express {
         return;
       }
       if (email === getAdminEmail() || (db.adminAccount && email === db.adminAccount.email)) {
-        res.status(403).json({ error: 'This email address is reserved. Please use a personal email.' });
+        res.status(403).json({
+          error:
+            'This email address is reserved for administrator access. Please register a normal user account with a different email, or sign in via Admin Access.',
+        });
         return;
       }
       if (db.users.some((u) => u.email === email)) {
@@ -963,13 +1031,23 @@ export function createApiApp(): express.Express {
     const user = db.users.find((u) => u.email === email && u.role === 'user');
     const smtpConfigured = Boolean(validateHttpsUrl(process.env.SMTP_WEBHOOK_URL));
 
+    if (!smtpConfigured) {
+      res.json({
+        ok: true,
+        emailDeliveryConfigured: false,
+        emailSent: false,
+        message:
+          'Password reset email delivery is not configured on this server. Please contact an administrator to issue a verified password reset link.',
+      });
+      return;
+    }
+
     if (!user || user.status === 'suspended') {
       res.json({
         ok: true,
-        emailDeliveryConfigured: smtpConfigured,
-        message: smtpConfigured
-          ? 'If an active account matches that email, a reset link has been sent.'
-          : 'SMTP email relay is not configured on this server. Verify your registered email or contact admin.',
+        emailDeliveryConfigured: true,
+        emailSent: true,
+        message: 'If an active account matches that email, a password reset link has been sent.',
       });
       return;
     }
@@ -990,10 +1068,7 @@ export function createApiApp(): express.Express {
       ok: true,
       emailDeliveryConfigured: dispatch.emailDeliveryConfigured,
       emailSent: dispatch.emailSent,
-      message: dispatch.emailSent
-        ? `A secure password reset link has been sent to ${user.email}.`
-        : 'SMTP email relay is Not Configured in server environment. Use the generated secure single-use reset link below (valid for 30 minutes).',
-      previewResetLink: !dispatch.emailDeliveryConfigured ? dispatch.resetLink : undefined,
+      message: 'If an active account matches that email, a password reset link has been sent.',
     });
   });
 
@@ -1170,7 +1245,7 @@ export function createApiApp(): express.Express {
     const tokenHash = req.authCtx!.session.tokenHash;
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
-    clearSessionCookie(req, res);
+    clearSessionCookie(req, res, 'user');
     res.json({ ok: true });
   });
 
@@ -1182,7 +1257,7 @@ export function createApiApp(): express.Express {
       db.sessions = db.sessions.filter((s) => !(s.userId === user.id && s.role === 'user'));
       saveDb(db);
     }
-    clearSessionCookie(req, res);
+    clearSessionCookie(req, res, 'user');
     res.json({ ok: true });
   });
 
@@ -1213,7 +1288,7 @@ export function createApiApp(): express.Express {
     });
     saveDb(db);
 
-    clearSessionCookie(req, res);
+    clearSessionCookie(req, res, 'user');
     res.json({ ok: true });
   });
 
@@ -1281,11 +1356,54 @@ export function createApiApp(): express.Express {
     const installedVersion = isValidSemver(rawInstalled) ? rawInstalled : CLIENT_APP_VERSION;
 
     const db = loadDb();
-    const cfg = db.releaseConfig;
+    const cfg = { ...db.releaseConfig };
+
+    // Read static hosted version.json if present so static & API endpoints stay consistent
+    try {
+      const candidatePaths = [
+        path.resolve(process.cwd(), 'public', 'version.json'),
+        path.resolve(process.cwd(), 'dist', 'version.json'),
+      ];
+      for (const vp of candidatePaths) {
+        if (!fs.existsSync(vp)) continue;
+        const parsed = JSON.parse(fs.readFileSync(vp, 'utf8')) as Record<string, unknown>;
+        const fileVer = typeof parsed.latestVersion === 'string' ? parsed.latestVersion.trim() : '';
+        if (
+          isValidSemver(fileVer) &&
+          (cfg.publishedBy === 'system' || compareSemver(fileVer, cfg.currentVersion) > 0)
+        ) {
+          cfg.currentVersion = fileVer;
+          if (
+            typeof parsed.minimumSupportedVersion === 'string' &&
+            isValidSemver(parsed.minimumSupportedVersion.trim())
+          ) {
+            cfg.minSupportedVersion = parsed.minimumSupportedVersion.trim();
+          }
+          if (typeof parsed.releaseNotes === 'string' && parsed.releaseNotes.trim()) {
+            cfg.releaseNotesEn = parsed.releaseNotes.trim();
+          }
+          if (typeof parsed.releaseNotesTe === 'string' && parsed.releaseNotesTe.trim()) {
+            cfg.releaseNotesTe = parsed.releaseNotesTe.trim();
+          }
+          if (typeof parsed.apkDownloadUrl === 'string' && !cfg.apkDownloadUrl) {
+            const validApk = validateHttpsUrl(parsed.apkDownloadUrl);
+            if (validApk) cfg.apkDownloadUrl = validApk;
+          }
+          if (typeof parsed.releaseDate === 'string' && parsed.releaseDate.trim()) {
+            cfg.publishedAt = parsed.releaseDate.trim();
+          }
+        }
+        break;
+      }
+    } catch {
+      // Fallback gracefully to database releaseConfig
+    }
+
     const updateAvailable = compareSemver(cfg.currentVersion, installedVersion) > 0;
     const belowMinimum = compareSemver(installedVersion, cfg.minSupportedVersion) < 0;
     const isMandatory = belowMinimum || (updateAvailable && cfg.isMandatory);
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({
       installedVersion,
       latestVersion: cfg.currentVersion,
@@ -1300,6 +1418,10 @@ export function createApiApp(): express.Express {
           : 'Critical security and data protection update required.'),
       releaseNotesEn: cfg.releaseNotesEn,
       releaseNotesTe: cfg.releaseNotesTe,
+      updateMessage: updateAvailable
+        ? `Version v${cfg.currentVersion} is available for Mana Grocery.`
+        : 'You are using the latest version.',
+      releaseDate: cfg.publishedAt,
       announcementTitle: cfg.announcementTitle,
       announcementBody: cfg.announcementBody,
       apkDownloadUrl: cfg.apkDownloadUrl,
@@ -1422,7 +1544,7 @@ export function createApiApp(): express.Express {
     pruneExpiredState(db);
     const envPw = getConfiguredAdminPassword();
     const envMfa = getConfiguredAdminMfaKey();
-    const rawToken = extractRawToken(req);
+    const rawToken = extractRawToken(req, 'admin');
 
     let authenticated = false;
     let adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean } | null =
@@ -1854,7 +1976,7 @@ export function createApiApp(): express.Express {
       timestamp: new Date().toISOString(),
     });
     saveDb(db);
-    clearSessionCookie(req, res);
+    clearSessionCookie(req, res, 'admin');
     res.json({ ok: true });
   });
 
@@ -2343,8 +2465,12 @@ export function createApiApp(): express.Express {
         return;
       }
       if (nextEmail !== target.email) {
-        if (db.users.some((u) => u.id !== target.id && u.email === nextEmail)) {
-          res.status(409).json({ error: 'Another user already uses that email.' });
+        if (
+          nextEmail === getAdminEmail() ||
+          (db.adminAccount && nextEmail === db.adminAccount.email) ||
+          db.users.some((u) => u.id !== target.id && u.email === nextEmail)
+        ) {
+          res.status(409).json({ error: 'Another account already uses that email.' });
           return;
         }
         changes.push(`email "${target.email}" -> "${nextEmail}"`);

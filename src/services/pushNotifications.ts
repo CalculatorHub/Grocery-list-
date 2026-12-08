@@ -35,14 +35,23 @@ export function getNotificationPermissionState(): NotificationPermission | 'unsu
   return Notification.permission;
 }
 
+export function isPushNotificationActuallyActive(pushEnabledPref: boolean): boolean {
+  if (!pushEnabledPref) return false;
+  return getNotificationPermissionState() === 'granted';
+}
+
 export async function requestBrowserNotificationPermission(): Promise<
   NotificationPermission | 'unsupported'
 > {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
-  const result = await Notification.requestPermission();
-  return result;
+  try {
+    const result = await Notification.requestPermission();
+    return result;
+  } catch {
+    return 'unsupported';
+  }
 }
 
 export function hasAlreadyNotified(eventKey: string): boolean {

@@ -1,0 +1,9 @@
+{
+  "latestVersion": "2.1.0",
+  "minimumSupportedVersion": "2.0.0",
+  "releaseNotes": "Simplified User Profile, real Logout & session cleanup, live Vercel version checks, and Android WebView & PWA update handling.",
+  "releaseNotesTe": "సరళమైన యూజర్ ప్రొఫైల్, సురక్షితమైన లాగ్ అవుట్, లైవ్ వెర్షన్ తనిఖీ మరియు అప్‌డేట్ సపోర్ట్.",
+  "apkDownloadUrl": "",
+  "updateMessage": "You are using the latest version of Mana Grocery.",
+  "releaseDate": "2026-12-08"
+}
