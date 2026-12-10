@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import dotenv from 'dotenv';
-if (fs.existsSync('.env')) {
-  dotenv.config({ override: true });
-} else {
-  dotenv.config();
+if (!process.env.VERCEL && !process.env.VERCEL_ENV) {
+  if (fs.existsSync('.env')) {
+    dotenv.config({ override: true });
+  } else {
+    dotenv.config();
+  }
 }
 import http from 'node:http';
 import path from 'node:path';

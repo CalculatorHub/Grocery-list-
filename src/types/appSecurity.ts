@@ -304,9 +304,20 @@ export interface AdminDashboardData {
   systemSettings: AdminSystemSettings;
 }
 
+export interface AdminEnvDiagnostics {
+  runtime: 'vercel-serverless' | 'node-server';
+  vercelEnv: string | null;
+  adminEmailConfigured: boolean;
+  adminPasswordConfigured: boolean;
+  adminPinConfigured: boolean;
+  sessionSecretConfigured: boolean;
+  allAdminSecretsConfigured: boolean;
+}
+
 export interface AdminAuthStatus {
   authenticated: boolean;
   adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean } | null;
   pinRequired: boolean;
   smtpConfigured: boolean;
+  diagnostics?: AdminEnvDiagnostics;
 }

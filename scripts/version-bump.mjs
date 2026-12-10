@@ -14,13 +14,42 @@ const existingVersionJson = fs.existsSync(versionJsonPath)
   ? JSON.parse(fs.readFileSync(versionJsonPath, 'utf8'))
   : {};
 
+function compareSemver(a, b) {
+  const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i += 1) {
+    if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+    if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+  }
+  return 0;
+}
+
+const candidates = [];
+if (typeof pkg.version === 'string' && /^\d+\.\d+\.\d+$/.test(pkg.version.trim())) {
+  candidates.push(pkg.version.trim());
+}
+if (
+  typeof existingVersionJson.version === 'string' &&
+  /^\d+\.\d+\.\d+$/.test(existingVersionJson.version.trim())
+) {
+  candidates.push(existingVersionJson.version.trim());
+}
+try {
+  const tagsRaw = execSync('git tag -l "v*"', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  for (const line of tagsRaw.split(/\r?\n/)) {
+    const clean = line.trim().replace(/^v/, '');
+    if (/^\d+\.\d+\.\d+$/.test(clean)) {
+      candidates.push(clean);
+    }
+  }
+} catch {
+  // ignore when git repository is not initialized
+}
+
 const currentVersion =
-  typeof pkg.version === 'string' && /^\d+\.\d+\.\d+$/.test(pkg.version.trim())
-    ? pkg.version.trim()
-    : typeof existingVersionJson.version === 'string' &&
-        /^\d+\.\d+\.\d+$/.test(existingVersionJson.version.trim())
-      ? existingVersionJson.version.trim()
-      : '2.1.0';
+  candidates.length > 0
+    ? candidates.sort((a, b) => compareSemver(b, a))[0]
+    : '2.1.0';
 
 const parts = currentVersion.split('.').map((n) => parseInt(n, 10) || 0);
 let [major, minor, patch] = parts;

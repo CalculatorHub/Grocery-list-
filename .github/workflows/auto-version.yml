@@ -27,8 +27,10 @@ jobs:
   bump-and-tag:
     name: Increment Version & Tag Release
     if: >-
-      github.actor != 'github-actions[bot]' &&
-      !startsWith(github.event.head_commit.message, 'chore(release):')
+      github.event_name == 'workflow_dispatch' ||
+      (github.actor != 'github-actions[bot]' &&
+      !startsWith(github.event.head_commit.message, 'chore(release):') &&
+      !contains(github.event.head_commit.message, '[skip release]'))
     runs-on: ubuntu-latest
 
     steps:
@@ -42,6 +44,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --ignore-scripts
+          else
+            npm install --no-package-lock --no-audit --no-fund --ignore-scripts
+          fi
+
+      - name: Verify TypeScript types
+        run: npm run lint
 
       - name: Determine semantic bump type
         id: bump_type
@@ -64,24 +77,64 @@ jobs:
         env:
           GITHUB_SHA: ${{ github.sha }}
         run: |
+          git fetch --tags origin || true
           OUT=$(node scripts/version-bump.mjs "${{ steps.bump_type.outputs.kind }}")
           echo "json=$OUT"
           NEW_VER=$(node -e "const d = JSON.parse(process.argv[1]); process.stdout.write(d.version);" "$OUT")
+          PREV_VER=$(node -e "const d = JSON.parse(process.argv[1]); process.stdout.write(d.previousVersion);" "$OUT")
           echo "version=$NEW_VER" >> "$GITHUB_OUTPUT"
+          echo "previous_version=$PREV_VER" >> "$GITHUB_OUTPUT"
 
-      - name: Verify build compiles cleanly
-        run: |
-          npm ci --ignore-scripts
-          npm run build
+      - name: Verify production build compiles cleanly
+        run: npm run build
 
-      - name: Commit updated version metadata & create Git tag
+      - name: Commit updated version metadata & push Git tag
         run: |
           NEW_VER="${{ steps.version.outputs.version }}"
+          TAG="v${NEW_VER}"
+          if git rev-parse "$TAG" >/dev/null 2>&1 || git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "Tag $TAG already exists on remote; skipping duplicate release."
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json public/version.json
-          git commit -m "chore(release): v${NEW_VER}"
-          if ! git rev-parse "v${NEW_VER}" >/dev/null 2>&1; then
-            git tag -a "v${NEW_VER}" -m "Mana Grocery Release v${NEW_VER}"
+          if git diff --cached --quiet; then
+            echo "No version metadata changes to commit."
+            exit 0
           fi
-          git push origin HEAD:main --follow-tags
+          git commit -m "chore(release): ${TAG}"
+          git tag -a "$TAG" -m "Mana Grocery Release ${TAG}"
+          git push origin "HEAD:${{ github.ref_name }}" --follow-tags
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NEW_VER="${{ steps.version.outputs.version }}"
+          PREV_VER="${{ steps.version.outputs.previous_version }}"
+          TAG="v${NEW_VER}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists; skipping."
+            exit 0
+          fi
+          NOTES_EN=$(node -e "const fs = require('fs'); const v = JSON.parse(fs.readFileSync('public/version.json', 'utf8')); process.stdout.write(v.releaseNotes || '');")
+          BODY_FILE=$(mktemp)
+          {
+            echo "## Mana Grocery ${TAG}"
+            echo ""
+            echo "- **Previous version:** v${PREV_VER}"
+            echo "- **Production URL:** https://managrocerylist.vercel.app/"
+            if [ -n "$NOTES_EN" ]; then
+              echo "- **Highlights:** ${NOTES_EN}"
+            fi
+            echo ""
+          } > "$BODY_FILE"
+          gh api "repos/${{ github.repository }}/releases/generate-notes" \
+            -f tag_name="$TAG" \
+            -f target_commitish="${{ github.ref_name }}" \
+            -q .body >> "$BODY_FILE" 2>/dev/null || true
+          gh release create "$TAG" \
+            --title "Mana Grocery ${TAG}" \
+            --notes-file "$BODY_FILE"
+          rm -f "$BODY_FILE"

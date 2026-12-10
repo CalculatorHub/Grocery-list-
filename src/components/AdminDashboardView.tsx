@@ -592,6 +592,48 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
               </div>
             )}
 
+            {authStatus?.diagnostics && !authStatus.diagnostics.allAdminSecretsConfigured && (
+              <div
+                role="status"
+                className="rounded-xl bg-[#fffbeb] dark:bg-[#2a2210] border border-[#fde68a] dark:border-[#684d15] p-3.5 text-xs text-[#92400e] dark:text-[#fcd34d] flex flex-col gap-2"
+              >
+                <p className="font-bold">
+                  Server Environment Secrets Not Yet Active ({authStatus.diagnostics.runtime}
+                  {authStatus.diagnostics.vercelEnv ? ` · ${authStatus.diagnostics.vercelEnv}` : ''})
+                </p>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                  <span>
+                    ADMIN_EMAIL:{' '}
+                    <strong>
+                      {authStatus.diagnostics.adminEmailConfigured ? 'Configured' : 'Missing'}
+                    </strong>
+                  </span>
+                  <span>
+                    ADMIN_PASSWORD:{' '}
+                    <strong>
+                      {authStatus.diagnostics.adminPasswordConfigured ? 'Configured' : 'Missing'}
+                    </strong>
+                  </span>
+                  <span>
+                    ADMIN_PIN:{' '}
+                    <strong>
+                      {authStatus.diagnostics.adminPinConfigured ? 'Configured' : 'Missing'}
+                    </strong>
+                  </span>
+                  <span>
+                    SESSION_SECRET:{' '}
+                    <strong>
+                      {authStatus.diagnostics.sessionSecretConfigured ? 'Configured' : 'Derived'}
+                    </strong>
+                  </span>
+                </div>
+                <p className="text-[11px] opacity-90">
+                  If you recently added these variables in Vercel Project Settings, trigger a new
+                  Deployment (Redeploy) so the server function reads the updated environment.
+                </p>
+              </div>
+            )}
+
             {authNotice && (
               <div
                 role="status"

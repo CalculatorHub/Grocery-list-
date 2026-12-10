@@ -2,10 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
-if (fs.existsSync('.env')) {
-  dotenv.config({ override: true });
-} else {
-  dotenv.config();
+if (!process.env.VERCEL && !process.env.VERCEL_ENV) {
+  if (fs.existsSync('.env')) {
+    dotenv.config({ override: true });
+  } else {
+    dotenv.config();
+  }
 }
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
@@ -14,6 +16,7 @@ import {
   encryptVaultSecret,
   generateOpaqueToken,
   getAdminEmail,
+  getAdminEnvDiagnostics,
   getConfiguredAdminMfaKey,
   getConfiguredAdminPassword,
   getConfiguredAdminPasswordHash,
@@ -31,10 +34,12 @@ import {
   normalizeEmail,
   sanitizeAvatarUrl,
   sanitizeText,
+  signStatelessToken,
   validateHttpsUrl,
   validateStrongPassword,
   verifyPasswordBcrypt,
   verifySecret,
+  verifyStatelessToken,
 } from './security.ts';
 import {
   appendAdminAudit,
@@ -62,12 +67,40 @@ const PORT = Number(process.env.PORT) || 3000;
 const SESSION_COOKIE_NAME = 'mg_sid';
 const ADMIN_SESSION_COOKIE_NAME = 'mg_admin_sid';
 const ADMIN_PIN_CHALLENGE_COOKIE = 'mg_admin_pin_ch';
+const ADMIN_LOCKOUT_COOKIE = 'mg_admin_lock';
+const ADMIN_PIN_TOKEN_PREFIX = 'mgch1';
+const ADMIN_SESSION_TOKEN_PREFIX = 'mgadm1';
+const ADMIN_LOCK_TOKEN_PREFIX = 'mglk1';
 const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 const REMEMBER_ME_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h max
 const ADMIN_LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 const ADMIN_LOCKOUT_MAX_ATTEMPTS = 5;
 const ADMIN_PIN_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+interface StatelessAdminChallengePayload extends Record<string, unknown> {
+  jti: string;
+  email: string;
+  iat: number;
+  exp: number;
+}
+
+interface StatelessAdminSessionPayload extends Record<string, unknown> {
+  jti: string;
+  sub: string;
+  role: 'admin';
+  email: string;
+  sv: number;
+  iat: number;
+  act: number;
+  exp: number;
+}
+
+interface StatelessAdminLockPayload extends Record<string, unknown> {
+  fails: number;
+  win: number;
+  lock: number;
+}
 
 interface AuthenticatedContext {
   role: 'user' | 'admin';
@@ -132,20 +165,19 @@ function isHttpsRequest(req: Request): boolean {
   return req.secure;
 }
 
-function setSessionCookie(
+function setHttpOnlyCookie(
   req: Request,
   res: Response,
-  token: string,
-  ttlMs: number,
-  role: 'user' | 'admin' = 'user'
+  cookieName: string,
+  value: string,
+  maxAgeSec: number
 ): void {
   const secure = isHttpsRequest(req);
-  const cookieName = getCookieNameForRole(role);
   const parts = [
-    `${cookieName}=${encodeURIComponent(token)}`,
+    `${cookieName}=${encodeURIComponent(value)}`,
     'Path=/',
     'HttpOnly',
-    `Max-Age=${Math.max(60, Math.floor(ttlMs / 1000))}`,
+    `Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`,
   ];
   if (secure) {
     parts.push('Secure', 'SameSite=None', 'Partitioned');
@@ -155,20 +187,154 @@ function setSessionCookie(
   res.append('Set-Cookie', parts.join('; '));
 }
 
+function setSessionCookie(
+  req: Request,
+  res: Response,
+  token: string,
+  ttlMs: number,
+  role: 'user' | 'admin' = 'user'
+): void {
+  setHttpOnlyCookie(
+    req,
+    res,
+    getCookieNameForRole(role),
+    token,
+    Math.max(60, Math.floor(ttlMs / 1000))
+  );
+}
+
 function clearSessionCookie(
   req: Request,
   res: Response,
   role: 'user' | 'admin' = 'user'
 ): void {
-  const secure = isHttpsRequest(req);
-  const cookieName = getCookieNameForRole(role);
-  const parts = [`${cookieName}=`, 'Path=/', 'HttpOnly', 'Max-Age=0'];
-  if (secure) {
-    parts.push('Secure', 'SameSite=None', 'Partitioned');
-  } else {
-    parts.push('SameSite=Lax');
+  setHttpOnlyCookie(req, res, getCookieNameForRole(role), '', 0);
+}
+
+function computeDeterministicAdminId(email: string): string {
+  const digest = crypto.createHash('sha256').update(email.toLowerCase()).digest('hex');
+  return `ADM-${digest.slice(0, 8).toUpperCase()}`;
+}
+
+function ensureAdminAccountHydrated(db: DatabaseState, email: string, preferredId?: string) {
+  const nowIso = new Date().toISOString();
+  if (!db.adminAccount) {
+    const envPw = getConfiguredAdminPassword();
+    const envPwHash = getConfiguredAdminPasswordHash();
+    db.adminAccount = {
+      id: preferredId || computeDeterministicAdminId(email),
+      name: 'Primary Administrator',
+      email,
+      passwordHash: envPwHash || hashPasswordBcrypt(envPw || generateOpaqueToken()),
+      passkeyHash: '',
+      passkeySalt: '',
+      mfaEnabled: true,
+      sessionVersion: 1,
+      createdAt: nowIso,
+      lastLoginAt: nowIso,
+    };
   }
-  res.append('Set-Cookie', parts.join('; '));
+  return db.adminAccount;
+}
+
+function resolveAdminSessionFromToken(
+  db: DatabaseState,
+  rawToken: string
+): {
+  valid: boolean;
+  reason?: 'expired_idle' | 'invalid' | 'revoked';
+  admin: NonNullable<DatabaseState['adminAccount']> | null;
+  session: ServerSession | null;
+  statelessPayload: StatelessAdminSessionPayload | null;
+} {
+  if (!rawToken) {
+    return { valid: false, reason: 'invalid', admin: null, session: null, statelessPayload: null };
+  }
+  const tokenHash = hashToken(rawToken);
+  if ((db.revokedAdminTokenHashes || []).some((r) => r.hash === tokenHash)) {
+    return { valid: false, reason: 'revoked', admin: null, session: null, statelessPayload: null };
+  }
+
+  const now = Date.now();
+  const idleLimitMs = Math.max(5, db.systemSettings.adminSessionTimeoutMinutes || 15) * 60 * 1000;
+  const expectedEmail = getAdminEmail() || db.adminAccount?.email || '';
+
+  // 1) Check stateless HMAC-signed admin session token (cross-instance Vercel compatible)
+  const payload = verifyStatelessToken<StatelessAdminSessionPayload>(
+    ADMIN_SESSION_TOKEN_PREFIX,
+    rawToken
+  );
+  if (payload) {
+    if (
+      payload.role !== 'admin' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= now ||
+      typeof payload.email !== 'string' ||
+      !expectedEmail ||
+      payload.email.toLowerCase() !== expectedEmail.toLowerCase()
+    ) {
+      return { valid: false, reason: 'invalid', admin: null, session: null, statelessPayload: null };
+    }
+
+    const existingSession =
+      db.sessions.find((s) => s.tokenHash === tokenHash && s.role === 'admin') || null;
+    const admin = ensureAdminAccountHydrated(db, expectedEmail, sanitizeText(payload.sub, 64));
+
+    if (admin.sessionVersion !== payload.sv) {
+      return { valid: false, reason: 'revoked', admin: null, session: null, statelessPayload: null };
+    }
+
+    const lastActivity = existingSession ? existingSession.lastActivityAt : Number(payload.act || payload.iat || 0);
+    if (!lastActivity || now - lastActivity > idleLimitMs) {
+      return {
+        valid: false,
+        reason: 'expired_idle',
+        admin,
+        session: existingSession,
+        statelessPayload: payload,
+      };
+    }
+
+    const sessionRecord: ServerSession = existingSession || {
+      tokenHash,
+      userId: admin.id,
+      role: 'admin',
+      sessionVersion: admin.sessionVersion,
+      rememberMe: false,
+      createdAt: Number(payload.iat) || now,
+      lastActivityAt: lastActivity,
+      expiresAt: payload.exp,
+      deviceType: 'Desktop',
+      browserInfo: 'Web Browser',
+      deviceLabel: 'Serverless Verified Session',
+      ipMasked: 'verified',
+    };
+    if (!existingSession) {
+      db.sessions.push(sessionRecord);
+    }
+
+    return {
+      valid: true,
+      admin,
+      session: sessionRecord,
+      statelessPayload: payload,
+    };
+  }
+
+  // 2) Fallback: legacy stateful session lookup (same-instance tokens)
+  const session = db.sessions.find((s) => s.tokenHash === tokenHash);
+  if (!session || session.role !== 'admin') {
+    return { valid: false, reason: 'invalid', admin: null, session: null, statelessPayload: null };
+  }
+  const admin = db.adminAccount;
+  if (!admin || admin.id !== session.userId || admin.sessionVersion !== session.sessionVersion) {
+    return { valid: false, reason: 'revoked', admin: null, session, statelessPayload: null };
+  }
+  if (now - session.lastActivityAt > idleLimitMs) {
+    return { valid: false, reason: 'expired_idle', admin, session, statelessPayload: null };
+  }
+
+  return { valid: true, admin, session, statelessPayload: null };
 }
 
 function normalizeDeviceType(raw: unknown, ua: string): DeviceTypeLabel {
@@ -434,16 +600,9 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): vo
   const db = loadDb();
   pruneExpiredState(db);
   const tokenHash = hashToken(rawToken);
-  const session = db.sessions.find((s) => s.tokenHash === tokenHash);
-
-  if (!session) {
-    clearSessionCookie(req, res, 'admin');
-    res.status(401).json({ error: 'Administrator session expired or invalidated.' });
-    return;
-  }
-
-  if (session.role !== 'admin') {
-    const offendingUser = db.users.find((u) => u.id === session.userId);
+  const existingNonAdmin = db.sessions.find((s) => s.tokenHash === tokenHash && s.role !== 'admin');
+  if (existingNonAdmin) {
+    const offendingUser = db.users.find((u) => u.id === existingNonAdmin.userId);
     appendSecurityEvent(db, {
       id: crypto.randomUUID(),
       severity: 'critical',
@@ -458,38 +617,46 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): vo
     return;
   }
 
-  const admin = db.adminAccount;
-  if (!admin || admin.id !== session.userId || admin.sessionVersion !== session.sessionVersion) {
-    db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
-    saveDb(db);
+  const resolved = resolveAdminSessionFromToken(db, rawToken);
+  if (!resolved.valid || !resolved.admin || !resolved.session) {
+    if (resolved.session) {
+      db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
+      saveDb(db);
+    }
     clearSessionCookie(req, res, 'admin');
-    res.status(401).json({ error: 'Administrator session invalidated.' });
+    if (resolved.reason === 'expired_idle') {
+      res.status(401).json({
+        code: 'INACTIVITY_EXPIRED',
+        error: 'Admin session expired due to inactivity.',
+      });
+      return;
+    }
+    res.status(401).json({ error: 'Administrator session expired or invalidated.' });
     return;
   }
 
   const now = Date.now();
-  const idleLimitMs = Math.max(5, db.systemSettings.adminSessionTimeoutMinutes || 15) * 60 * 1000;
-  if (now - session.lastActivityAt > idleLimitMs) {
-    db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
-    saveDb(db);
-    clearSessionCookie(req, res, 'admin');
-    res.status(401).json({
-      code: 'INACTIVITY_EXPIRED',
-      error: 'Admin session expired due to inactivity.',
-    });
-    return;
-  }
-
-  session.lastActivityAt = now;
+  resolved.session.lastActivityAt = now;
   saveDb(db);
+
+  // Refresh sliding idle timestamp inside the HTTP-only cookie when cookie-based auth is active
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies[ADMIN_SESSION_COOKIE_NAME] && resolved.statelessPayload) {
+    const refreshedToken = signStatelessToken(ADMIN_SESSION_TOKEN_PREFIX, {
+      ...resolved.statelessPayload,
+      act: now,
+    });
+    const remainingMs = Math.max(60_000, resolved.statelessPayload.exp - now);
+    setSessionCookie(req, res, refreshedToken, remainingMs, 'admin');
+  }
 
   req.authCtx = {
     role: 'admin',
     user: null,
-    adminId: admin.id,
-    actorEmail: admin.email,
-    actorName: admin.name,
-    session,
+    adminId: resolved.admin.id,
+    actorEmail: resolved.admin.email,
+    actorName: resolved.admin.name,
+    session: resolved.session,
     rawToken,
   };
   next();
@@ -1539,51 +1706,96 @@ export function createApiApp(): express.Express {
   // 5. TWO-STEP ADMIN AUTH (EMAIL + PASSWORD -> 6-DIGIT PIN)
   // =========================================================
   const setPinChallengeCookie = (req: Request, res: Response, token: string): void => {
-    const secure = isHttpsRequest(req);
-    const parts = [
-      `${ADMIN_PIN_CHALLENGE_COOKIE}=${encodeURIComponent(token)}`,
-      'Path=/',
-      'HttpOnly',
-      `Max-Age=${Math.floor(ADMIN_PIN_CHALLENGE_TTL_MS / 1000)}`,
-    ];
-    if (secure) {
-      parts.push('Secure', 'SameSite=None', 'Partitioned');
-    } else {
-      parts.push('SameSite=Lax');
-    }
-    res.append('Set-Cookie', parts.join('; '));
+    setHttpOnlyCookie(
+      req,
+      res,
+      ADMIN_PIN_CHALLENGE_COOKIE,
+      token,
+      Math.floor(ADMIN_PIN_CHALLENGE_TTL_MS / 1000)
+    );
   };
 
   const clearPinChallengeCookie = (req: Request, res: Response): void => {
-    const secure = isHttpsRequest(req);
-    const parts = [`${ADMIN_PIN_CHALLENGE_COOKIE}=`, 'Path=/', 'HttpOnly', 'Max-Age=0'];
-    if (secure) {
-      parts.push('Secure', 'SameSite=None', 'Partitioned');
-    } else {
-      parts.push('SameSite=Lax');
-    }
-    res.append('Set-Cookie', parts.join('; '));
+    setHttpOnlyCookie(req, res, ADMIN_PIN_CHALLENGE_COOKIE, '', 0);
   };
 
-  const getLockoutRemainingMinutes = (db: DatabaseState): number => {
+  const readEffectiveLockout = (req: Request, db: DatabaseState) => {
     const now = Date.now();
-    if (db.adminLockout.lockedUntil > now) {
-      return Math.max(1, Math.ceil((db.adminLockout.lockedUntil - now) / 60000));
+    const cookies = parseCookies(req.headers.cookie);
+    const cookiePayload = verifyStatelessToken<StatelessAdminLockPayload>(
+      ADMIN_LOCK_TOKEN_PREFIX,
+      cookies[ADMIN_LOCKOUT_COOKIE] || ''
+    );
+    let failedAttempts = db.adminLockout.failedAttempts || 0;
+    let windowStartAt = db.adminLockout.windowStartAt || 0;
+    let lockedUntil = db.adminLockout.lockedUntil || 0;
+
+    if (cookiePayload) {
+      const cWin = Number(cookiePayload.win) || 0;
+      const cFails = Number(cookiePayload.fails) || 0;
+      const cLock = Number(cookiePayload.lock) || 0;
+      if (cLock > now && cLock > lockedUntil) {
+        lockedUntil = cLock;
+      }
+      if (cWin > 0 && now - cWin <= ADMIN_LOCKOUT_DURATION_MS && cFails > failedAttempts) {
+        failedAttempts = cFails;
+        windowStartAt = cWin;
+      }
+    }
+    if (lockedUntil > 0 && lockedUntil <= now) {
+      lockedUntil = 0;
+      failedAttempts = 0;
+      windowStartAt = 0;
+    }
+    return { failedAttempts, windowStartAt, lockedUntil };
+  };
+
+  const writeLockoutCookie = (
+    req: Request,
+    res: Response,
+    state: { failedAttempts: number; windowStartAt: number; lockedUntil: number }
+  ) => {
+    const token = signStatelessToken(ADMIN_LOCK_TOKEN_PREFIX, {
+      fails: state.failedAttempts,
+      win: state.windowStartAt,
+      lock: state.lockedUntil,
+    });
+    setHttpOnlyCookie(
+      req,
+      res,
+      ADMIN_LOCKOUT_COOKIE,
+      token,
+      Math.ceil(ADMIN_LOCKOUT_DURATION_MS / 1000)
+    );
+  };
+
+  const clearLockoutCookie = (req: Request, res: Response) => {
+    setHttpOnlyCookie(req, res, ADMIN_LOCKOUT_COOKIE, '', 0);
+  };
+
+  const getLockoutRemainingMinutes = (lockState: { lockedUntil: number }): number => {
+    const now = Date.now();
+    if (lockState.lockedUntil > now) {
+      return Math.max(1, Math.ceil((lockState.lockedUntil - now) / 60000));
     }
     return 0;
   };
 
   const recordAdminFailedAttempt = (
+    req: Request,
+    res: Response,
     db: DatabaseState,
     opts: { email: string; reason: string; device: UserDeviceDetails; ipMasked: string }
   ): boolean => {
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
-    if (!db.adminLockout.windowStartAt || now - db.adminLockout.windowStartAt > ADMIN_LOCKOUT_DURATION_MS) {
+    const current = readEffectiveLockout(req, db);
+    if (!current.windowStartAt || now - current.windowStartAt > ADMIN_LOCKOUT_DURATION_MS) {
       db.adminLockout.windowStartAt = now;
       db.adminLockout.failedAttempts = 1;
     } else {
-      db.adminLockout.failedAttempts += 1;
+      db.adminLockout.windowStartAt = current.windowStartAt;
+      db.adminLockout.failedAttempts = current.failedAttempts + 1;
     }
 
     let lockedNow = false;
@@ -1591,6 +1803,8 @@ export function createApiApp(): express.Express {
       db.adminLockout.lockedUntil = now + ADMIN_LOCKOUT_DURATION_MS;
       lockedNow = true;
     }
+
+    writeLockoutCookie(req, res, db.adminLockout);
 
     appendLoginActivity(db, {
       id: crypto.randomUUID(),
@@ -1621,36 +1835,29 @@ export function createApiApp(): express.Express {
     return lockedNow;
   };
 
+  app.get('/api/admin/auth/diagnostics', (_req, res) => {
+    res.json({
+      ok: true,
+      ...getAdminEnvDiagnostics(),
+    });
+  });
+
   app.get('/api/admin/auth/status', (req: AuthedRequest, res) => {
     const db = loadDb();
     pruneExpiredState(db);
     const rawToken = extractRawToken(req, 'admin');
+    const resolved = rawToken ? resolveAdminSessionFromToken(db, rawToken) : null;
 
-    let authenticated = false;
-    let adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean } | null =
-      null;
-
-    if (rawToken && db.adminAccount) {
-      const tokenHash = hashToken(rawToken);
-      const session = db.sessions.find((s) => s.tokenHash === tokenHash && s.role === 'admin');
-      if (
-        session &&
-        session.userId === db.adminAccount.id &&
-        session.sessionVersion === db.adminAccount.sessionVersion
-      ) {
-        const idleLimitMs =
-          Math.max(5, db.systemSettings.adminSessionTimeoutMinutes || 15) * 60 * 1000;
-        if (Date.now() - session.lastActivityAt <= idleLimitMs) {
-          authenticated = true;
-          adminProfile = {
-            id: db.adminAccount.id,
-            name: db.adminAccount.name,
-            email: db.adminAccount.email,
+    const authenticated = Boolean(resolved?.valid && resolved.admin);
+    const adminProfile =
+      authenticated && resolved?.admin
+        ? {
+            id: resolved.admin.id,
+            name: resolved.admin.name,
+            email: resolved.admin.email,
             mfaEnabled: true,
-          };
-        }
-      }
-    }
+          }
+        : null;
 
     const smtpConfigured = Boolean(validateHttpsUrl(process.env.SMTP_WEBHOOK_URL));
     res.json({
@@ -1658,6 +1865,7 @@ export function createApiApp(): express.Express {
       adminProfile,
       pinRequired: true,
       smtpConfigured,
+      diagnostics: getAdminEnvDiagnostics(),
     });
   });
 
@@ -1682,7 +1890,8 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const lockRemainingMin = getLockoutRemainingMinutes(db);
+    const effectiveLock = readEffectiveLockout(req, db);
+    const lockRemainingMin = getLockoutRemainingMinutes(effectiveLock);
     if (lockRemainingMin > 0) {
       res.status(429).json({
         error: `Admin access is temporarily locked due to repeated failed attempts. Try again in ${lockRemainingMin} minute(s).`,
@@ -1700,22 +1909,28 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    const envEmail = getAdminEmail();
     const envPw = getConfiguredAdminPassword();
     const envPwHash = getConfiguredAdminPasswordHash();
     const envPin = getConfiguredAdminPin();
     const envPinHash = getConfiguredAdminPinHash();
     const envPinSalt = getConfiguredAdminPinSalt();
-    const expectedEmail = db.adminAccount?.email || getAdminEmail();
+    const expectedEmail = envEmail || db.adminAccount?.email || '';
 
+    const hasEmailConfigured = Boolean(expectedEmail);
     const hasPasswordConfigured = Boolean(envPw || envPwHash || db.adminAccount?.passwordHash);
     const hasPinConfigured = Boolean(envPin || (envPinHash && envPinSalt) || db.adminAccount?.passkeyHash);
 
-    if (!hasPasswordConfigured || !hasPinConfigured) {
+    if (!hasEmailConfigured || !hasPasswordConfigured || !hasPinConfigured) {
+      const missing: string[] = [];
+      if (!hasEmailConfigured) missing.push('ADMIN_EMAIL');
+      if (!hasPasswordConfigured) missing.push('ADMIN_PASSWORD');
+      if (!hasPinConfigured) missing.push('ADMIN_PIN');
       appendSecurityEvent(db, {
         id: crypto.randomUUID(),
         severity: 'critical',
         category: 'admin',
-        message: 'Admin login attempted while ADMIN_PASSWORD or ADMIN_PIN is not configured on the server.',
+        message: `Admin login attempted while required server secrets are missing (${missing.join(', ')}).`,
         actor: email,
         ipMasked,
         timestamp: new Date().toISOString(),
@@ -1723,6 +1938,8 @@ export function createApiApp(): express.Express {
       saveDb(db);
       res.status(503).json({
         error: 'Administrator authentication is not configured on this server. Configure ADMIN_EMAIL, ADMIN_PASSWORD, and ADMIN_PIN in server environment secrets.',
+        missing,
+        diagnostics: getAdminEnvDiagnostics(),
       });
       return;
     }
@@ -1746,7 +1963,7 @@ export function createApiApp(): express.Express {
     }
 
     if (!emailMatched || !passwordValid) {
-      const lockedNow = recordAdminFailedAttempt(db, {
+      const lockedNow = recordAdminFailedAttempt(req, res, db, {
         email,
         reason: !emailMatched ? 'Unauthorized email on admin Step 1' : 'Invalid admin password on Step 1',
         device,
@@ -1764,16 +1981,23 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    // Step 1 verified: reset failed counter and issue single-use 6-digit PIN challenge (NO session created yet)
+    // Step 1 verified: reset failed counter and issue signed single-use 6-digit PIN challenge (NO session created yet)
     db.adminLockout = { failedAttempts: 0, windowStartAt: 0, lockedUntil: 0 };
+    clearLockoutCookie(req, res);
     db.adminPinChallenges = db.adminPinChallenges.filter((c) => !c.used && c.expiresAt > Date.now()).slice(-5);
 
-    const rawChallengeToken = generateOpaqueToken();
-    const challengeHash = hashToken(rawChallengeToken);
     const now = Date.now();
+    const challengeJti = crypto.randomUUID();
+    const challengeToken = signStatelessToken(ADMIN_PIN_TOKEN_PREFIX, {
+      jti: challengeJti,
+      email: expectedEmail,
+      iat: now,
+      exp: now + ADMIN_PIN_CHALLENGE_TTL_MS,
+    });
+    const challengeHash = hashToken(challengeToken);
 
     db.adminPinChallenges.push({
-      id: crypto.randomUUID(),
+      id: challengeJti,
       challengeHash,
       adminEmail: expectedEmail,
       ipMasked,
@@ -1785,13 +2009,13 @@ export function createApiApp(): express.Express {
     });
     saveDb(db);
 
-    setPinChallengeCookie(req, res, rawChallengeToken);
+    setPinChallengeCookie(req, res, challengeToken);
     res.json({
       ok: true,
       requiresPin: true,
       pinLength: 6,
       expiresInSeconds: Math.floor(ADMIN_PIN_CHALLENGE_TTL_MS / 1000),
-      challengeToken: rawChallengeToken,
+      challengeToken,
     });
   });
 
@@ -1806,7 +2030,8 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const lockRemainingMin = getLockoutRemainingMinutes(db);
+    const effectiveLock = readEffectiveLockout(req, db);
+    const lockRemainingMin = getLockoutRemainingMinutes(effectiveLock);
     if (lockRemainingMin > 0) {
       clearPinChallengeCookie(req, res);
       res.status(429).json({
@@ -1818,7 +2043,7 @@ export function createApiApp(): express.Express {
 
     const cookies = parseCookies(req.headers.cookie);
     const rawChallenge =
-      sanitizeText(req.body?.challengeToken, 256) || cookies[ADMIN_PIN_CHALLENGE_COOKIE] || '';
+      sanitizeText(req.body?.challengeToken, 1024) || cookies[ADMIN_PIN_CHALLENGE_COOKIE] || '';
     const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
     const device = buildDeviceDetails(req.body, req);
 
@@ -1829,17 +2054,40 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    const now = Date.now();
     const challengeHash = hashToken(rawChallenge);
-    const challenge = db.adminPinChallenges.find(
-      (c) => c.challengeHash === challengeHash && !c.used && c.expiresAt > Date.now()
+    const statefulChallenge =
+      db.adminPinChallenges.find(
+        (c) => c.challengeHash === challengeHash && !c.used && c.expiresAt > now
+      ) || null;
+    const statelessChallenge = verifyStatelessToken<StatelessAdminChallengePayload>(
+      ADMIN_PIN_TOKEN_PREFIX,
+      rawChallenge
     );
-    if (!challenge) {
+
+    const isStatelessValid = Boolean(
+      statelessChallenge &&
+        typeof statelessChallenge.exp === 'number' &&
+        statelessChallenge.exp > now &&
+        typeof statelessChallenge.email === 'string' &&
+        typeof statelessChallenge.jti === 'string' &&
+        !(db.usedAdminChallengeJtis || []).some((u) => u.jti === statelessChallenge.jti) &&
+        !db.adminPinChallenges.some((c) => c.id === statelessChallenge.jti && c.used)
+    );
+
+    if (!statefulChallenge && !isStatelessValid) {
       clearPinChallengeCookie(req, res);
       res.status(401).json({
         error: 'Your PIN challenge expired or was already used. Please sign in again.',
       });
       return;
     }
+
+    const challengeEmail =
+      statefulChallenge?.adminEmail || statelessChallenge?.email || getAdminEmail();
+    const challengeId = statefulChallenge?.id || statelessChallenge?.jti || crypto.randomUUID();
+    const challengeExp =
+      statefulChallenge?.expiresAt || Number(statelessChallenge?.exp) || now + ADMIN_PIN_CHALLENGE_TTL_MS;
 
     if (!pin) {
       res.status(400).json({ error: 'Please enter your 6-digit Authentication PIN.' });
@@ -1851,8 +2099,8 @@ export function createApiApp(): express.Express {
     const envPinSalt = getConfiguredAdminPinSalt();
     let pinValid = false;
 
-    if (challenge.backupPinHash && challenge.backupPinSalt) {
-      pinValid = verifySecret(pin, challenge.backupPinHash, challenge.backupPinSalt);
+    if (statefulChallenge?.backupPinHash && statefulChallenge?.backupPinSalt) {
+      pinValid = verifySecret(pin, statefulChallenge.backupPinHash, statefulChallenge.backupPinSalt);
     }
     if (!pinValid && envPinHash && envPinSalt) {
       pinValid = verifySecret(pin, envPinHash, envPinSalt);
@@ -1862,22 +2110,39 @@ export function createApiApp(): express.Express {
       const b = Buffer.from(envPin);
       pinValid = a.length === b.length && crypto.timingSafeEqual(a, b);
     }
-    if (!pinValid && !envPin && !(envPinHash && envPinSalt) && db.adminAccount?.passkeyHash && db.adminAccount?.passkeySalt) {
+    if (
+      !pinValid &&
+      !envPin &&
+      !(envPinHash && envPinSalt) &&
+      db.adminAccount?.passkeyHash &&
+      db.adminAccount?.passkeySalt
+    ) {
       pinValid = verifySecret(pin, db.adminAccount.passkeyHash, db.adminAccount.passkeySalt);
     }
 
     if (!pinValid) {
-      challenge.attempts += 1;
-      const lockedNow = recordAdminFailedAttempt(db, {
-        email: challenge.adminEmail,
-        reason: `Invalid 2FA Authentication PIN (attempt ${challenge.attempts}/${challenge.maxAttempts})`,
+      const priorAttempts = Math.max(
+        statefulChallenge?.attempts || 0,
+        effectiveLock.failedAttempts || 0
+      );
+      const nextAttempts = priorAttempts + 1;
+      if (statefulChallenge) {
+        statefulChallenge.attempts = nextAttempts;
+      }
+      const lockedNow = recordAdminFailedAttempt(req, res, db, {
+        email: challengeEmail,
+        reason: `Invalid 2FA Authentication PIN (attempt ${nextAttempts}/${ADMIN_LOCKOUT_MAX_ATTEMPTS})`,
         device,
         ipMasked,
       });
-      const remaining = Math.max(0, challenge.maxAttempts - challenge.attempts);
-      if (challenge.attempts >= challenge.maxAttempts || lockedNow) {
-        challenge.used = true;
+      const remaining = Math.max(0, ADMIN_LOCKOUT_MAX_ATTEMPTS - nextAttempts);
+      if (nextAttempts >= ADMIN_LOCKOUT_MAX_ATTEMPTS || lockedNow) {
+        if (statefulChallenge) {
+          statefulChallenge.used = true;
+        }
+        db.usedAdminChallengeJtis.push({ jti: challengeId, expiresAt: challengeExp });
         db.adminLockout.lockedUntil = Date.now() + ADMIN_LOCKOUT_DURATION_MS;
+        writeLockoutCookie(req, res, db.adminLockout);
         clearPinChallengeCookie(req, res);
         saveDb(db);
         res.status(429).json({
@@ -1896,53 +2161,64 @@ export function createApiApp(): express.Express {
     }
 
     // Both Step 1 (email/password) and Step 2 (PIN) succeeded
-    challenge.used = true;
+    if (statefulChallenge) {
+      statefulChallenge.used = true;
+    }
+    db.usedAdminChallengeJtis.push({ jti: challengeId, expiresAt: challengeExp });
     db.adminLockout = { failedAttempts: 0, windowStartAt: 0, lockedUntil: 0 };
     clearPinChallengeCookie(req, res);
+    clearLockoutCookie(req, res);
 
     const nowIso = new Date().toISOString();
-    const expectedEmail = challenge.adminEmail;
-
-    if (!db.adminAccount) {
-      const envPw = getConfiguredAdminPassword();
-      const envPwHash = getConfiguredAdminPasswordHash();
-      db.adminAccount = {
-        id: `ADM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
-        name: 'Primary Administrator',
-        email: expectedEmail,
-        passwordHash: envPwHash || hashPasswordBcrypt(envPw || generateOpaqueToken()),
-        passkeyHash: '',
-        passkeySalt: '',
-        mfaEnabled: true,
-        sessionVersion: 1,
-        createdAt: nowIso,
-        lastLoginAt: nowIso,
-      };
-    } else {
-      const envPwHash = getConfiguredAdminPasswordHash();
-      db.adminAccount.email = expectedEmail;
-      if (envPwHash) {
-        db.adminAccount.passwordHash = envPwHash;
-      }
-      db.adminAccount.lastLoginAt = nowIso;
-      db.adminAccount.mfaEnabled = true;
+    const expectedEmail = challengeEmail;
+    const admin = ensureAdminAccountHydrated(db, expectedEmail);
+    const envPwHash = getConfiguredAdminPasswordHash();
+    admin.email = expectedEmail;
+    if (envPwHash) {
+      admin.passwordHash = envPwHash;
     }
+    admin.lastLoginAt = nowIso;
+    admin.mfaEnabled = true;
 
-    const rawToken = createSession(db, {
-      userId: db.adminAccount.id,
+    const sessionJti = crypto.randomUUID();
+    const sessionExp = now + ADMIN_SESSION_TTL_MS;
+    const rawToken = signStatelessToken(ADMIN_SESSION_TOKEN_PREFIX, {
+      jti: sessionJti,
+      sub: admin.id,
       role: 'admin',
-      sessionVersion: db.adminAccount.sessionVersion,
-      rememberMe: false,
-      device,
-      req,
-      res,
+      email: admin.email,
+      sv: admin.sessionVersion,
+      iat: now,
+      act: now,
+      exp: sessionExp,
     });
+    const sessionTokenHash = hashToken(rawToken);
+    db.sessions.push({
+      tokenHash: sessionTokenHash,
+      userId: admin.id,
+      role: 'admin',
+      sessionVersion: admin.sessionVersion,
+      rememberMe: false,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: sessionExp,
+      deviceType: device.deviceType,
+      browserInfo: device.browserInfo,
+      deviceLabel: device.deviceInfo,
+      ipMasked,
+    });
+    const adminSessions = db.sessions.filter((s) => s.userId === admin.id && s.role === 'admin');
+    if (adminSessions.length > 10) {
+      const oldest = adminSessions[0].tokenHash;
+      db.sessions = db.sessions.filter((s) => s.tokenHash !== oldest);
+    }
+    setSessionCookie(req, res, rawToken, ADMIN_SESSION_TTL_MS, 'admin');
 
     appendLoginActivity(db, {
       id: crypto.randomUUID(),
-      userId: db.adminAccount.id,
-      userName: db.adminAccount.name,
-      email: db.adminAccount.email,
+      userId: admin.id,
+      userName: admin.name,
+      email: admin.email,
       role: 'admin',
       outcome: 'success',
       deviceType: device.deviceType,
@@ -1953,9 +2229,9 @@ export function createApiApp(): express.Express {
     });
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
-      adminId: db.adminAccount.id,
-      actorEmail: db.adminAccount.email,
-      actorName: db.adminAccount.name,
+      adminId: admin.id,
+      actorEmail: admin.email,
+      actorName: admin.name,
       action: 'admin_login',
       changesMade: 'Administrator signed in via Email + Password + Two-Factor Authentication PIN',
       outcome: 'success',
@@ -1968,9 +2244,9 @@ export function createApiApp(): express.Express {
       ok: true,
       token: rawToken,
       adminProfile: {
-        id: db.adminAccount.id,
-        name: db.adminAccount.name,
-        email: db.adminAccount.email,
+        id: admin.id,
+        name: admin.name,
+        email: admin.email,
         mfaEnabled: true,
       },
     });
@@ -1989,16 +2265,44 @@ export function createApiApp(): express.Express {
 
     const cookies = parseCookies(req.headers.cookie);
     const rawChallenge =
-      sanitizeText(req.body?.challengeToken, 256) || cookies[ADMIN_PIN_CHALLENGE_COOKIE] || '';
+      sanitizeText(req.body?.challengeToken, 1024) || cookies[ADMIN_PIN_CHALLENGE_COOKIE] || '';
     if (!rawChallenge) {
       res.status(401).json({ error: 'Complete email and password verification before requesting PIN recovery.' });
       return;
     }
 
+    const now = Date.now();
     const challengeHash = hashToken(rawChallenge);
-    const challenge = db.adminPinChallenges.find(
-      (c) => c.challengeHash === challengeHash && !c.used && c.expiresAt > Date.now()
+    let challenge = db.adminPinChallenges.find(
+      (c) => c.challengeHash === challengeHash && !c.used && c.expiresAt > now
     );
+    if (!challenge) {
+      const stateless = verifyStatelessToken<StatelessAdminChallengePayload>(
+        ADMIN_PIN_TOKEN_PREFIX,
+        rawChallenge
+      );
+      if (
+        stateless &&
+        typeof stateless.exp === 'number' &&
+        stateless.exp > now &&
+        typeof stateless.email === 'string' &&
+        typeof stateless.jti === 'string' &&
+        !(db.usedAdminChallengeJtis || []).some((u) => u.jti === stateless.jti)
+      ) {
+        challenge = {
+          id: stateless.jti,
+          challengeHash,
+          adminEmail: stateless.email,
+          ipMasked,
+          attempts: 0,
+          maxAttempts: ADMIN_LOCKOUT_MAX_ATTEMPTS,
+          expiresAt: stateless.exp,
+          used: false,
+          createdAt: new Date(Number(stateless.iat) || now).toISOString(),
+        };
+        db.adminPinChallenges.push(challenge);
+      }
+    }
     if (!challenge) {
       res.status(401).json({ error: 'Your authentication challenge expired. Please sign in again.' });
       return;
@@ -2086,11 +2390,11 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const expectedEmail = db.adminAccount?.email || getAdminEmail();
+    const expectedEmail = getAdminEmail() || db.adminAccount?.email || '';
     const smtpWebhook = validateHttpsUrl(process.env.SMTP_WEBHOOK_URL);
     const hasEnvPw = Boolean(getConfiguredAdminPassword() || getConfiguredAdminPasswordHash());
 
-    if (email === expectedEmail) {
+    if (expectedEmail && email === expectedEmail) {
       appendSecurityEvent(db, {
         id: crypto.randomUUID(),
         severity: 'info',
@@ -2214,6 +2518,11 @@ export function createApiApp(): express.Express {
   app.post('/api/admin/auth/logout', requireAdmin, (req: AuthedRequest, res) => {
     const db = loadDb();
     const tokenHash = req.authCtx!.session.tokenHash;
+    db.revokedAdminTokenHashes = db.revokedAdminTokenHashes || [];
+    db.revokedAdminTokenHashes.push({
+      hash: tokenHash,
+      expiresAt: Date.now() + ADMIN_SESSION_TTL_MS,
+    });
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
@@ -2229,6 +2538,7 @@ export function createApiApp(): express.Express {
     saveDb(db);
     clearSessionCookie(req, res, 'admin');
     clearPinChallengeCookie(req, res);
+    clearLockoutCookie(req, res);
     res.json({ ok: true });
   });
 
@@ -2459,7 +2769,7 @@ export function createApiApp(): express.Express {
         scope: 'env',
         configured: Boolean(getConfiguredAdminPassword() || getConfiguredAdminPasswordHash()),
         maskedPreview: getConfiguredAdminPassword()
-          ? maskSecretValue(getConfiguredAdminPassword())
+          ? '•••••••• (Env Configured)'
           : getConfiguredAdminPasswordHash()
           ? '•••••••• (Bcrypt Env Hash)'
           : db.adminAccount?.passwordHash
@@ -2478,7 +2788,7 @@ export function createApiApp(): express.Express {
           getConfiguredAdminPin() || (getConfiguredAdminPinHash() && getConfiguredAdminPinSalt())
         ),
         maskedPreview: getConfiguredAdminPin()
-          ? maskSecretValue(getConfiguredAdminPin())
+          ? '•••••• (Env Configured)'
           : getConfiguredAdminPinHash() && getConfiguredAdminPinSalt()
           ? '•••••• (Hashed Env PIN)'
           : db.adminAccount?.passkeyHash
@@ -2494,7 +2804,9 @@ export function createApiApp(): express.Express {
         description: 'Authorized administrator identity permitted on /admin',
         scope: 'env',
         configured: Boolean(process.env.ADMIN_EMAIL?.trim()) || Boolean(db.adminAccount?.email),
-        maskedPreview: maskEmailPreview(db.adminAccount?.email || getAdminEmail()),
+        maskedPreview: (process.env.ADMIN_EMAIL?.trim() || db.adminAccount?.email)
+          ? maskEmailPreview(process.env.ADMIN_EMAIL?.trim() || db.adminAccount?.email || '')
+          : 'Not Configured',
         lastRotatedAt: '',
         lastAccessedAt: '',
         rotationCount: 0,

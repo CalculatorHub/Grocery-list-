@@ -10,13 +10,8 @@ export function isSessionSecretFromEnv(): boolean {
   return Boolean(configured && configured.length >= 16);
 }
 
-export function getSessionSecret(): string {
-  const configured = process.env.SESSION_SECRET?.trim();
-  return configured && configured.length >= 16 ? configured : FALLBACK_SESSION_SECRET;
-}
-
 export function getAdminEmail(): string {
-  return (process.env.ADMIN_EMAIL?.trim() || 'webistehosting@gmail.com').toLowerCase();
+  return (process.env.ADMIN_EMAIL?.trim() || '').toLowerCase();
 }
 
 export function getConfiguredAdminPassword(): string {
@@ -50,6 +45,64 @@ export function getConfiguredAdminPinSalt(): string {
 
 export function getConfiguredAdminMfaKey(): string {
   return getConfiguredAdminPin();
+}
+
+export function getSessionSecret(): string {
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  // Derive a deterministic key across serverless instances from configured server-only env secrets
+  const envEmail = getAdminEmail();
+  const envPw = getConfiguredAdminPassword() || getConfiguredAdminPasswordHash();
+  const envPin = getConfiguredAdminPin() || getConfiguredAdminPinHash();
+  if (envEmail && envPw && envPin) {
+    return crypto
+      .createHmac('sha256', 'mana-grocery-serverless-session-key-v1')
+      .update(
+        [
+          envEmail,
+          envPw,
+          envPin,
+          process.env.VERCEL_PROJECT_ID || '',
+          process.env.VERCEL_ORG_ID || '',
+        ].join('|')
+      )
+      .digest('hex');
+  }
+  return FALLBACK_SESSION_SECRET;
+}
+
+export interface AdminEnvDiagnostics {
+  runtime: 'vercel-serverless' | 'node-server';
+  vercelEnv: string | null;
+  adminEmailConfigured: boolean;
+  adminPasswordConfigured: boolean;
+  adminPinConfigured: boolean;
+  sessionSecretConfigured: boolean;
+  allAdminSecretsConfigured: boolean;
+}
+
+export function getAdminEnvDiagnostics(): AdminEnvDiagnostics {
+  const adminEmailConfigured = Boolean(getAdminEmail());
+  const adminPasswordConfigured = Boolean(
+    getConfiguredAdminPassword() || getConfiguredAdminPasswordHash()
+  );
+  const adminPinConfigured = Boolean(
+    getConfiguredAdminPin() || (getConfiguredAdminPinHash() && getConfiguredAdminPinSalt())
+  );
+  const sessionSecretConfigured = isSessionSecretFromEnv();
+  return {
+    runtime:
+      process.env.VERCEL || process.env.VERCEL_ENV ? 'vercel-serverless' : 'node-server',
+    vercelEnv: process.env.VERCEL_ENV || null,
+    adminEmailConfigured,
+    adminPasswordConfigured,
+    adminPinConfigured,
+    sessionSecretConfigured,
+    allAdminSecretsConfigured:
+      adminEmailConfigured && adminPasswordConfigured && adminPinConfigured,
+  };
 }
 
 export function hashPasswordBcrypt(plain: string): string {
@@ -86,6 +139,44 @@ export function hashToken(rawToken: string): string {
 
 export function generateOpaqueToken(): string {
   return crypto.randomBytes(32).toString('base64url');
+}
+
+export function signStatelessToken(prefix: string, payload: Record<string, unknown>): string {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const signingInput = `${prefix}.${body}`;
+  const sig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(signingInput)
+    .digest('base64url');
+  return `${signingInput}.${sig}`;
+}
+
+export function verifyStatelessToken<T extends Record<string, unknown>>(
+  prefix: string,
+  token: string
+): T | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[0] !== prefix || !parts[1] || !parts[2]) {
+    return null;
+  }
+  const signingInput = `${parts[0]}.${parts[1]}`;
+  const expectedSig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(signingInput)
+    .digest('base64url');
+  const a = Buffer.from(parts[2], 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return null;
+  }
+  try {
+    const decoded = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    if (!decoded || typeof decoded !== 'object') return null;
+    return decoded as T;
+  } catch {
+    return null;
+  }
 }
 
 export function sanitizeText(value: unknown, maxLength = 200): string {
