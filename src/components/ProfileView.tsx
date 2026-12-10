@@ -604,29 +604,31 @@ export function ProfileView({
         };
 
     return (
-      <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-4 sm:p-5 flex flex-col gap-3 shadow-xs">
-        <div className="flex items-center justify-between gap-2">
+      <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-4 sm:p-5 flex flex-col gap-3.5 shadow-[0_2px_12px_rgba(15,118,74,0.04)]">
+        <div className="flex items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9]">
+            <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9] tracking-tight">
               {lang === 'te' ? 'యాప్ అప్‌డేట్లు (Application Updates)' : 'Application Updates'}
             </h3>
-            <p className="text-[11px] text-[#526658] dark:text-[#96AB9C]">Mana Grocery</p>
+            <p className="text-[11px] text-[#526658] dark:text-[#96AB9C] mt-0.5">
+              Mana Grocery
+            </p>
           </div>
           <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${statusBadge.cls}`}>
             {statusBadge.text}
           </span>
         </div>
 
-        <div className="rounded-xl bg-[#F7FAF8] dark:bg-[#15241C] border border-[#E3EDE7] dark:border-[#23372B] p-3 text-xs space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[#526658] dark:text-[#96AB9C]">Installed version:</span>
-            <strong className="font-mono text-[#17251E] dark:text-[#E7EFE9]">
+        <div className="rounded-xl bg-[#F7FAF8] dark:bg-[#16251C] border border-slate-200/70 dark:border-[#23372B] divide-y divide-slate-200/60 dark:divide-[#213328] text-xs overflow-hidden">
+          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <span className="text-[#526658] dark:text-[#96AB9C]">Installed version</span>
+            <strong className="font-mono tabular-nums text-[#17251E] dark:text-[#E7EFE9]">
               v{CLIENT_APP_VERSION}
             </strong>
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[#526658] dark:text-[#96AB9C]">Latest version:</span>
-            <strong className="font-mono text-[#087849] dark:text-[#44C783]">
+          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <span className="text-[#526658] dark:text-[#96AB9C]">Latest version</span>
+            <strong className="font-mono tabular-nums text-[#0F764A] dark:text-[#44C783]">
               {isChecking
                 ? 'Checking...'
                 : isError
@@ -636,17 +638,17 @@ export function ProfileView({
                 : '—'}
             </strong>
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[#526658] dark:text-[#96AB9C]">Build & commit:</span>
-            <span className="font-mono text-[#425749] dark:text-[#B2C7B9]">
+          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <span className="text-[#526658] dark:text-[#96AB9C]">Build & commit</span>
+            <span className="font-mono tabular-nums text-[#425749] dark:text-[#B2C7B9]">
               #{versionInfo?.buildNumber || CLIENT_BUILD_NUMBER} ·{' '}
               {versionInfo?.commit || CLIENT_COMMIT}
             </span>
           </div>
           {versionInfo?.releaseDate && !isError && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#526658] dark:text-[#96AB9C]">Release date:</span>
-              <span className="text-[#425749] dark:text-[#B2C7B9]">
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <span className="text-[#526658] dark:text-[#96AB9C]">Release date</span>
+              <span className="tabular-nums text-[#425749] dark:text-[#B2C7B9]">
                 {versionInfo.releaseDate.slice(0, 10)}
               </span>
             </div>
@@ -660,7 +662,7 @@ export function ProfileView({
         )}
 
         {isUpToDate && (
-          <p className="text-xs text-[#087849] dark:text-[#44C783] font-medium">
+          <p className="text-xs text-[#0F764A] dark:text-[#44C783] font-medium">
             You are using the latest version.
           </p>
         )}
@@ -673,8 +675,8 @@ export function ProfileView({
         )}
 
         {hasUpdate && (
-          <div className="rounded-xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3 space-y-2 text-xs">
-            <p className="font-bold text-[#087849] dark:text-[#44C783]">
+          <div className="rounded-xl bg-[#E8F6EE] dark:bg-[#13291D] border border-[#BFE4CE] dark:border-[#2A593F] p-3.5 space-y-2 text-xs">
+            <p className="font-bold text-[#0F764A] dark:text-[#44C783]">
               New version available{versionInfo?.latestVersion ? ` (v${versionInfo.latestVersion})` : ''}.
             </p>
             {(versionInfo?.releaseNotesEn || versionInfo?.releaseNotesTe) && (
@@ -705,12 +707,12 @@ export function ProfileView({
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 pt-0.5">
           <button
             type="button"
             disabled={isChecking || isUpdatingApp}
             onClick={() => void onCheckUpdates()}
-            className="min-h-[42px] px-4 rounded-xl border border-[#B7E7CA] dark:border-[#2A593F] bg-[#F7FAF8] dark:bg-[#15241C] text-xs font-semibold text-[#087849] dark:text-[#44C783] inline-flex items-center justify-center gap-1.5 hover:bg-[#E6F7ED] dark:hover:bg-[#1B3325] disabled:opacity-60"
+            className="min-h-[42px] px-4 rounded-xl border border-[#BFE4CE] dark:border-[#2A593F] bg-[#F7FAF8] dark:bg-[#16251C] text-xs font-semibold text-[#0F764A] dark:text-[#44C783] inline-flex items-center justify-center gap-1.5 hover:bg-[#E8F6EE] dark:hover:bg-[#1B3325] transition-colors disabled:opacity-60 active:scale-[0.98]"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />
             <span>
@@ -733,7 +735,7 @@ export function ProfileView({
                     () => {}
                   );
                 }}
-                className="min-h-[42px] px-4 rounded-xl bg-[#087849] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs"
+                className="min-h-[42px] px-4 rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors active:scale-[0.98]"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Update Now (APK)</span>
@@ -743,7 +745,7 @@ export function ProfileView({
                 type="button"
                 disabled={isUpdatingApp}
                 onClick={() => void onUpdateAppNow()}
-                className="min-h-[42px] px-4 rounded-xl bg-[#087849] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-60"
+                className="min-h-[42px] px-4 rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60 active:scale-[0.98]"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingApp ? 'animate-spin' : ''}`} />
                 <span>{isUpdatingApp ? 'Updating...' : 'Update Now'}</span>
@@ -764,22 +766,21 @@ export function ProfileView({
 
     return (
       <section className="max-w-lg mx-auto w-full flex flex-col gap-4 pb-6">
-        <div className="rounded-3xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] shadow-[0_12px_36px_rgba(8,120,73,0.10)] overflow-hidden">
-          {/* Top Illustrated Grocery Brand Hero */}
-          <div className="relative bg-gradient-to-br from-[#F4FAF6] via-[#E9F6EE] to-[#D8F0E2] dark:from-[#12241A] dark:via-[#162C20] dark:to-[#1C3829] px-5 pt-6 pb-9 overflow-hidden">
-            {/* Subtle decorative green glow & leaves */}
+        <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] shadow-[0_8px_28px_rgba(15,118,74,0.07)] overflow-hidden">
+          {/* Compact Grocery Brand Header */}
+          <div className="relative bg-gradient-to-br from-[#F3FAF6] via-[#E9F6EE] to-[#DCF1E4] dark:from-[#12241A] dark:via-[#162C20] dark:to-[#1B3728] px-5 pt-5 pb-7 overflow-hidden">
             <div
-              className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-[#087849]/10 blur-2xl pointer-events-none"
+              className="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-[#0F764A]/10 blur-2xl pointer-events-none"
               aria-hidden="true"
             />
             <div className="relative z-10 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="inline-flex items-center gap-2.5">
-                  <span className="w-10 h-10 rounded-2xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-sm inline-flex items-center justify-center shrink-0">
-                    <ShoppingBag className="w-5 h-5" aria-hidden="true" />
+                  <span className="w-9 h-9 rounded-xl bg-[#0F764A] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs inline-flex items-center justify-center shrink-0">
+                    <ShoppingBag className="w-4.5 h-4.5" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#087849] dark:text-[#44C783] leading-none">
+                    <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#0F764A] dark:text-[#44C783] leading-none">
                       Mana Grocery
                     </h2>
                     <p className="text-[11px] sm:text-xs font-medium text-[#3C5849] dark:text-[#A9C7B5] mt-1">
@@ -789,14 +790,14 @@ export function ProfileView({
                     </p>
                   </div>
                 </div>
-                <p className="text-xs text-[#4B6657] dark:text-[#9BB8A6] mt-3 max-w-[215px] leading-relaxed">
+                <p className="text-xs text-[#4B6657] dark:text-[#9BB8A6] mt-2.5 max-w-[225px] leading-relaxed">
                   {lang === 'te'
                     ? 'మీ నెలవారీ సరుకుల జాబితాలు & షాపింగ్ చరిత్రను సురక్షితంగా భద్రపరుచుకోండి.'
                     : 'Save your monthly grocery lists & shopping history privately across sessions.'}
                 </p>
               </div>
 
-              <div className="w-28 h-24 sm:w-36 sm:h-28 shrink-0 rounded-2xl overflow-hidden border border-white/80 dark:border-[#294A38] shadow-md bg-white/80 dark:bg-[#182C21]">
+              <div className="w-24 h-20 sm:w-32 sm:h-24 shrink-0 rounded-2xl overflow-hidden border border-white/80 dark:border-[#294A38] shadow-sm bg-white/80 dark:bg-[#182C21]">
                 <img
                   src="/src/assets/images/login_grocery_bag_1796622971714.jpg"
                   alt="Fresh groceries overflowing from paper grocery bag"
@@ -806,10 +807,10 @@ export function ProfileView({
             </div>
           </div>
 
-          {/* Overlapping Rounded-Top Auth Sheet */}
-          <div className="-mt-5 relative z-20 rounded-t-3xl bg-white dark:bg-[#111D16] px-5 sm:px-7 pt-6 pb-6 flex flex-col gap-4">
+          {/* Auth Form Sheet */}
+          <div className="-mt-4 relative z-20 rounded-t-2xl bg-white dark:bg-[#131F18] px-5 sm:px-6 pt-5 pb-6 flex flex-col gap-4">
             {authMode !== 'reset' && (
-              <div className="grid grid-cols-2 gap-1.5 bg-[#F2F7F4] dark:bg-[#17261E] border border-[#E0ECE4] dark:border-[#24392D] p-1 rounded-2xl">
+              <div className="grid grid-cols-2 gap-1 bg-slate-100/90 dark:bg-[#15231B] border border-slate-200/80 dark:border-[#23352A] p-1 rounded-xl">
                 <button
                   type="button"
                   onClick={() => {
@@ -817,10 +818,10 @@ export function ProfileView({
                     setErrorMsg(null);
                     setSuccessMsg(null);
                   }}
-                  className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+                  className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all duration-200 ${
                     authMode === 'login' || authMode === 'forgot'
-                      ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs'
-                      : 'text-[#4B6254] dark:text-[#9BB4A4] hover:text-[#17251E]'
+                      ? 'bg-white dark:bg-[#1E3628] text-[#0F764A] dark:text-[#44C783] shadow-xs ring-1 ring-slate-200/80 dark:ring-[#2C4B39]'
+                      : 'text-[#526658] dark:text-[#9BB4A4] hover:text-[#17251E] dark:hover:text-white'
                   }`}
                 >
                   <LogIn className="w-4 h-4" />
@@ -833,10 +834,10 @@ export function ProfileView({
                     setErrorMsg(null);
                     setSuccessMsg(null);
                   }}
-                  className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+                  className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all duration-200 ${
                     authMode === 'register'
-                      ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs'
-                      : 'text-[#4B6254] dark:text-[#9BB4A4] hover:text-[#17251E]'
+                      ? 'bg-white dark:bg-[#1E3628] text-[#0F764A] dark:text-[#44C783] shadow-xs ring-1 ring-slate-200/80 dark:ring-[#2C4B39]'
+                      : 'text-[#526658] dark:text-[#9BB4A4] hover:text-[#17251E] dark:hover:text-white'
                   }`}
                 >
                   <UserPlus className="w-4 h-4" />
@@ -846,12 +847,12 @@ export function ProfileView({
             )}
 
             {errorMsg && (
-              <div className="rounded-2xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-3.5 text-xs sm:text-sm text-[#B91C1C] dark:text-[#FCA5A5]">
+              <div className="rounded-xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-3.5 text-xs sm:text-sm text-[#B91C1C] dark:text-[#FCA5A5]">
                 {errorMsg}
               </div>
             )}
             {successMsg && (
-              <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3.5 text-xs sm:text-sm text-[#087849] dark:text-[#44C783]">
+              <div className="rounded-xl bg-[#E8F6EE] dark:bg-[#13291D] border border-[#BFE4CE] dark:border-[#2A593F] p-3.5 text-xs sm:text-sm text-[#0F764A] dark:text-[#44C783]">
                 {successMsg}
               </div>
             )}
@@ -859,7 +860,7 @@ export function ProfileView({
             {authMode === 'login' && (
               <form onSubmit={(e) => void handleLoginSubmit(e)} className="flex flex-col gap-4">
                 <div>
-                  <h3 className="text-xl font-bold text-[#17251E] dark:text-[#E7EFE9] tracking-tight">
+                  <h3 className="text-lg sm:text-xl font-bold text-[#17251E] dark:text-[#E7EFE9] tracking-tight">
                     {lang === 'te' ? 'స్వాగతం! (Welcome Back)' : 'Welcome Back'}
                   </h3>
                   <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5">
@@ -874,14 +875,14 @@ export function ProfileView({
                     Email Address
                   </span>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-[#0F764A] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="email"
                       required
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15 transition-colors"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
                     />
                   </div>
                 </label>
@@ -891,20 +892,20 @@ export function ProfileView({
                     Password
                   </span>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#0F764A] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showLoginPw ? 'text' : 'password'}
                       required
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="Enter your password"
-                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15 transition-colors"
+                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
                     />
                     <button
                       type="button"
                       aria-label={showLoginPw ? 'Hide password' : 'Show password'}
                       onClick={() => setShowLoginPw((v) => !v)}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] rounded-lg inline-flex items-center justify-center text-[#526658] hover:text-[#087849] dark:hover:text-[#44C783]"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] rounded-lg inline-flex items-center justify-center text-[#526658] hover:text-[#0F764A] dark:hover:text-[#44C783]"
                     >
                       {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -917,7 +918,7 @@ export function ProfileView({
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                      className="w-4 h-4 accent-[#087849] rounded"
+                      className="w-4 h-4 accent-[#0F764A] rounded"
                     />
                     <span className="font-medium">Remember Me</span>
                   </label>
@@ -931,7 +932,7 @@ export function ProfileView({
                       setSuccessMsg(null);
                       setForgotResult(null);
                     }}
-                    className="font-semibold text-[#087849] dark:text-[#44C783] hover:underline min-h-[32px]"
+                    className="font-semibold text-[#0F764A] dark:text-[#44C783] hover:underline min-h-[32px]"
                   >
                     Forgot Password?
                   </button>
@@ -940,28 +941,10 @@ export function ProfileView({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-[48px] w-full rounded-2xl bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(8,120,73,0.25)] transition-all disabled:opacity-60 active:scale-[0.99]"
+                  className="min-h-[48px] w-full rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white dark:bg-[#2EA066] dark:hover:bg-[#38B274] dark:text-[#07160E] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(15,118,74,0.22)] transition-all disabled:opacity-60 active:scale-[0.99]"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>{busy ? 'Logging in...' : 'Login'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setErrorMsg(null);
-                    setSuccessMsg(null);
-                  }}
-                  className="w-full min-h-[46px] px-4 rounded-2xl bg-[#F7FAF8] dark:bg-[#16241C] border border-[#DCE8E0] dark:border-[#24392D] hover:bg-[#E6F7ED] dark:hover:bg-[#1B3325] flex items-center justify-between gap-2 text-xs transition-colors"
-                >
-                  <span className="text-[#526658] dark:text-[#96AB9C]">
-                    New to Mana Grocery?
-                  </span>
-                  <span className="font-bold text-[#087849] dark:text-[#44C783] inline-flex items-center gap-1">
-                    <span>Create New Account</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
                 </button>
               </form>
             )}
@@ -969,7 +952,7 @@ export function ProfileView({
             {authMode === 'register' && (
               <form onSubmit={(e) => void handleRegisterSubmit(e)} className="flex flex-col gap-3.5">
                 <div>
-                  <h3 className="text-xl font-bold text-[#17251E] dark:text-[#E7EFE9] tracking-tight">
+                  <h3 className="text-lg sm:text-xl font-bold text-[#17251E] dark:text-[#E7EFE9] tracking-tight">
                     {lang === 'te' ? 'కొత్త ఖాతా సృష్టించండి' : 'Create New Account'}
                   </h3>
                   <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5">
@@ -982,7 +965,7 @@ export function ProfileView({
                     Full Name
                   </span>
                   <div className="relative">
-                    <UserIcon className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <UserIcon className="w-4 h-4 text-[#0F764A] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       required
@@ -990,7 +973,7 @@ export function ProfileView({
                       value={regName}
                       onChange={(e) => setRegName(e.target.value)}
                       placeholder="e.g. Lakshmi Narayana"
-                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
                     />
                   </div>
                 </label>
@@ -1000,14 +983,14 @@ export function ProfileView({
                     Email Address
                   </span>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-[#0F764A] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="email"
                       required
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
                     />
                   </div>
                 </label>
@@ -1017,20 +1000,20 @@ export function ProfileView({
                     Password
                   </span>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#0F764A] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showRegPw ? 'text' : 'password'}
                       required
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
                       placeholder="Create a strong password"
-                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
+                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
                     />
                     <button
                       type="button"
                       aria-label={showRegPw ? 'Hide password' : 'Show password'}
                       onClick={() => setShowRegPw((v) => !v)}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] inline-flex items-center justify-center text-[#526658]"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] rounded-lg inline-flex items-center justify-center text-[#526658] hover:text-[#0F764A] dark:hover:text-[#44C783]"
                     >
                       {showRegPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -1038,7 +1021,7 @@ export function ProfileView({
                 </label>
 
                 {/* Password Strength Checklist */}
-                <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#15241C] border border-[#DCE8E0] dark:border-[#24372C] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
+                <div className="rounded-xl bg-[#F4FAF6] dark:bg-[#15241C] border border-slate-200/80 dark:border-[#24372C] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
                   {[
                     { ok: regChecks.minLen, label: '8+ characters' },
                     { ok: regChecks.upper, label: '1 uppercase (A-Z)' },
@@ -1050,7 +1033,7 @@ export function ProfileView({
                       key={rule.label}
                       className={`inline-flex items-center gap-1.5 ${
                         rule.ok
-                          ? 'text-[#087849] dark:text-[#44C783] font-semibold'
+                          ? 'text-[#0F764A] dark:text-[#44C783] font-semibold'
                           : 'text-[#526658] dark:text-[#96AB9C]'
                       }`}
                     >
@@ -1065,14 +1048,14 @@ export function ProfileView({
                     Confirm Password
                   </span>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#087849] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#0F764A] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showRegPw ? 'text' : 'password'}
                       required
                       value={regConfirmPassword}
                       onChange={(e) => setRegConfirmPassword(e.target.value)}
                       placeholder="Re-enter password"
-                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
                     />
                   </div>
                 </label>
@@ -1080,7 +1063,7 @@ export function ProfileView({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-[48px] w-full rounded-2xl bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(8,120,73,0.25)] transition-all disabled:opacity-60"
+                  className="min-h-[48px] w-full rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white dark:bg-[#2EA066] dark:hover:bg-[#38B274] dark:text-[#07160E] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(15,118,74,0.22)] transition-all disabled:opacity-60 active:scale-[0.99]"
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>{busy ? 'Creating Account...' : 'Create Account'}</span>
@@ -1104,14 +1087,14 @@ export function ProfileView({
                     Registered Email Address
                   </span>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#087849] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-[#0F764A] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="email"
                       required
                       value={forgotEmail}
                       onChange={(e) => setForgotEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
+                      className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
                     />
                   </div>
                 </label>
@@ -1119,13 +1102,13 @@ export function ProfileView({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-[48px] w-full rounded-2xl bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold shadow-[0_6px_18px_rgba(8,120,73,0.22)]"
+                  className="min-h-[48px] w-full rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold shadow-[0_6px_18px_rgba(15,118,74,0.2)] transition-all active:scale-[0.99]"
                 >
                   {busy ? 'Generating Reset Link...' : 'Send Password Reset Link'}
                 </button>
 
                 {forgotResult && (
-                  <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3.5 text-xs text-[#087849] dark:text-[#44C783]">
+                  <div className="rounded-xl bg-[#E8F6EE] dark:bg-[#13291D] border border-[#BFE4CE] dark:border-[#2A593F] p-3.5 text-xs text-[#0F764A] dark:text-[#44C783]">
                     <p>{forgotResult.message}</p>
                   </div>
                 )}
@@ -1136,7 +1119,7 @@ export function ProfileView({
                     setAuthMode('login');
                     setErrorMsg(null);
                   }}
-                  className="min-h-[38px] text-xs font-semibold text-[#526658] hover:text-[#087849] text-center"
+                  className="min-h-[38px] text-xs font-semibold text-[#526658] hover:text-[#0F764A] dark:hover:text-[#44C783] text-center"
                 >
                   ← Back to Login
                 </button>
@@ -1162,14 +1145,14 @@ export function ProfileView({
                     New Password
                   </span>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#087849] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#0F764A] dark:text-[#44C783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showResetPw ? 'text' : 'password'}
                       required
                       value={resetNewPw}
                       onChange={(e) => setResetNewPw(e.target.value)}
                       placeholder="Minimum 8 characters"
-                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
+                      className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
                     />
                     <button
                       type="button"
@@ -1181,7 +1164,7 @@ export function ProfileView({
                   </div>
                 </label>
 
-                <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#15241C] border border-[#DCE8E0] dark:border-[#24372C] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
+                <div className="rounded-xl bg-[#F4FAF6] dark:bg-[#15241C] border border-slate-200/80 dark:border-[#24372C] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
                   {[
                     { ok: resetChecks.minLen, label: '8+ characters' },
                     { ok: resetChecks.upper, label: '1 uppercase' },
@@ -1193,7 +1176,7 @@ export function ProfileView({
                       key={rule.label}
                       className={`inline-flex items-center gap-1.5 ${
                         rule.ok
-                          ? 'text-[#087849] dark:text-[#44C783] font-semibold'
+                          ? 'text-[#0F764A] dark:text-[#44C783] font-semibold'
                           : 'text-[#526658] dark:text-[#96AB9C]'
                       }`}
                     >
@@ -1213,14 +1196,14 @@ export function ProfileView({
                     value={resetConfirmPw}
                     onChange={(e) => setResetConfirmPw(e.target.value)}
                     placeholder="Confirm new password"
-                    className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
+                    className="w-full min-h-[46px] px-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm text-[#17251E] dark:text-[#E7EFE9] placeholder:text-[#7E9486] focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
                   />
                 </label>
 
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-[48px] w-full rounded-2xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold shadow-[0_6px_18px_rgba(8,120,73,0.22)]"
+                  className="min-h-[48px] w-full rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold shadow-[0_6px_18px_rgba(15,118,74,0.2)] transition-all active:scale-[0.99]"
                 >
                   {busy ? 'Resetting Password...' : 'Save New Password'}
                 </button>
@@ -1232,24 +1215,12 @@ export function ProfileView({
                     setAuthMode('login');
                     setErrorMsg(null);
                   }}
-                  className="text-xs font-semibold text-[#526658] hover:text-[#087849] text-center"
+                  className="text-xs font-semibold text-[#526658] hover:text-[#0F764A] dark:hover:text-[#44C783] text-center"
                 >
                   Cancel & Return to Login
                 </button>
               </form>
             )}
-          </div>
-
-          {/* Signature Emerald Wave Brand Footer */}
-          <div className="bg-[#087849] dark:bg-[#123D28] text-white px-6 py-4 flex items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-xl bg-white/15 inline-flex items-center justify-center">
-                <ShoppingBag className="w-4 h-4 text-white" aria-hidden="true" />
-              </span>
-              <span className="text-xs sm:text-sm font-semibold tracking-tight">
-                {lang === 'te' ? 'తాజా సరుకులు · ఆనందమైన ఇల్లు' : 'Fresh Groceries · Happy Home'}
-              </span>
-            </div>
           </div>
         </div>
 
@@ -1257,50 +1228,50 @@ export function ProfileView({
         {renderUpdatesCard()}
 
         {/* Profile Settings & Separated Admin Access Option */}
-        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-4 flex flex-col gap-3 text-xs shadow-xs">
-          <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+        <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-4 sm:p-5 flex flex-col gap-3 text-xs shadow-[0_2px_12px_rgba(15,118,74,0.04)]">
+          <p className="font-bold text-[#17251E] dark:text-[#E7EFE9]">
             {lang === 'te' ? 'యాప్ సెట్టింగులు (Settings)' : 'App Settings & Preferences'}
           </p>
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={onToggleLang}
-              className="min-h-[40px] px-3 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+              className="min-h-[42px] px-3 rounded-xl border border-slate-200/80 dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#16251C] flex items-center justify-between gap-2 hover:bg-[#E8F6EE] dark:hover:bg-[#193325] transition-colors"
             >
               <span className="inline-flex items-center gap-1.5 font-semibold">
-                <Languages className="w-3.5 h-3.5 text-[#087849] dark:text-[#44C783]" />
+                <Languages className="w-3.5 h-3.5 text-[#0F764A] dark:text-[#44C783]" />
                 <span>Language</span>
               </span>
-              <span className="text-[11px] font-bold text-[#087849] dark:text-[#44C783]">
+              <span className="text-[11px] font-bold text-[#0F764A] dark:text-[#44C783]">
                 {lang === 'te' ? 'తెలుగు' : 'English'}
               </span>
             </button>
             <button
               type="button"
               onClick={onToggleDark}
-              className="min-h-[40px] px-3 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+              className="min-h-[42px] px-3 rounded-xl border border-slate-200/80 dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#16251C] flex items-center justify-between gap-2 hover:bg-[#E8F6EE] dark:hover:bg-[#193325] transition-colors"
             >
               <span className="inline-flex items-center gap-1.5 font-semibold">
                 {isDark ? (
                   <Moon className="w-3.5 h-3.5 text-[#F0C24D]" />
                 ) : (
-                  <Sun className="w-3.5 h-3.5 text-[#087849]" />
+                  <Sun className="w-3.5 h-3.5 text-[#0F764A]" />
                 )}
                 <span>Appearance</span>
               </span>
-              <span className="text-[11px] font-bold text-[#087849] dark:text-[#44C783]">
+              <span className="text-[11px] font-bold text-[#0F764A] dark:text-[#44C783]">
                 {isDark ? 'Dark' : 'Light'}
               </span>
             </button>
           </div>
-          <div className="pt-2 border-t border-[#EEF3EF] dark:border-[#1E2E25] flex items-center justify-between gap-2">
+          <div className="pt-2.5 border-t border-slate-200/70 dark:border-[#1E2E25] flex items-center justify-between gap-2">
             <span className="text-[11px] text-[#526658] dark:text-[#96AB9C]">
               Authorized System Administration
             </span>
             <button
               type="button"
               onClick={onOpenAdminAccess}
-              className="min-h-[34px] px-3 rounded-lg border border-[#DCE8E0] dark:border-[#253A2E] text-[11px] font-semibold text-[#425749] dark:text-[#B2C7B9] hover:text-[#087849] hover:border-[#087849] inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-[34px] px-3 rounded-xl border border-slate-200 dark:border-[#253A2E] text-[11px] font-semibold text-[#425749] dark:text-[#B2C7B9] hover:text-[#0F764A] hover:border-[#0F764A] inline-flex items-center gap-1.5 transition-colors"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Admin Access</span>
@@ -1324,7 +1295,7 @@ export function ProfileView({
   return (
     <section className="max-w-xl mx-auto w-full flex flex-col gap-4 pb-6">
       {/* Compact User Profile Header Card (No User ID, No Account Created Date) */}
-      <div className="rounded-3xl bg-gradient-to-r from-[#087849] to-[#0E945B] text-white p-5 shadow-[0_10px_28px_rgba(8,120,73,0.18)] flex items-center justify-between gap-3.5">
+      <div className="rounded-2xl bg-gradient-to-r from-[#0F764A] to-[#15803D] text-white p-5 shadow-[0_8px_24px_rgba(15,118,74,0.18)] flex items-center justify-between gap-3.5">
         <div className="flex items-center gap-3.5 min-w-0">
           {user.avatarUrl ? (
             <img
@@ -1333,7 +1304,7 @@ export function ProfileView({
               className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-white/50 bg-white/10 shrink-0 shadow-sm"
             />
           ) : (
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white text-[#087849] font-extrabold text-xl inline-flex items-center justify-center shrink-0 shadow-sm">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white text-[#0F764A] font-extrabold text-xl inline-flex items-center justify-center shrink-0 shadow-sm">
               {avatarInitials || 'MG'}
             </div>
           )}
@@ -1371,7 +1342,7 @@ export function ProfileView({
             setSuccessMsg(null);
             setConfirmDeleteOpen(false);
           }}
-          className="self-start min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] text-xs font-semibold text-[#087849] dark:text-[#44C783] inline-flex items-center gap-1.5 shadow-2xs"
+          className="self-start min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] text-xs font-semibold text-[#0F764A] dark:text-[#44C783] inline-flex items-center gap-1.5 shadow-2xs"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>{lang === 'te' ? 'ప్రొఫైల్‌కు తిరిగి వెళ్ళండి' : 'Back to My Profile'}</span>
@@ -1379,12 +1350,12 @@ export function ProfileView({
       )}
 
       {errorMsg && (
-        <div className="rounded-2xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-3.5 text-xs sm:text-sm text-[#B91C1C] dark:text-[#FCA5A5]">
+        <div className="rounded-xl bg-[#FEF2F2] dark:bg-[#2A1212] border border-[#FECACA] dark:border-[#5B2121] p-3.5 text-xs sm:text-sm text-[#B91C1C] dark:text-[#FCA5A5]">
           {errorMsg}
         </div>
       )}
       {successMsg && (
-        <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13291D] border border-[#B7E7CA] dark:border-[#2A593F] p-3.5 text-xs sm:text-sm text-[#087849] dark:text-[#44C783]">
+        <div className="rounded-xl bg-[#E8F6EE] dark:bg-[#13291D] border border-[#BFE4CE] dark:border-[#2A593F] p-3.5 text-xs sm:text-sm text-[#0F764A] dark:text-[#44C783]">
           {successMsg}
         </div>
       )}
@@ -1393,13 +1364,13 @@ export function ProfileView({
       {subTab === 'overview' && (
         <div className="flex flex-col gap-4">
           {/* Account Section */}
-          <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] overflow-hidden shadow-xs">
+          <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] overflow-hidden shadow-[0_2px_12px_rgba(15,118,74,0.04)]">
             <div className="px-4 pt-4 pb-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#526658] dark:text-[#96AB9C]">
                 {lang === 'te' ? 'ఖాతా (Account)' : 'Account'}
               </h3>
             </div>
-            <div className="divide-y divide-[#EEF3EF] dark:divide-[#1E2E25]">
+            <div className="divide-y divide-slate-200/60 dark:divide-[#1E2E25]">
               {(
                 [
                   {
@@ -1440,7 +1411,7 @@ export function ProfileView({
                   className="w-full min-h-[48px] px-4 flex items-center justify-between gap-3 text-left text-sm font-medium text-[#17251E] dark:text-[#E7EFE9] hover:bg-[#F5FAF6] dark:hover:bg-[#16261D] transition-colors"
                 >
                   <span className="inline-flex items-center gap-3 min-w-0">
-                    <span className="w-8 h-8 rounded-xl bg-[#E6F7ED] dark:bg-[#173022] text-[#087849] dark:text-[#44C783] inline-flex items-center justify-center shrink-0">
+                    <span className="w-8 h-8 rounded-xl bg-[#E8F6EE] dark:bg-[#173022] text-[#0F764A] dark:text-[#44C783] inline-flex items-center justify-center shrink-0">
                       <Icon className="w-4 h-4" />
                     </span>
                     <span className="truncate">{label}</span>
@@ -1455,14 +1426,14 @@ export function ProfileView({
           {renderUpdatesCard()}
 
           {/* Preferences Section (Notification Settings + Language & Appearance) */}
-          <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-4 sm:p-5 flex flex-col gap-3 shadow-xs">
+          <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-4 sm:p-5 flex flex-col gap-3 shadow-[0_2px_12px_rgba(15,118,74,0.04)]">
             <h3 className="text-sm font-bold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#087849] dark:text-[#44C783]" />
+              <Bell className="w-4 h-4 text-[#0F764A] dark:text-[#44C783]" />
               <span>Preferences</span>
             </h3>
 
             <div className="flex flex-col gap-2.5 text-xs">
-              <label className="rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15231B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+              <label className="rounded-xl border border-slate-200/80 dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#16251C] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
                 <div>
                   <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
                     Application Update Alerts
@@ -1475,11 +1446,11 @@ export function ProfileView({
                   type="checkbox"
                   checked={notificationPrefs.updates}
                   onChange={() => void handleTogglePref('updates')}
-                  className="w-4 h-4 accent-[#087849]"
+                  className="w-4 h-4 accent-[#0F764A]"
                 />
               </label>
 
-              <label className="rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15231B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+              <label className="rounded-xl border border-slate-200/80 dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#16251C] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
                 <div>
                   <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
                     Feature & Security Announcements
@@ -1492,11 +1463,11 @@ export function ProfileView({
                   type="checkbox"
                   checked={notificationPrefs.announcements}
                   onChange={() => void handleTogglePref('announcements')}
-                  className="w-4 h-4 accent-[#087849]"
+                  className="w-4 h-4 accent-[#0F764A]"
                 />
               </label>
 
-              <label className="rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15231B] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+              <label className="rounded-xl border border-slate-200/80 dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#16251C] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
                 <div>
                   <p className="font-semibold text-[#17251E] dark:text-[#E7EFE9]">
                     Browser Push Notifications
@@ -1504,7 +1475,7 @@ export function ProfileView({
                   <p
                     className={`text-[11px] ${
                       pushActuallyActive
-                        ? 'text-[#087849] dark:text-[#44C783] font-semibold'
+                        ? 'text-[#0F764A] dark:text-[#44C783] font-semibold'
                         : 'text-[#526658] dark:text-[#96AB9C]'
                     }`}
                   >
@@ -1522,7 +1493,7 @@ export function ProfileView({
                   checked={pushActuallyActive}
                   disabled={pushPermState === 'unsupported'}
                   onChange={() => void handleTogglePref('pushEnabled')}
-                  className="w-4 h-4 accent-[#087849] disabled:opacity-50"
+                  className="w-4 h-4 accent-[#0F764A] disabled:opacity-50"
                 />
               </label>
             </div>
@@ -1531,40 +1502,40 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={onToggleLang}
-                className="min-h-[42px] px-3 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+                className="min-h-[42px] px-3 rounded-xl border border-slate-200/80 dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#16251C] flex items-center justify-between gap-2 hover:bg-[#E8F6EE] dark:hover:bg-[#193325] transition-colors"
               >
                 <span className="inline-flex items-center gap-1.5 font-semibold">
-                  <Languages className="w-3.5 h-3.5 text-[#087849] dark:text-[#44C783]" />
+                  <Languages className="w-3.5 h-3.5 text-[#0F764A] dark:text-[#44C783]" />
                   <span>Language</span>
                 </span>
-                <span className="font-bold text-[#087849] dark:text-[#44C783]">
+                <span className="font-bold text-[#0F764A] dark:text-[#44C783]">
                   {lang === 'te' ? 'తెలుగు' : 'English'}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={onToggleDark}
-                className="min-h-[42px] px-3 rounded-xl border border-[#DCE8E0] dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#15241C] flex items-center justify-between gap-2 hover:bg-[#E6F7ED] dark:hover:bg-[#193325]"
+                className="min-h-[42px] px-3 rounded-xl border border-slate-200/80 dark:border-[#24372C] bg-[#F7FAF8] dark:bg-[#16251C] flex items-center justify-between gap-2 hover:bg-[#E8F6EE] dark:hover:bg-[#193325] transition-colors"
               >
                 <span className="inline-flex items-center gap-1.5 font-semibold">
                   {isDark ? (
                     <Moon className="w-3.5 h-3.5 text-[#F0C24D]" />
                   ) : (
-                    <Sun className="w-3.5 h-3.5 text-[#087849]" />
+                    <Sun className="w-3.5 h-3.5 text-[#0F764A]" />
                   )}
                   <span>Theme</span>
                 </span>
-                <span className="font-bold text-[#087849] dark:text-[#44C783]">
+                <span className="font-bold text-[#0F764A] dark:text-[#44C783]">
                   {isDark ? 'Dark' : 'Light'}
                 </span>
               </button>
             </div>
 
-            <div className="pt-2 border-t border-[#EEF3EF] dark:border-[#1E2E25] flex items-center justify-end">
+            <div className="pt-2.5 border-t border-slate-200/70 dark:border-[#1E2E25] flex items-center justify-end">
               <button
                 type="button"
                 onClick={onOpenAdminAccess}
-                className="min-h-[34px] px-3 rounded-lg border border-[#DCE8E0] dark:border-[#253A2E] text-[11px] font-semibold text-[#425749] dark:text-[#B2C7B9] hover:text-[#087849] hover:border-[#087849] inline-flex items-center gap-1.5 transition-colors"
+                className="min-h-[34px] px-3 rounded-xl border border-slate-200 dark:border-[#253A2E] text-[11px] font-semibold text-[#425749] dark:text-[#B2C7B9] hover:text-[#0F764A] hover:border-[#0F764A] inline-flex items-center gap-1.5 transition-colors"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Admin Access</span>
@@ -1580,7 +1551,7 @@ export function ProfileView({
               setLogoutError(null);
               setConfirmLogoutOpen(true);
             }}
-            className="min-h-[48px] w-full rounded-2xl bg-white dark:bg-[#111D16] border border-[#FECACA] dark:border-[#5B2121] text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#2A1212] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+            className="min-h-[48px] w-full rounded-2xl bg-white dark:bg-[#131F18] border border-[#FECACA] dark:border-[#5B2121] text-[#B91C1C] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#2A1212] text-sm font-bold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>{lang === 'te' ? 'లాగ్ అవుట్ (Logout)' : 'Logout'}</span>
@@ -1590,7 +1561,7 @@ export function ProfileView({
 
       {/* SUBTAB 2: MY GROCERY LISTS */}
       {subTab === 'lists' && (
-        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 shadow-xs">
+        <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-5 flex flex-col gap-3 shadow-[0_2px_12px_rgba(15,118,74,0.04)]">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">
               {lang === 'te' ? 'నా నెలవారీ సరుకుల జాబితాలు' : 'My Saved Grocery Lists'}
@@ -1609,13 +1580,13 @@ export function ProfileView({
               {combinedMonthSummaries.map((m) => (
                 <div
                   key={m.monthKey}
-                  className="rounded-2xl border border-[#DCE8E0] dark:border-[#24372C] p-4 flex flex-col gap-2 bg-[#F7FAF8] dark:bg-[#15241C]"
+                  className="rounded-2xl border border-slate-200/80 dark:border-[#24372C] p-4 flex flex-col gap-2 bg-[#F7FAF8] dark:bg-[#16251C]"
                 >
                   <div className="flex items-center justify-between">
                     <strong className="text-sm text-[#17251E] dark:text-[#E7EFE9]">
                       {formatMonthLabel(m.monthKey, lang)}
                     </strong>
-                    <span className="font-mono text-xs text-[#087849] dark:text-[#44C783] font-bold">
+                    <span className="font-mono tabular-nums text-xs text-[#0F764A] dark:text-[#44C783] font-bold">
                       ₹{m.totalEstimatedCost.toLocaleString('en-IN')}
                     </span>
                   </div>
@@ -1626,7 +1597,7 @@ export function ProfileView({
                   <button
                     type="button"
                     onClick={() => onOpenMonthInList(m.monthKey)}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-[#087849] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start mt-1"
+                    className="min-h-[38px] px-3.5 rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start mt-1 transition-colors"
                   >
                     <span>Open List</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -1640,7 +1611,7 @@ export function ProfileView({
 
       {/* SUBTAB 3: SHOPPING HISTORY */}
       {subTab === 'history' && (
-        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-4 shadow-xs">
+        <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-5 flex flex-col gap-4 shadow-[0_2px_12px_rgba(15,118,74,0.04)]">
           <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">
             {lang === 'te' ? 'నా షాపింగ్ చరిత్ర (Shopping History)' : 'My Shopping History'}
           </h3>
@@ -1655,17 +1626,17 @@ export function ProfileView({
             shoppingHistoryMonths.map((m) => (
               <div
                 key={m.monthKey}
-                className="rounded-2xl border border-[#DCE8E0] dark:border-[#24372C] p-4 flex flex-col gap-2.5 bg-[#F7FAF8] dark:bg-[#15241C]"
+                className="rounded-2xl border border-slate-200/80 dark:border-[#24372C] p-4 flex flex-col gap-2.5 bg-[#F7FAF8] dark:bg-[#16251C]"
               >
-                <div className="flex items-center justify-between border-b border-[#E3EDE7] dark:border-[#213328] pb-2">
-                  <strong className="text-sm text-[#087849] dark:text-[#44C783]">
+                <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-[#213328] pb-2">
+                  <strong className="text-sm text-[#0F764A] dark:text-[#44C783]">
                     {formatMonthLabel(m.monthKey, lang)}
                   </strong>
                   <span className="text-xs font-semibold text-[#526658] dark:text-[#96AB9C]">
                     {m.purchasedItems.length} purchased
                   </span>
                 </div>
-                <ul className="divide-y divide-[#E7EFEA] dark:divide-[#1E2F25] text-xs">
+                <ul className="divide-y divide-slate-200/60 dark:divide-[#1E2F25] text-xs">
                   {m.purchasedItems.map((item) => (
                     <li
                       key={item.id}
@@ -1679,7 +1650,7 @@ export function ProfileView({
                           {item.qty} · {item.cat}
                         </p>
                       </div>
-                      <span className="font-mono font-bold text-[#087849] dark:text-[#44C783] shrink-0">
+                      <span className="font-mono tabular-nums font-bold text-[#0F764A] dark:text-[#44C783] shrink-0">
                         {item.price > 0 ? `₹${item.price}` : 'Done'}
                       </span>
                     </li>
@@ -1695,7 +1666,7 @@ export function ProfileView({
       {subTab === 'edit' && (
         <form
           onSubmit={(e) => void handleSaveProfile(e)}
-          className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-4 max-w-lg shadow-xs"
+          className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-5 flex flex-col gap-4 max-w-lg shadow-[0_2px_12px_rgba(15,118,74,0.04)]"
         >
           <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">Edit Profile</h3>
 
@@ -1704,15 +1675,15 @@ export function ProfileView({
               <img
                 src={editAvatarUrl}
                 alt="Preview"
-                className="w-16 h-16 rounded-2xl object-cover border border-[#DCE8E0]"
+                className="w-16 h-16 rounded-2xl object-cover border border-slate-200"
               />
             ) : (
-              <div className="w-16 h-16 rounded-2xl bg-[#E6F7ED] text-[#087849] font-bold text-lg inline-flex items-center justify-center">
+              <div className="w-16 h-16 rounded-2xl bg-[#E8F6EE] text-[#0F764A] font-bold text-lg inline-flex items-center justify-center">
                 {avatarInitials || 'MG'}
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              <label className="min-h-[40px] px-3.5 rounded-xl bg-[#E6F7ED] dark:bg-[#173223] border border-[#B7E7CA] dark:border-[#2A593F] text-xs font-semibold text-[#087849] dark:text-[#44C783] inline-flex items-center gap-1.5 cursor-pointer">
+              <label className="min-h-[40px] px-3.5 rounded-xl bg-[#E8F6EE] dark:bg-[#173223] border border-[#BFE4CE] dark:border-[#2A593F] text-xs font-semibold text-[#0F764A] dark:text-[#44C783] inline-flex items-center gap-1.5 cursor-pointer">
                 <Camera className="w-3.5 h-3.5" />
                 <span>Upload Photo (Optional)</span>
                 <input
@@ -1726,7 +1697,7 @@ export function ProfileView({
                 <button
                   type="button"
                   onClick={() => setEditAvatarUrl('')}
-                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE8E0] text-xs font-semibold text-[#526658]"
+                  className="min-h-[40px] px-3 rounded-xl border border-slate-200 text-xs font-semibold text-[#526658]"
                 >
                   Remove Photo
                 </button>
@@ -1742,7 +1713,7 @@ export function ProfileView({
               minLength={2}
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
-              className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
+              className="w-full min-h-[46px] px-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
             />
           </label>
 
@@ -1754,14 +1725,14 @@ export function ProfileView({
               type="email"
               readOnly
               value={user.email}
-              className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#EEF3EF] dark:bg-[#152019] text-sm text-[#526658]"
+              className="w-full min-h-[46px] px-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#EEF3EF] dark:bg-[#152019] text-sm text-[#526658]"
             />
           </label>
 
           <button
             type="submit"
             disabled={busy}
-            className="min-h-[46px] px-5 rounded-xl bg-[#087849] text-white text-sm font-bold self-start shadow-xs"
+            className="min-h-[46px] px-5 rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white text-sm font-bold self-start shadow-xs transition-colors"
           >
             {busy ? 'Saving...' : 'Save Profile Changes'}
           </button>
@@ -1772,7 +1743,7 @@ export function ProfileView({
       {subTab === 'password' && (
         <form
           onSubmit={(e) => void handleChangePassword(e)}
-          className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3.5 max-w-lg shadow-xs"
+          className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-5 flex flex-col gap-3.5 max-w-lg shadow-[0_2px_12px_rgba(15,118,74,0.04)]"
         >
           <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">
             Change Password
@@ -1785,7 +1756,7 @@ export function ProfileView({
               required
               value={curPw}
               onChange={(e) => setCurPw(e.target.value)}
-              className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
+              className="w-full min-h-[46px] px-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
             />
           </label>
 
@@ -1797,7 +1768,7 @@ export function ProfileView({
                 required
                 value={newPw}
                 onChange={(e) => setNewPw(e.target.value)}
-                className="w-full min-h-[46px] pl-3.5 pr-11 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
+                className="w-full min-h-[46px] pl-3.5 pr-11 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
               />
               <button
                 type="button"
@@ -1809,7 +1780,7 @@ export function ProfileView({
             </div>
           </label>
 
-          <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#15241C] border border-[#DCE8E0] dark:border-[#24372C] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
+          <div className="rounded-xl bg-[#F4FAF6] dark:bg-[#15241C] border border-slate-200/80 dark:border-[#24372C] p-3 grid grid-cols-2 gap-1.5 text-[11px]">
             {[
               { ok: changePwChecks.minLen, label: '8+ characters' },
               { ok: changePwChecks.upper, label: '1 uppercase' },
@@ -1820,7 +1791,7 @@ export function ProfileView({
               <span
                 key={rule.label}
                 className={`inline-flex items-center gap-1.5 ${
-                  rule.ok ? 'text-[#087849] font-semibold' : 'text-[#526658]'
+                  rule.ok ? 'text-[#0F764A] dark:text-[#44C783] font-semibold' : 'text-[#526658]'
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -1836,14 +1807,14 @@ export function ProfileView({
               required
               value={confirmNewPw}
               onChange={(e) => setConfirmNewPw(e.target.value)}
-              className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#DCE8E0] dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm"
+              className="w-full min-h-[46px] px-3.5 rounded-xl border border-slate-200 dark:border-[#253A2E] bg-[#F7FAF8] dark:bg-[#16241C] text-sm focus:outline-none focus:border-[#0F764A] focus:ring-3 focus:ring-[#0F764A]/15 dark:focus:border-[#34B373] dark:focus:ring-[#34B373]/20 transition-all"
             />
           </label>
 
           <button
             type="submit"
             disabled={busy}
-            className="min-h-[46px] px-5 rounded-xl bg-[#087849] text-white text-sm font-bold self-start shadow-xs"
+            className="min-h-[46px] px-5 rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white text-sm font-bold self-start shadow-xs transition-colors"
           >
             {busy ? 'Updating...' : 'Update Password'}
           </button>
@@ -1852,9 +1823,9 @@ export function ProfileView({
 
       {/* SUBTAB 6: PRIVACY POLICY */}
       {subTab === 'privacy' && (
-        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-3 text-xs sm:text-sm text-[#425749] dark:text-[#B2C7B9] leading-relaxed shadow-xs">
+        <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-5 flex flex-col gap-3 text-xs sm:text-sm text-[#425749] dark:text-[#B2C7B9] leading-relaxed shadow-[0_2px_12px_rgba(15,118,74,0.04)]">
           <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[#087849]" />
+            <FileText className="w-4 h-4 text-[#0F764A]" />
             <span>Mana Grocery Privacy Policy</span>
           </h3>
           <p>
@@ -1881,7 +1852,7 @@ export function ProfileView({
 
       {/* SUBTAB 7: SEPARATE ACCOUNT SETTINGS FLOW (Account Deletion moved out of main Profile) */}
       {subTab === 'account_settings' && (
-        <div className="rounded-2xl bg-white dark:bg-[#111D16] border border-[#DCE8E0] dark:border-[#223429] p-5 flex flex-col gap-4 shadow-xs">
+        <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-5 flex flex-col gap-4 shadow-[0_2px_12px_rgba(15,118,74,0.04)]">
           <div>
             <h3 className="text-base font-bold text-[#17251E] dark:text-[#E7EFE9]">
               Account Settings
@@ -1925,7 +1896,7 @@ export function ProfileView({
                   value={deletePassword}
                   onChange={(e) => setDeletePassword(e.target.value)}
                   placeholder="Enter your current password to confirm"
-                  className="flex-1 min-h-[42px] px-3.5 rounded-xl border border-[#FCA5A5] bg-white dark:bg-[#141F18] text-xs"
+                  className="flex-1 min-h-[42px] px-3.5 rounded-xl border border-[#FCA5A5] bg-white dark:bg-[#141F18] text-xs focus:outline-none focus:ring-2 focus:ring-[#DC2626]/20"
                 />
                 <div className="flex gap-2">
                   <button
@@ -1934,7 +1905,7 @@ export function ProfileView({
                       setConfirmDeleteOpen(false);
                       setDeletePassword('');
                     }}
-                    className="min-h-[42px] px-3.5 rounded-xl border border-[#DCE8E0] bg-white text-xs font-semibold text-[#425749]"
+                    className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-[#425749]"
                   >
                     Cancel
                   </button>

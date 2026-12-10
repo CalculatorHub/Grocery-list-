@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { LanguageCode } from '../types/grocery';
 
+export type PopularItemVisualId = 'sunflower-oil' | 'bread-loaf';
+
 interface CategoryVisualProps {
   categoryId: string;
   imageUrl?: string;
+  itemVisualId?: PopularItemVisualId;
   alt: string;
   lang: LanguageCode;
   className?: string;
@@ -12,11 +15,12 @@ interface CategoryVisualProps {
 /**
  * Renders either the generated 1:1 studio product photograph (with an automatic
  * fallback to bespoke studio SVG artwork if loading fails) or a bespoke multi-layered
- * studio vector illustration for secondary categories.
+ * studio vector illustration for individual items or secondary categories.
  */
 export function CategoryVisual({
   categoryId,
   imageUrl,
+  itemVisualId,
   alt,
   className = '',
 }: CategoryVisualProps) {
@@ -24,21 +28,91 @@ export function CategoryVisual({
 
   return (
     <div
-      className={`relative aspect-square w-full rounded-2xl bg-white dark:bg-[#15241C] border border-[#E3EDE7] dark:border-[#24382D] shadow-[0_2px_10px_rgba(8,120,73,0.05)] group-hover:shadow-[0_6px_18px_rgba(8,120,73,0.12)] group-hover:border-[#A7D9BE] dark:group-hover:border-[#34694D] overflow-hidden flex items-center justify-center transition-all duration-200 ${className}`}
+      className={`relative aspect-square w-full rounded-2xl bg-[#F8FBF9] dark:bg-[#15241C] border border-slate-200/80 dark:border-[#24382D] shadow-[0_2px_10px_rgba(15,118,74,0.04)] group-hover:shadow-[0_6px_18px_rgba(15,118,74,0.10)] group-hover:border-[#9AD7B4] dark:group-hover:border-[#34694D] overflow-hidden flex items-center justify-center transition-all duration-150 ${className}`}
     >
-      {imageUrl && !imgFailed ? (
+      {itemVisualId ? (
+        <PopularItemVectorArtwork itemVisualId={itemVisualId} />
+      ) : imageUrl && !imgFailed ? (
         <img
           src={imageUrl}
           alt={alt}
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.05]"
+          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
         />
       ) : (
         <CategoryVectorArtwork categoryId={categoryId} />
       )}
     </div>
+  );
+}
+
+function PopularItemVectorArtwork({ itemVisualId }: { itemVisualId: PopularItemVisualId }) {
+  if (itemVisualId === 'sunflower-oil') {
+    return (
+      <svg viewBox="0 0 120 120" className="w-full h-full" aria-hidden="true">
+        <defs>
+          <linearGradient id="oil-bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#FEFDF7" />
+            <stop offset="100%" stopColor="#F5F0DC" />
+          </linearGradient>
+          <linearGradient id="oil-fluid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#FCD34D" />
+            <stop offset="100%" stopColor="#F59E0B" />
+          </linearGradient>
+        </defs>
+        <rect width="120" height="120" fill="url(#oil-bg)" />
+        <ellipse cx="60" cy="100" rx="28" ry="6" fill="#D6CEB2" opacity="0.55" />
+        {/* Bottle Cap & Neck */}
+        <rect x="52" y="16" width="16" height="9" rx="2.5" fill="#15803D" />
+        <path d="M53 25 L67 25 L70 36 L50 36 Z" fill="#FDE68A" stroke="#D97706" strokeWidth="1.2" />
+        {/* Bottle Handle */}
+        <path d="M74 44 C85 44, 86 68, 76 70" fill="none" stroke="#FCD34D" strokeWidth="5" strokeLinecap="round" />
+        {/* Bottle Body */}
+        <rect x="40" y="35" width="38" height="63" rx="10" fill="url(#oil-fluid)" stroke="#D97706" strokeWidth="1.3" />
+        {/* Specular Shine */}
+        <rect x="44" y="42" width="5" height="46" rx="2.5" fill="#FFFBEB" opacity="0.5" />
+        {/* Label */}
+        <rect x="44" y="54" width="30" height="28" rx="4" fill="#FFFFFF" stroke="#E5E7EB" strokeWidth="1" />
+        {/* Sunflower Emblem */}
+        <circle cx="59" cy="66" r="7" fill="#FBBF24" />
+        <circle cx="59" cy="66" r="3.5" fill="#78350F" />
+        <path d="M49 77 H69" stroke="#15803D" strokeWidth="2.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  // Bread Loaf
+  return (
+    <svg viewBox="0 0 120 120" className="w-full h-full" aria-hidden="true">
+      <defs>
+        <linearGradient id="bread-bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FDFBF7" />
+          <stop offset="100%" stopColor="#F3EBDD" />
+        </linearGradient>
+        <linearGradient id="bread-crust" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#D97706" />
+          <stop offset="100%" stopColor="#92400E" />
+        </linearGradient>
+      </defs>
+      <rect width="120" height="120" fill="url(#bread-bg)" />
+      <ellipse cx="60" cy="94" rx="38" ry="7" fill="#D5C8B4" opacity="0.6" />
+      {/* Wooden board */}
+      <rect x="20" y="84" width="80" height="8" rx="4" fill="#C29B6C" />
+      {/* Main Loaf Back */}
+      <path d="M28 52 C28 34, 48 30, 66 30 C84 30, 94 38, 94 52 L94 84 L28 84 Z" fill="url(#bread-crust)" />
+      {/* Front Sliced Face */}
+      <path d="M24 56 C24 40, 38 35, 50 35 C62 35, 76 40, 76 56 L74 84 L26 84 Z" fill="#D97706" />
+      <path d="M28 57 C28 44, 40 39, 50 39 C60 39, 72 44, 72 57 L70 81 L30 81 Z" fill="#FEF3C7" />
+      {/* Second leaning slice */}
+      <path d="M46 60 C46 46, 56 42, 66 42 C76 42, 86 46, 86 60 L84 85 L48 85 Z" fill="#B45309" />
+      <path d="M50 61 C50 49, 58 46, 66 46 C74 46, 82 49, 82 61 L80 82 L52 82 Z" fill="#FFFBEB" />
+      {/* Soft crumb texture dots */}
+      <circle cx="62" cy="60" r="1.4" fill="#E5C07B" />
+      <circle cx="70" cy="66" r="1.6" fill="#E5C07B" />
+      <circle cx="60" cy="72" r="1.3" fill="#E5C07B" />
+    </svg>
   );
 }
 

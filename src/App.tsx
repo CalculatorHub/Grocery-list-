@@ -6,8 +6,6 @@ import {
   Languages,
   ListChecks,
   Moon,
-  Plus,
-  Search,
   Sun,
   User as UserIcon,
   WifiOff,
@@ -1126,14 +1124,6 @@ export default function App() {
     }
   };
 
-  const handleQuickSearchJump = () => {
-    setActiveTab('home');
-    setSelectedCategoryId(null);
-    setTimeout(() => {
-      document.getElementById('cat-search')?.focus();
-    }, 60);
-  };
-
   const pendingCount = items.filter((i) => !i.purchased).length;
 
   const pageHeading = useMemo(() => {
@@ -1239,9 +1229,9 @@ export default function App() {
   return (
     <>
       <div className="no-print min-h-screen flex flex-col bg-[#F7FAF8] dark:bg-[#0B1410] text-[#17251E] dark:text-[#E7EFE9]">
-        {/* Top Header */}
-        <header className="sticky top-0 z-30 h-14 md:h-16 bg-white/95 dark:bg-[#0F1914]/95 backdrop-blur-md border-b border-[#E3EDE7] dark:border-[#203027]">
-          <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+        {/* Slim Sticky Top Header */}
+        <header className="sticky top-0 z-30 h-14 bg-white/95 dark:bg-[#0F1914]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-[#203027]">
+          <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
             {/* Brand Logo + Name */}
             <button
               type="button"
@@ -1250,9 +1240,9 @@ export default function App() {
                 setSelectedCategoryId(null);
                 setSearchQuery('');
               }}
-              className="inline-flex items-center gap-2.5 text-base sm:text-lg font-extrabold tracking-tight text-[#087849] dark:text-[#44C783] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087849] rounded-xl"
+              className="inline-flex items-center gap-2.5 text-base sm:text-lg font-extrabold tracking-tight text-[#0F764A] dark:text-[#44C783] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F764A] rounded-xl"
             >
-              <span className="w-8 h-8 rounded-xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs inline-flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-[#0F764A] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs inline-flex items-center justify-center shrink-0">
                 <svg
                   viewBox="0 0 24 24"
                   className="w-4 h-4"
@@ -1271,56 +1261,15 @@ export default function App() {
               <span>{lang === 'te' ? 'మన కిరాణా' : 'Mana Grocery'}</span>
             </button>
 
-            {/* Right Slot: Search + Add Custom */}
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleQuickSearchJump}
-                aria-label={lang === 'te' ? 'సరుకులు వెతకండి' : 'Search groceries'}
-                className="min-w-[40px] min-h-[40px] rounded-xl text-[#17251E] dark:text-[#E7EFE9] hover:bg-[#E6F7ED] dark:hover:bg-[#1A2B22] inline-flex items-center justify-center transition-colors"
-              >
-                <Search className="w-5 h-5" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsCustomModalOpen(true)}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 shadow-xs"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>{lang === 'te' ? 'కొత్త ఐటమ్' : 'Add Custom'}</span>
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* Main Workspace */}
-        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-4 pb-28 flex flex-col gap-5">
-          {/* Page Heading + Language + Theme + Auth Toolbar */}
-          <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E3EDE7] dark:border-[#1F3026] pb-3.5">
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#142018] dark:text-[#e7efe9] truncate">
-                {pageHeading}
-              </h1>
-              <p className="text-xs text-[#526658] dark:text-[#96ab9c] mt-0.5 tabular-nums truncate">
-                {activeSharedList
-                  ? activeSharedList.title
-                  : formatMonthLabel(monthKey, lang)}{' '}
-                ·{' '}
-                {lang === 'te'
-                  ? `${items.length} సరుకులు (${pendingCount} కొనాల్సినవి)`
-                  : `${items.length} items (${pendingCount} pending)`}
-              </p>
-            </div>
-
+            {/* Right Slot: Language Toggle + Theme Toggle */}
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleToggleLanguage}
                 aria-label="Toggle language between Telugu and English"
-                className="min-h-[40px] px-3 rounded-xl bg-[#f5f7f5] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#24372c] text-xs font-semibold text-[#142018] dark:text-[#e7efe9] inline-flex items-center gap-1.5 hover:bg-[#eaf2ec] dark:hover:bg-[#1b2c22] transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[38px] px-3 rounded-xl bg-[#F7FAF8] dark:bg-[#15231B] border border-slate-200/80 dark:border-[#24372C] text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-1.5 hover:bg-[#E8F6EE] dark:hover:bg-[#1B2C22] transition-colors whitespace-nowrap shrink-0 active:scale-[0.98]"
               >
-                <Languages className="w-4 h-4 text-[#146c43] dark:text-[#44c783]" aria-hidden="true" />
+                <Languages className="w-3.5 h-3.5 text-[#0F764A] dark:text-[#44C783]" aria-hidden="true" />
                 <span id="lang-toggle-label">
                   {lang === 'te' ? 'తెలుగు / EN' : 'EN / తెలుగు'}
                 </span>
@@ -1330,14 +1279,35 @@ export default function App() {
                 type="button"
                 onClick={() => setIsDark((prev) => !prev)}
                 aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-                className="min-w-[40px] min-h-[40px] rounded-xl bg-[#f5f7f5] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#24372c] text-[#142018] dark:text-[#e7efe9] inline-flex items-center justify-center hover:bg-[#eaf2ec] dark:hover:bg-[#1b2c22] transition-colors shrink-0"
+                className="min-w-[38px] min-h-[38px] rounded-xl bg-[#F7FAF8] dark:bg-[#15231B] border border-slate-200/80 dark:border-[#24372C] text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center justify-center hover:bg-[#E8F6EE] dark:hover:bg-[#1B2C22] transition-colors shrink-0 active:scale-[0.98]"
               >
                 {isDark ? (
-                  <Sun className="w-4 h-4 text-[#f0c24d]" aria-hidden="true" />
+                  <Sun className="w-4 h-4 text-[#F0C24D]" aria-hidden="true" />
                 ) : (
-                  <Moon className="w-4 h-4 text-[#4b5e51]" aria-hidden="true" />
+                  <Moon className="w-4 h-4 text-[#4B5E51]" aria-hidden="true" />
                 )}
               </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Workspace */}
+        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-3.5 pb-[calc(6.75rem+env(safe-area-inset-bottom))] flex flex-col gap-4">
+          {/* Contextual Screen Title */}
+          <section className="flex items-center justify-between gap-3 border-b border-slate-200/75 dark:border-[#1F3026] pb-3">
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#142018] dark:text-[#E7EFE9] truncate">
+                {pageHeading}
+              </h1>
+              <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5 tabular-nums truncate">
+                {activeSharedList
+                  ? activeSharedList.title
+                  : formatMonthLabel(monthKey, lang)}{' '}
+                ·{' '}
+                {lang === 'te'
+                  ? `${items.length} సరుకులు (${pendingCount} కొనాల్సినవి)`
+                  : `${items.length} items (${pendingCount} pending)`}
+              </p>
             </div>
           </section>
 
@@ -1496,17 +1466,17 @@ export default function App() {
           )}
         </main>
 
-        {/* Fixed 3-Option Bottom Navigation (Home – హోమ్, My List – నా జాబితా, Profile – ప్రొఫైల్) */}
+        {/* Fixed 3-Option Bottom Navigation (Home - హోమ్, My List - నా జాబితా, Profile - ప్రొఫైల్) */}
         <nav
           aria-label={lang === 'te' ? 'బాటమ్ నావిగేషన్' : 'Bottom navigation'}
-          className="fixed bottom-0 left-0 right-0 z-40 w-full bg-white/95 dark:bg-[#0F1914]/95 backdrop-blur-md border-t border-[#DCE8E0] dark:border-[#203027] shadow-[0_-4px_20px_rgba(8,120,73,0.06)]"
+          className="fixed bottom-0 left-0 right-0 z-40 w-full bg-white/95 dark:bg-[#0F1914]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-[#203027] shadow-[0_-4px_20px_rgba(15,118,74,0.06)] pb-[max(0.45rem,env(safe-area-inset-bottom))]"
         >
-          <div className="max-w-5xl mx-auto w-full grid grid-cols-3 items-stretch gap-1.5 px-2 py-2">
+          <div className="max-w-5xl mx-auto w-full grid grid-cols-3 items-stretch gap-1.5 px-2.5 pt-1.5">
             {(
               [
-                { id: 'home', label: 'Home – హోమ్', Icon: Home },
-                { id: 'list', label: 'My List – నా జాబితా', Icon: ListChecks },
-                { id: 'profile', label: 'Profile – ప్రొఫైల్', Icon: UserIcon },
+                { id: 'home', label: 'Home - హోమ్', Icon: Home },
+                { id: 'list', label: 'My List - నా జాబితా', Icon: ListChecks },
+                { id: 'profile', label: 'Profile - ప్రొఫైల్', Icon: UserIcon },
               ] as const
             ).map(({ id, label, Icon }) => {
               const active = activeTab === id;
@@ -1522,14 +1492,14 @@ export default function App() {
                       setSearchQuery('');
                     }
                   }}
-                  className={`min-h-[48px] w-full rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-2 py-1.5 text-[10px] sm:text-xs font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087849] ${
+                  className={`min-h-[46px] w-full rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1.5 py-1.5 text-[10px] sm:text-xs font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F764A] ${
                     active
-                      ? 'bg-[#E6F7ED] text-[#087849] border border-[#B7E7CA] dark:bg-[#193827] dark:text-[#44C783] dark:border-[#2A593F] shadow-xs'
-                      : 'text-[#526658] dark:text-[#96AB9C] hover:bg-[#F2F7F4] dark:hover:bg-[#16251D]'
+                      ? 'bg-[#E8F6EE] text-[#0F764A] ring-1 ring-[#BFE4CE] dark:bg-[#193827] dark:text-[#44C783] dark:ring-[#2A593F] shadow-2xs'
+                      : 'text-[#526658] dark:text-[#96AB9C] hover:bg-[#F3F8F5] dark:hover:bg-[#16251D]'
                   }`}
                 >
                   <span className="relative inline-flex shrink-0">
-                    <Icon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" aria-hidden="true" />
+                    <Icon className="w-4 h-4 sm:w-4.5 sm:h-4.5 shrink-0" aria-hidden="true" />
                     {id === 'profile' && (versionInfo?.updateAvailable || swNeedRefresh) && (
                       <span
                         className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#e11d48]"
@@ -1537,7 +1507,7 @@ export default function App() {
                       />
                     )}
                   </span>
-                  <span className="truncate max-w-full">
+                  <span className="truncate max-w-full leading-tight">
                     {id === 'list' && items.length > 0
                       ? `${label} (${items.length})`
                       : label}
@@ -1607,7 +1577,7 @@ export default function App() {
             id="toast"
             role="status"
             aria-live="polite"
-            className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-xl bg-[#142018] text-white dark:bg-[#e7efe9] dark:text-[#0c1410] text-sm font-medium shadow-lg text-center"
+            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-xl bg-[#142018] text-white dark:bg-[#e7efe9] dark:text-[#0c1410] text-sm font-medium shadow-lg text-center"
           >
             {toastMessage}
           </div>

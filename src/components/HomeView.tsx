@@ -40,30 +40,30 @@ export function HomeView({
   const pendingCount = items.filter((i) => !i.purchased).length;
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Attractive Promotional Grocery Banner Card */}
+    <div className="flex flex-col gap-5">
+      {/* Compact Fresh Grocery Hero Card */}
       {!isDrilledIn && (
-        <section className="rounded-3xl bg-gradient-to-br from-[#E6F7ED] via-[#DCF4E5] to-[#C8EAD6] dark:from-[#13261B] dark:via-[#172E21] dark:to-[#1E3B2B] border border-[#C3E7D1] dark:border-[#284C37] p-4 sm:p-6 shadow-[0_6px_22px_rgba(8,120,73,0.08)] overflow-hidden">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-            <div className="min-w-0 flex-1 flex flex-col gap-2.5">
+        <section className="rounded-2xl bg-gradient-to-br from-[#ECF9F1] via-[#E2F5EA] to-[#D1EEDF] dark:from-[#13261B] dark:via-[#162C20] dark:to-[#1B3728] border border-[#BFE4CE] dark:border-[#284C37] p-4 sm:p-5 shadow-[0_4px_18px_rgba(15,118,74,0.06)] overflow-hidden">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5 sm:gap-5">
+            <div className="min-w-0 flex-1 flex flex-col gap-2">
               <div>
-                <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#17251E] dark:text-[#E7EFE9] leading-snug">
+                <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#112219] dark:text-[#EBF3EE] leading-snug text-balance">
                   {lang === 'te'
                     ? 'తాజా & ఆరోగ్యకరమైన సరుకులు'
                     : 'Fresh & Healthy Groceries'}
                 </h2>
-                <p className="text-xs sm:text-sm font-medium text-[#3B5948] dark:text-[#A4C6B1] mt-1">
+                <p className="text-xs sm:text-sm font-medium text-[#2F4F3D] dark:text-[#A4C6B1] mt-0.5 leading-relaxed">
                   {lang === 'te'
                     ? 'మీ నెలవారీ కిరాణా జాబితాను సులభంగా సిద్ధం చేసుకోండి'
                     : 'Planned with care for your kitchen & family'}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <button
                   type="button"
                   onClick={() => onSelectCategory('fruits-veggies')}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-all whitespace-nowrap"
+                  className="min-h-[40px] px-4 rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-all duration-150 active:scale-[0.98] whitespace-nowrap"
                 >
                   <span>{lang === 'te' ? 'ఇప్పుడే చూడండి' : 'Shop Now'}</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -78,10 +78,11 @@ export function HomeView({
               </div>
             </div>
 
-            <div className="w-full sm:w-44 md:w-52 h-32 sm:h-36 shrink-0 rounded-2xl overflow-hidden border border-white/80 dark:border-[#2D553F] shadow-sm bg-white/60 dark:bg-[#13241B]">
+            <div className="w-full sm:w-40 md:w-44 h-28 sm:h-30 shrink-0 rounded-xl overflow-hidden border border-white/85 dark:border-[#2D553F] shadow-xs bg-white/70 dark:bg-[#13241B]">
               <img
                 src="/src/assets/images/hero_fresh_basket_1796622972654.jpg"
                 alt="Fresh vegetables woven basket"
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
             </div>
@@ -89,7 +90,7 @@ export function HomeView({
         </section>
       )}
 
-      {/* Full Search + Unified 4-Column Categories + Popular + Recently Purchased */}
+      {/* Full Search + Unified Categories + Popular + Recently Purchased */}
       <CategoriesView
         lang={lang}
         items={items}
@@ -106,13 +107,13 @@ export function HomeView({
       {!isDrilledIn && (
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#17251E] dark:text-[#E7EFE9]">
+            <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#142018] dark:text-[#E7EFE9]">
               {lang === 'te' ? 'నా తాజా జాబితా (My Recent List)' : 'My Recent List'}
             </h2>
             <button
               type="button"
               onClick={onGoToList}
-              className="min-h-[34px] px-2.5 rounded-lg text-xs sm:text-sm font-semibold text-[#087849] dark:text-[#44C783] hover:bg-[#E6F7ED] dark:hover:bg-[#183022]"
+              className="min-h-[34px] px-2.5 rounded-xl text-xs sm:text-sm font-semibold text-[#0F764A] dark:text-[#44C783] hover:bg-[#E8F6EE] dark:hover:bg-[#183022] transition-colors"
             >
               {lang === 'te' ? 'అన్నీ చూడండి →' : 'View All →'}
             </button>
@@ -121,14 +122,14 @@ export function HomeView({
           <button
             type="button"
             onClick={onGoToList}
-            className="w-full text-left rounded-2xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#23352A] hover:border-[#9AD7B4] p-4 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(8,120,73,0.05)] transition-all"
+            className="w-full text-left rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] hover:border-[#9AD7B4] dark:hover:border-[#34694D] p-4 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(15,118,74,0.04)] hover:shadow-[0_6px_18px_rgba(15,118,74,0.08)] hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-150"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <span className="w-11 h-11 rounded-2xl bg-[#E6F7ED] dark:bg-[#193827] text-[#087849] dark:text-[#44C783] inline-flex items-center justify-center shrink-0">
+              <span className="w-11 h-11 rounded-xl bg-[#E8F6EE] dark:bg-[#193827] text-[#0F764A] dark:text-[#44C783] inline-flex items-center justify-center shrink-0">
                 <Calendar className="w-5 h-5" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm sm:text-base font-bold text-[#17251E] dark:text-[#E7EFE9] truncate">
+                <p className="text-sm sm:text-base font-bold text-[#142018] dark:text-[#E7EFE9] truncate">
                   {formatMonthLabel(monthKey, lang)}
                 </p>
                 <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5 tabular-nums truncate">

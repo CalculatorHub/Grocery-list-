@@ -127,8 +127,8 @@ export function MyListView({
     <div className="flex flex-col gap-5 pb-16">
       {/* Live vs Local List Switcher (shown when user has joined/created live lists) */}
       {(savedLiveLists.length > 0 || activeSharedList) && (
-        <div className="rounded-2xl bg-[#E6F7ED] dark:bg-[#13251B] border border-[#B7E7CA] dark:border-[#244432] p-3 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#087849] dark:text-[#44C783]">
+        <div className="rounded-2xl bg-[#ECF9F1] dark:bg-[#13251B] border border-[#BFE4CE] dark:border-[#244432] p-3 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#0F764A] dark:text-[#44C783]">
             <Users className="w-4 h-4" aria-hidden="true" />
             <span>
               {activeSharedList
@@ -147,8 +147,8 @@ export function MyListView({
               onClick={onSelectLocalList}
               className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold transition-colors ${
                 !activeSharedList
-                  ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E]'
-                  : 'bg-white dark:bg-[#1A2C22] text-[#17251E] dark:text-[#E7EFE9] border border-[#DCE8E0] dark:border-[#2A4033]'
+                  ? 'bg-[#0F764A] text-white dark:bg-[#2EA066] dark:text-[#07160E]'
+                  : 'bg-white dark:bg-[#1A2C22] text-[#142018] dark:text-[#E7EFE9] border border-slate-200/80 dark:border-[#2A4033]'
               }`}
             >
               {lang === 'te' ? 'నా ఫోన్ జాబితా' : 'Local Month'}
@@ -160,8 +160,8 @@ export function MyListView({
                 onClick={() => onSelectLiveList(l.listId)}
                 className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold transition-colors max-w-[180px] truncate ${
                   activeSharedList?.id === l.listId
-                    ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E]'
-                    : 'bg-white dark:bg-[#1A2C22] text-[#17251E] dark:text-[#E7EFE9] border border-[#DCE8E0] dark:border-[#2A4033]'
+                    ? 'bg-[#0F764A] text-white dark:bg-[#2EA066] dark:text-[#07160E]'
+                    : 'bg-white dark:bg-[#1A2C22] text-[#142018] dark:text-[#E7EFE9] border border-slate-200/80 dark:border-[#2A4033]'
                 }`}
               >
                 {l.title}
@@ -172,9 +172,9 @@ export function MyListView({
       )}
 
       {/* Top Monthly Budget & Completion Dashboard Card */}
-      <section className="rounded-3xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#23352A] p-4 sm:p-6 flex flex-col gap-4 shadow-[0_6px_22px_rgba(8,120,73,0.06)]">
+      <section className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] p-4 sm:p-6 flex flex-col gap-4 shadow-[0_4px_18px_rgba(15,118,74,0.05)]">
         {/* Month Selector Header */}
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EEF4F0] dark:border-[#203027]">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#203027]">
           {!isLive ? (
             <div className="flex items-center gap-2">
               <button
@@ -399,7 +399,7 @@ export function MyListView({
         <div
           role="tablist"
           aria-label={lang === 'te' ? 'జాబితా ఫిల్టర్' : 'List filter'}
-          className="grid grid-cols-3 sm:inline-flex items-center p-1 rounded-2xl bg-[#EAEFEC] dark:bg-[#16241C] border border-[#DCE8E0] dark:border-[#23352A] w-full sm:w-auto gap-1"
+          className="grid grid-cols-3 sm:inline-flex items-center p-1 rounded-2xl bg-slate-100/90 dark:bg-[#15231B] border border-slate-200/80 dark:border-[#23352A] w-full sm:w-auto gap-1"
         >
           {(
             [
@@ -416,10 +416,10 @@ export function MyListView({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(tab.id)}
-                className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
+                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-all duration-150 whitespace-nowrap tabular-nums ${
                   active
-                    ? 'bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs'
-                    : 'text-[#4B5E51] dark:text-[#96AB9C] hover:text-[#17251E]'
+                    ? 'bg-white dark:bg-[#1E3628] text-[#0F764A] dark:text-[#44C783] shadow-xs ring-1 ring-slate-200/70 dark:ring-[#2E543E]'
+                    : 'text-[#526658] dark:text-[#96AB9C] hover:text-[#142018] dark:hover:text-[#E7EFE9]'
                 }`}
               >
                 {lang === 'te' ? tab.te : tab.en}
@@ -502,41 +502,41 @@ export function MyListView({
 
       {/* Checklist Item Cards */}
       {items.length === 0 ? (
-        <div className="rounded-3xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#23352A] py-14 px-6 text-center flex flex-col items-center gap-4 shadow-xs">
-          <div className="w-16 h-16 rounded-3xl bg-[#E6F7ED] dark:bg-[#193325] text-[#087849] dark:text-[#44C783] flex items-center justify-center">
-            <ShoppingBasket className="w-8 h-8" aria-hidden="true" />
+        <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] py-12 px-6 text-center flex flex-col items-center gap-4 shadow-[0_2px_12px_rgba(15,118,74,0.04)]">
+          <div className="w-14 h-14 rounded-2xl bg-[#E8F6EE] dark:bg-[#193325] text-[#0F764A] dark:text-[#44C783] flex items-center justify-center">
+            <ShoppingBasket className="w-7 h-7" aria-hidden="true" />
           </div>
           <div className="max-w-md">
-            <h3 className="text-lg font-bold text-[#17251E] dark:text-[#E7EFE9]">
+            <h3 className="text-lg font-bold text-[#142018] dark:text-[#E7EFE9]">
               {lang === 'te'
                 ? `${monthTitle} జాబితా ఖాళీగా ఉంది`
                 : `Your ${monthTitle} list is empty`}
             </h3>
-            <p className="text-sm text-[#526658] dark:text-[#96AB9C] mt-1">
+            <p className="text-sm text-[#526658] dark:text-[#96AB9C] mt-1 leading-relaxed">
               {lang === 'te'
-                ? 'కేటగిరీల నుండి సరుకులు ఎంచుకోండి, కొత్త ఐటమ్ జోడించండి లేదా షేర్ చేసిన జాబితాను దిగుమతి చేసుకోండి.'
-                : 'Pick groceries from Categories, add a custom item, or import a shared list.'}
+                ? 'కేటగిరీల నుండి సరుకులు ఎంచుకోండి లేదా మీ స్వంత ఐటమ్ చేర్చండి.'
+                : 'Pick groceries from Categories or add your own custom item.'}
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <div className="flex flex-col items-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={onBrowseCategories}
-              className="min-h-[46px] px-5 rounded-2xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-semibold hover:opacity-95 shadow-xs"
+              className="min-h-[44px] px-6 rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-semibold shadow-xs transition-all duration-150 active:scale-[0.98]"
             >
               {lang === 'te' ? 'కేటగిరీలు చూడండి' : 'Browse Categories'}
             </button>
             <button
               type="button"
               onClick={onOpenCustomModal}
-              className="min-h-[46px] px-5 rounded-2xl bg-[#F7FAF8] dark:bg-[#1A2A21] border border-[#DCE8E0] dark:border-[#2A4033] text-[#17251E] dark:text-[#E7EFE9] text-sm font-semibold hover:bg-[#E6F7ED]"
+              className="min-h-[36px] px-3 rounded-lg text-xs sm:text-sm font-semibold text-[#0F764A] dark:text-[#44C783] hover:underline underline-offset-4 transition-colors"
             >
               {lang === 'te' ? '+ కొత్త ఐటమ్' : '+ Add Custom Item'}
             </button>
           </div>
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-3xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#23352A] py-12 px-6 text-center shadow-xs">
+        <div className="rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] py-12 px-6 text-center shadow-xs">
           <p className="text-sm font-medium text-[#526658] dark:text-[#96AB9C]">
             {filter === 'pending'
               ? lang === 'te'
@@ -561,10 +561,10 @@ export function MyListView({
             return (
               <div
                 key={item.id}
-                className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all shadow-[0_2px_10px_rgba(8,120,73,0.04)] ${
+                className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all duration-150 shadow-[0_2px_10px_rgba(15,118,74,0.03)] ${
                   item.purchased
-                    ? 'bg-[#E6F7ED] border-[#B7E7CA] dark:bg-[#142C1E] dark:border-[#274B36]'
-                    : 'bg-white border-[#DCE8E0] dark:bg-[#131F18] dark:border-[#23352A]'
+                    ? 'bg-[#ECF9F1] border-[#BFE4CE] dark:bg-[#142C1E] dark:border-[#274B36]'
+                    : 'bg-white border-slate-200/80 dark:bg-[#131F18] dark:border-[#23352A] hover:border-[#9AD7B4] dark:hover:border-[#34694D]'
                 }`}
               >
                 {/* Checkbox + Category Thumbnail + Bilingual Name */}
@@ -723,43 +723,43 @@ export function MyListView({
         </div>
       )}
 
-      {/* Share / WhatsApp / PDF Bottom Action Strip */}
-      <div className="grid grid-cols-3 gap-2.5 pt-1">
-        <button
-          type="button"
-          onClick={onOpenShareModal}
-          className="min-h-[46px] px-3 rounded-2xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#2A4937] text-[#17251E] dark:text-[#E7EFE9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#F2F7F4] shadow-xs whitespace-nowrap"
-        >
-          <Share2 className="w-4 h-4 text-[#526658] dark:text-[#44C783]" aria-hidden="true" />
-          <span>{lang === 'te' ? 'షేర్' : 'Share'}</span>
-        </button>
+      {/* Share / WhatsApp / PDF Bottom Action Strip (only shown when list has items) */}
+      {items.length > 0 && (
+        <div className="grid grid-cols-3 gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={onOpenShareModal}
+            className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#2A4937] text-[#142018] dark:text-[#E7EFE9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#F2F8F4] dark:hover:bg-[#1A2C22] shadow-xs transition-colors whitespace-nowrap"
+          >
+            <Share2 className="w-4 h-4 text-[#0F764A] dark:text-[#44C783]" aria-hidden="true" />
+            <span>{lang === 'te' ? 'షేర్' : 'Share'}</span>
+          </button>
 
-        <button
-          type="button"
-          disabled={items.length === 0}
-          onClick={onQuickWhatsApp}
-          className="min-h-[46px] px-3 rounded-2xl bg-[#1FA45B] hover:bg-[#198E4E] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-45 whitespace-nowrap"
-        >
-          <MessageCircle className="w-4 h-4" aria-hidden="true" />
-          <span>WhatsApp</span>
-        </button>
+          <button
+            type="button"
+            onClick={onQuickWhatsApp}
+            className="min-h-[44px] px-3 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap"
+          >
+            <MessageCircle className="w-4 h-4" aria-hidden="true" />
+            <span>WhatsApp</span>
+          </button>
 
-        <button
-          type="button"
-          disabled={items.length === 0}
-          onClick={onQuickDownloadPdf}
-          className="min-h-[46px] px-3 rounded-2xl bg-white dark:bg-[#131F18] border border-[#DCE8E0] dark:border-[#2A4033] text-[#17251E] dark:text-[#E7EFE9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#F2F7F4] shadow-xs disabled:opacity-45 whitespace-nowrap"
-        >
-          <FileDown className="w-4 h-4 text-[#D94A4A] dark:text-[#F88F8F]" aria-hidden="true" />
-          <span>PDF</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={onQuickDownloadPdf}
+            className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#2A4033] text-[#142018] dark:text-[#E7EFE9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#F2F8F4] dark:hover:bg-[#1A2C22] shadow-xs transition-colors whitespace-nowrap"
+          >
+            <FileDown className="w-4 h-4 text-[#D94A4A] dark:text-[#F88F8F]" aria-hidden="true" />
+            <span>PDF</span>
+          </button>
+        </div>
+      )}
 
-      {/* Floating "+ Add Item" Button above Bottom Navigation */}
+      {/* Primary Floating "+ Add Item" Button above Bottom Navigation */}
       <button
         type="button"
         onClick={onOpenCustomModal}
-        className="fixed bottom-20 right-4 sm:right-8 z-30 min-h-[48px] px-5 rounded-full bg-[#087849] hover:bg-[#06623B] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(8,120,73,0.34)] transition-transform active:scale-95"
+        className="fixed bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-4 sm:right-8 z-30 min-h-[48px] px-5 rounded-full bg-[#0F764A] hover:bg-[#0B5D3A] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-sm font-bold inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(15,118,74,0.32)] transition-transform duration-150 active:scale-95"
       >
         <Plus className="w-4 h-4 stroke-[2.8]" aria-hidden="true" />
         <span>{lang === 'te' ? 'ఐటమ్ చేర్చండి' : 'Add Item'}</span>
