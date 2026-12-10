@@ -28,6 +28,7 @@ import {
   checkinDeviceTelemetry,
   fetchCurrentSession,
   fetchUserCloudList,
+  isAuthRejectionError,
   logoutCurrentSession,
   recordUserActivity,
   registerInactivityHandler,
@@ -101,11 +102,23 @@ export default function App() {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('resetToken')) return 'profile';
+      const savedTab = sessionStorage.getItem('manaGrocery_activeTab');
+      if (savedTab === 'home' || savedTab === 'list' || savedTab === 'profile') {
+        return savedTab;
+      }
     } catch {
       // ignore
     }
     return 'home';
   });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('manaGrocery_activeTab', activeTab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeTab]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [monthKey, setMonthKey] = useState<string>(() => getCurrentMonthKey());
@@ -134,11 +147,17 @@ export default function App() {
     getLocalNotificationPrefs()
   );
 
-  // Authenticated User Account state
+  // Authenticated User Account state & Startup Session Validation gate
   const [accountUser, setAccountUser] = useState<UserAccountProfile | null>(null);
+  const [sessionChecked, setSessionChecked] = useState<boolean>(false);
+  const [sessionPendingOffline, setSessionPendingOffline] = useState<boolean>(false);
   const accountUserRef = useRef<UserAccountProfile | null>(null);
+  const sessionPendingOfflineRef = useRef<boolean>(false);
   const loggedOutLockRef = useRef<boolean>(false);
   const lastHeartbeatRef = useRef<number>(0);
+  const sessionValidationInFlightRef = useRef<Promise<void> | null>(null);
+  const upgradedFromVersionRef = useRef<string | null>(null);
+  const didCheckStartupUpgradeRef = useRef<boolean>(false);
 
   useEffect(() => {
     accountUserRef.current = accountUser;
@@ -146,6 +165,10 @@ export default function App() {
       loggedOutLockRef.current = false;
     }
   }, [accountUser]);
+
+  useEffect(() => {
+    sessionPendingOfflineRef.current = sessionPendingOffline;
+  }, [sessionPendingOffline]);
 
   useEffect(() => {
     const handlePop = (ev: PopStateEvent) => {
@@ -303,58 +326,108 @@ export default function App() {
     }
   }, [notificationPrefs.announcements, notificationPrefs.updates]);
 
+  const validateUserSession = useCallback(
+    async (opts: { retryTransient?: boolean; background?: boolean } = {}) => {
+      if (isAdminRoute) return;
+      if (sessionValidationInFlightRef.current) {
+        return sessionValidationInFlightRef.current;
+      }
+
+      const run = (async () => {
+        const maxAttempts = opts.retryTransient ? 2 : 1;
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+          try {
+            const res = await fetchCurrentSession();
+            accountUserRef.current = res.user;
+            setAccountUser(res.user);
+            setNotificationPrefs(res.user.notificationPrefs);
+            saveLocalNotificationPrefs(res.user.notificationPrefs);
+            setSessionPendingOffline(false);
+            setSessionChecked(true);
+            if (upgradedFromVersionRef.current) {
+              const prevVer = upgradedFromVersionRef.current;
+              upgradedFromVersionRef.current = null;
+              void recordUserActivity({
+                type: 'version_updated',
+                action: 'App version updated',
+                details: `Updated app from v${prevVer} to v${CLIENT_APP_VERSION}`,
+                appVersion: CLIENT_APP_VERSION,
+              }).catch(() => {});
+            }
+            return;
+          } catch (err) {
+            if (isAuthRejectionError(err)) {
+              // Server explicitly rejected/expired/revoked session -> clear active user
+              accountUserRef.current = null;
+              setAccountUser(null);
+              setSessionPendingOffline(false);
+              setSessionChecked(true);
+              return;
+            }
+            // Network / transient backend error: never immediately wipe valid session state
+            const canRetry =
+              attempt + 1 < maxAttempts &&
+              (typeof navigator === 'undefined' || navigator.onLine !== false);
+            if (canRetry) {
+              await new Promise((r) => setTimeout(r, 700));
+              continue;
+            }
+            setSessionPendingOffline(true);
+            setSessionChecked(true);
+            return;
+          }
+        }
+      })().finally(() => {
+        sessionValidationInFlightRef.current = null;
+        if (!opts.background) {
+          void checkinDeviceTelemetry(CLIENT_APP_VERSION).catch(() => {});
+        }
+      });
+
+      sessionValidationInFlightRef.current = run;
+      return run;
+    },
+    [isAdminRoute]
+  );
+
   const isOnline = useOnlineStatus(() => {
     void handleCheckUpdatesNow();
+    if (!isAdminRoute) {
+      void validateUserSession({ retryTransient: true, background: true });
+    }
   });
 
   // Startup: check successful update, fetch session, report version & device telemetry
   useEffect(() => {
-    let upgradedFromVersion: string | null = null;
-    try {
-      const prevVer = localStorage.getItem('manaGrocery_last_version');
-      if (prevVer && prevVer !== CLIENT_APP_VERSION) {
-        upgradedFromVersion = prevVer;
-        showToast(
-          lang === 'te'
-            ? `యాప్ v${CLIENT_APP_VERSION} కి విజయవంతంగా అప్‌డేట్ అయింది!`
-            : `Mana Grocery updated to v${CLIENT_APP_VERSION}!`
-        );
-        void dispatchAppNotification(
-          'Application Updated Successfully',
-          `Mana Grocery is now running v${CLIENT_APP_VERSION}. Your saved grocery lists are intact.`
-        );
+    if (!didCheckStartupUpgradeRef.current) {
+      didCheckStartupUpgradeRef.current = true;
+      try {
+        const prevVer = localStorage.getItem('manaGrocery_last_version');
+        if (prevVer && prevVer !== CLIENT_APP_VERSION) {
+          upgradedFromVersionRef.current = prevVer;
+          showToast(
+            lang === 'te'
+              ? `యాప్ v${CLIENT_APP_VERSION} కి విజయవంతంగా అప్‌డేట్ అయింది!`
+              : `Mana Grocery updated to v${CLIENT_APP_VERSION}!`
+          );
+          void dispatchAppNotification(
+            'Application Updated Successfully',
+            `Mana Grocery is now running v${CLIENT_APP_VERSION}. Your saved grocery lists are intact.`
+          );
+        }
+        localStorage.setItem('manaGrocery_last_version', CLIENT_APP_VERSION);
+      } catch {
+        // ignore storage errors
       }
-      localStorage.setItem('manaGrocery_last_version', CLIENT_APP_VERSION);
-    } catch {
-      // ignore storage errors
     }
 
     if (isAdminRoute) return;
 
     void handleCheckUpdatesNow();
-    void fetchCurrentSession()
-      .then((res) => {
-        setAccountUser(res.user);
-        setNotificationPrefs(res.user.notificationPrefs);
-        saveLocalNotificationPrefs(res.user.notificationPrefs);
-        if (upgradedFromVersion) {
-          void recordUserActivity({
-            type: 'version_updated',
-            action: 'App version updated',
-            details: `Updated app from v${upgradedFromVersion} to v${CLIENT_APP_VERSION}`,
-            appVersion: CLIENT_APP_VERSION,
-          }).catch(() => {});
-        }
-      })
-      .catch(() => {
-        // Not logged in
-      })
-      .finally(() => {
-        void checkinDeviceTelemetry(CLIENT_APP_VERSION).catch(() => {});
-      });
-  }, [handleCheckUpdatesNow, isAdminRoute, lang, showToast]);
+    void validateUserSession({ retryTransient: true });
+  }, [handleCheckUpdatesNow, isAdminRoute, lang, showToast, validateUserSession]);
 
-  // Check for live website & service worker updates whenever PWA or Android WebView resumes
+  // Check for live updates & re-validate session silently whenever user switches apps or resumes
   useEffect(() => {
     if (isAdminRoute) return;
     const triggerResumeCheck = () => {
@@ -364,6 +437,9 @@ export default function App() {
       lastResumeCheckRef.current = now;
       void swRegistrationRef.current?.update();
       void handleCheckUpdatesNow();
+      if (accountUserRef.current || sessionPendingOfflineRef.current) {
+        void validateUserSession({ background: true });
+      }
     };
     document.addEventListener('visibilitychange', triggerResumeCheck);
     window.addEventListener('focus', triggerResumeCheck);
@@ -371,12 +447,14 @@ export default function App() {
       document.removeEventListener('visibilitychange', triggerResumeCheck);
       window.removeEventListener('focus', triggerResumeCheck);
     };
-  }, [handleCheckUpdatesNow, isAdminRoute]);
+  }, [handleCheckUpdatesNow, isAdminRoute, validateUserSession]);
 
-  // Register server inactivity callback & lightweight heartbeat while signed in
+  // Register server invalidation callback & lightweight heartbeat while signed in
   useEffect(() => {
     registerInactivityHandler((reason) => {
+      accountUserRef.current = null;
       setAccountUser(null);
+      setSessionPendingOffline(false);
       showToast(reason);
     });
   }, [showToast]);
@@ -1098,6 +1176,43 @@ export default function App() {
     return <AdminDashboardView onExitAdmin={handleExitAdmin} />;
   }
 
+  // Startup Session Validation Loading Screen (prevents flashing login page before verification)
+  if (!sessionChecked) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#F7FAF8] dark:bg-[#0B1410] text-[#17251E] dark:text-[#E7EFE9] p-6"
+      >
+        <div className="w-14 h-14 rounded-2xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-md flex items-center justify-center">
+          <svg
+            viewBox="0 0 24 24"
+            className="w-7 h-7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="9" cy="20" r="1.3" />
+            <circle cx="17" cy="20" r="1.3" />
+            <path d="M2.5 4h3l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.4-1.1L21 8H7" />
+          </svg>
+        </div>
+        <div className="flex items-center gap-2.5 text-sm font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+          <span
+            className="w-4 h-4 rounded-full border-2 border-[#087849] dark:border-[#44C783] border-t-transparent animate-spin"
+            aria-hidden="true"
+          />
+          <span>
+            {lang === 'te' ? 'మీ ఖాతా సెషన్‌ను పరిశీలిస్తున్నాము...' : 'Checking your session...'}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   // Distraction-Free Shopping Mode
   if (isShoppingMode) {
     return (
@@ -1226,15 +1341,30 @@ export default function App() {
             </div>
           </section>
 
-          {/* Offline Mode Banner */}
-          {!isOnline && (
-            <div className="rounded-xl bg-[#fffbeb] dark:bg-[#2a210f] border border-[#fde68a] dark:border-[#5c471b] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#92400e] dark:text-[#fcd34d]">
-              <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>
-                {lang === 'te'
-                  ? 'ఆఫ్‌లైన్ మోడ్ — మీ సేవ్ చేసిన సరుకుల జాబితా అందుబాటులో ఉంది. ఇంటర్నెట్ వచ్చినప్పుడు అప్‌డేట్లు తనిఖీ చేయబడతాయి.'
-                  : 'Offline Mode — Your saved grocery lists remain available. Updates will check automatically when back online.'}
-              </span>
+          {/* Offline Mode / Pending Session Revalidation Banner */}
+          {(!isOnline || (sessionPendingOffline && !accountUser)) && (
+            <div className="rounded-xl bg-[#fffbeb] dark:bg-[#2a210f] border border-[#fde68a] dark:border-[#5c471b] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#92400e] dark:text-[#fcd34d]">
+              <div className="flex items-center gap-2">
+                <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {!isOnline
+                    ? lang === 'te'
+                      ? 'ఆఫ్‌లైన్ మోడ్ — మీ సేవ్ చేసిన సరుకుల జాబితా అందుబాటులో ఉంది. ఇంటర్నెట్ వచ్చినప్పుడు సెషన్ & అప్‌డేట్లు తనిఖీ చేయబడతాయి.'
+                      : 'Offline Mode — Your saved grocery lists remain available. Your session will re-verify automatically when back online.'
+                    : lang === 'te'
+                    ? 'నెట్‌వర్క్ సమస్య కారణంగా సెషన్ తనిఖీ పెండింగ్‌లో ఉంది. మళ్లీ ప్రయత్నించండి.'
+                    : 'Connection interrupted while verifying your session. Retry when ready.'}
+                </span>
+              </div>
+              {isOnline && sessionPendingOffline && !accountUser && (
+                <button
+                  type="button"
+                  onClick={() => void validateUserSession({ retryTransient: true })}
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-[#92400e] text-white text-[11px] font-bold hover:opacity-90"
+                >
+                  {lang === 'te' ? 'మళ్లీ ప్రయత్నించండి' : 'Retry'}
+                </button>
+              )}
             </div>
           )}
 

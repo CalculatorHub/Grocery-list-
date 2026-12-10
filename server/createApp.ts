@@ -73,6 +73,7 @@ const ADMIN_PIN_CHALLENGE_COOKIE = 'mg_admin_pin_ch';
 const ADMIN_LOCKOUT_COOKIE = 'mg_admin_lock';
 const ADMIN_PIN_TOKEN_PREFIX = 'mgch1';
 const ADMIN_SESSION_TOKEN_PREFIX = 'mgadm1';
+const USER_SESSION_TOKEN_PREFIX = 'mgusr1';
 const ADMIN_LOCK_TOKEN_PREFIX = 'mglk1';
 const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 const REMEMBER_ME_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -80,6 +81,23 @@ const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h max
 const ADMIN_LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 const ADMIN_LOCKOUT_MAX_ATTEMPTS = 5;
 const ADMIN_PIN_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+interface StatelessUserSessionPayload extends Record<string, unknown> {
+  jti: string;
+  sub: string;
+  role: 'user';
+  email: string;
+  name: string;
+  sv: number;
+  lm: string;
+  rem: boolean;
+  ver: string;
+  cr: string;
+  ll: string;
+  iat: number;
+  act: number;
+  exp: number;
+}
 
 interface StatelessAdminChallengePayload extends Record<string, unknown> {
   jti: string;
@@ -161,11 +179,27 @@ function extractRawToken(req: Request, role: 'user' | 'admin' = 'user'): string 
 }
 
 function isHttpsRequest(req: Request): boolean {
-  const forwarded = req.headers['x-forwarded-proto'];
-  if (typeof forwarded === 'string') {
-    return forwarded.split(',')[0].trim() === 'https';
+  const rawFwd = req.headers['x-forwarded-proto'];
+  const forwarded = Array.isArray(rawFwd) ? rawFwd[0] : rawFwd;
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim().toLowerCase() === 'https';
   }
-  return req.secure;
+  return req.secure || req.protocol === 'https';
+}
+
+function shouldUseCrossSiteCookie(req: Request): boolean {
+  const secFetchSite =
+    typeof req.headers['sec-fetch-site'] === 'string'
+      ? req.headers['sec-fetch-site'].toLowerCase()
+      : '';
+  if (secFetchSite === 'cross-site') return true;
+  const rawHost = Array.isArray(req.headers['x-forwarded-host'])
+    ? req.headers['x-forwarded-host'][0]
+    : req.headers['x-forwarded-host'] || req.headers.host || '';
+  const host = String(rawHost).split(',')[0].trim().toLowerCase().split(':')[0];
+  // Embedded AI Studio preview iframes require SameSite=None; Partitioned
+  if (host.endsWith('.run.app')) return true;
+  return false;
 }
 
 function setHttpOnlyCookie(
@@ -176,14 +210,25 @@ function setHttpOnlyCookie(
   maxAgeSec: number
 ): void {
   const secure = isHttpsRequest(req);
+  const clampedMaxAge = Math.max(0, Math.floor(maxAgeSec));
+  const expiresUtc =
+    clampedMaxAge === 0
+      ? 'Thu, 01 Jan 1970 00:00:00 GMT'
+      : new Date(Date.now() + clampedMaxAge * 1000).toUTCString();
   const parts = [
     `${cookieName}=${encodeURIComponent(value)}`,
     'Path=/',
     'HttpOnly',
-    `Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`,
+    `Max-Age=${clampedMaxAge}`,
+    `Expires=${expiresUtc}`,
   ];
   if (secure) {
-    parts.push('Secure', 'SameSite=None', 'Partitioned');
+    parts.push('Secure');
+    if (shouldUseCrossSiteCookie(req)) {
+      parts.push('SameSite=None', 'Partitioned');
+    } else {
+      parts.push('SameSite=Lax');
+    }
   } else {
     parts.push('SameSite=Lax');
   }
@@ -667,9 +712,236 @@ function serializeAdminManagedUser(u: ServerUser, db: DatabaseState) {
   };
 }
 
+function buildStatelessUserToken(
+  user: ServerUser,
+  opts: {
+    jti: string;
+    rememberMe: boolean;
+    now: number;
+    act: number;
+    exp: number;
+  }
+): string {
+  const payload: StatelessUserSessionPayload = {
+    jti: opts.jti,
+    sub: user.id,
+    role: 'user',
+    email: user.email,
+    name: user.name,
+    sv: user.sessionVersion,
+    lm: user.loginMethod || 'Email',
+    rem: opts.rememberMe,
+    ver: user.appDetails?.installedVersion || CLIENT_APP_VERSION,
+    cr: user.createdAt,
+    ll: user.lastLoginAt || user.createdAt,
+    iat: opts.now,
+    act: opts.act,
+    exp: opts.exp,
+  };
+  return signStatelessToken(USER_SESSION_TOKEN_PREFIX, payload);
+}
+
+function ensureUserHydratedFromToken(
+  db: DatabaseState,
+  payload: StatelessUserSessionPayload,
+  req: Request
+): ServerUser {
+  const existing = db.users.find((u) => u.id === payload.sub && u.role === 'user');
+  if (existing) return existing;
+
+  const nowIso = new Date().toISOString();
+  const device = buildDeviceDetails(undefined, req);
+  const ver = isValidSemver(payload.ver) ? payload.ver : CLIENT_APP_VERSION;
+  const hydrated: ServerUser = {
+    id: sanitizeText(payload.sub, 80) || `USR-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+    name: sanitizeText(payload.name, 80) || 'Mana Grocery User',
+    email: normalizeEmail(payload.email) || '',
+    passwordHash: '',
+    avatarUrl: '',
+    role: 'user',
+    status: 'active',
+    emailVerified: false,
+    inactivityTimeoutMinutes: db.systemSettings.userSessionTimeoutMinutes || 60,
+    sessionVersion: Math.max(1, Number(payload.sv) || 1),
+    notificationPrefs: { updates: true, announcements: true, pushEnabled: false },
+    createdAt: sanitizeText(payload.cr, 40) || nowIso,
+    lastLoginAt: sanitizeText(payload.ll, 40) || nowIso,
+    lastLogoutAt: '',
+    lastActiveAt: nowIso,
+    lastSyncedAt: '',
+    loginMethod: sanitizeLoginMethod(payload.lm, 'Email'),
+    loginCount: 1,
+    failedLoginCount: 0,
+    deviceDetails: device,
+    appDetails: {
+      installedVersion: ver,
+      lastVersionDetectedAt: nowIso,
+      lastActivityAt: nowIso,
+    },
+    versionHistory: [
+      {
+        version: ver,
+        detectedAt: sanitizeText(payload.cr, 40) || nowIso,
+        note: 'Session restored across server instances',
+      },
+    ],
+  };
+  db.users.push(hydrated);
+  return hydrated;
+}
+
+function resolveUserSessionFromToken(
+  db: DatabaseState,
+  rawToken: string,
+  req: Request
+): {
+  valid: boolean;
+  reason?: 'expired_idle' | 'invalid' | 'revoked' | 'blocked';
+  user: ServerUser | null;
+  session: ServerSession | null;
+  statelessPayload: StatelessUserSessionPayload | null;
+} {
+  if (!rawToken) {
+    return { valid: false, reason: 'invalid', user: null, session: null, statelessPayload: null };
+  }
+
+  const tokenHash = hashToken(rawToken);
+  if ((db.revokedUserTokenHashes || []).some((r) => r.hash === tokenHash)) {
+    return { valid: false, reason: 'revoked', user: null, session: null, statelessPayload: null };
+  }
+
+  const now = Date.now();
+  const baseIdleMin = Math.max(5, db.systemSettings.userSessionTimeoutMinutes || 60);
+
+  // 1) Check stateless HMAC-signed user token (cross-instance Vercel compatible)
+  const payload = verifyStatelessToken<StatelessUserSessionPayload>(
+    USER_SESSION_TOKEN_PREFIX,
+    rawToken
+  );
+  if (payload) {
+    if (
+      payload.role !== 'user' ||
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= now ||
+      typeof payload.email !== 'string' ||
+      !payload.email
+    ) {
+      return { valid: false, reason: 'invalid', user: null, session: null, statelessPayload: null };
+    }
+
+    const jtiHash = typeof payload.jti === 'string' && payload.jti ? hashToken(payload.jti) : '';
+    if (jtiHash && (db.revokedUserTokenHashes || []).some((r) => r.hash === jtiHash)) {
+      return { valid: false, reason: 'revoked', user: null, session: null, statelessPayload: null };
+    }
+
+    const minRevokedSv = db.revokedUserVersions?.[payload.sub] || 0;
+    if (Number(payload.sv || 0) < minRevokedSv) {
+      return { valid: false, reason: 'revoked', user: null, session: null, statelessPayload: null };
+    }
+
+    const existingUser = db.users.find((u) => u.id === payload.sub && u.role === 'user') || null;
+    if (existingUser) {
+      if (existingUser.status !== 'active') {
+        return {
+          valid: false,
+          reason: 'blocked',
+          user: existingUser,
+          session: null,
+          statelessPayload: payload,
+        };
+      }
+      if (existingUser.sessionVersion !== payload.sv) {
+        return {
+          valid: false,
+          reason: 'revoked',
+          user: existingUser,
+          session: null,
+          statelessPayload: payload,
+        };
+      }
+    }
+
+    const existingSession =
+      db.sessions.find(
+        (s) =>
+          s.role === 'user' &&
+          (s.tokenHash === tokenHash || (Boolean(payload.jti) && s.jti === payload.jti))
+      ) || null;
+
+    const lastActivity = existingSession
+      ? existingSession.lastActivityAt
+      : Number(payload.act || payload.iat || 0);
+    const effectiveIdleMin = payload.rem
+      ? Math.max(baseIdleMin, 30 * 24 * 60)
+      : Math.max(baseIdleMin, 60);
+    if (!lastActivity || now - lastActivity > effectiveIdleMin * 60 * 1000) {
+      return {
+        valid: false,
+        reason: 'expired_idle',
+        user: existingUser,
+        session: existingSession,
+        statelessPayload: payload,
+      };
+    }
+
+    const user = existingUser || ensureUserHydratedFromToken(db, payload, req);
+    const device = buildDeviceDetails(undefined, req);
+    const sessionRecord: ServerSession = existingSession || {
+      tokenHash,
+      jti: payload.jti,
+      userId: user.id,
+      role: 'user',
+      sessionVersion: user.sessionVersion,
+      rememberMe: Boolean(payload.rem),
+      createdAt: Number(payload.iat) || now,
+      lastActivityAt: lastActivity,
+      expiresAt: payload.exp,
+      deviceType: device.deviceType,
+      browserInfo: device.browserInfo,
+      deviceLabel: device.deviceInfo,
+      ipMasked: maskIpAddress(getClientIp(req)),
+    };
+    if (!existingSession) {
+      db.sessions.push(sessionRecord);
+    }
+
+    return {
+      valid: true,
+      user,
+      session: sessionRecord,
+      statelessPayload: payload,
+    };
+  }
+
+  // 2) Fallback: legacy opaque stateful session
+  const session = db.sessions.find((s) => s.tokenHash === tokenHash && s.role === 'user');
+  if (!session) {
+    return { valid: false, reason: 'invalid', user: null, session: null, statelessPayload: null };
+  }
+  const user = db.users.find((u) => u.id === session.userId && u.role === 'user') || null;
+  if (!user || user.sessionVersion !== session.sessionVersion || user.status !== 'active') {
+    return {
+      valid: false,
+      reason: user && user.status !== 'active' ? 'blocked' : 'revoked',
+      user,
+      session,
+      statelessPayload: null,
+    };
+  }
+  const effectiveIdleMin = session.rememberMe ? Math.max(baseIdleMin, 30 * 24 * 60) : baseIdleMin;
+  if (now - session.lastActivityAt > effectiveIdleMin * 60 * 1000) {
+    return { valid: false, reason: 'expired_idle', user, session, statelessPayload: null };
+  }
+
+  return { valid: true, user, session, statelessPayload: null };
+}
+
 function createSession(
   db: DatabaseState,
   opts: {
+    user?: ServerUser;
     userId: string;
     role: 'user' | 'admin';
     sessionVersion: number;
@@ -679,8 +951,6 @@ function createSession(
     res: Response;
   }
 ): string {
-  const rawToken = generateOpaqueToken();
-  const tokenHash = hashToken(rawToken);
   const now = Date.now();
   const ttlMs =
     opts.role === 'admin'
@@ -688,10 +958,23 @@ function createSession(
       : opts.rememberMe
       ? REMEMBER_ME_TTL_MS
       : DEFAULT_SESSION_TTL_MS;
+  const jti = crypto.randomUUID();
+  const rawToken =
+    opts.role === 'user' && opts.user
+      ? buildStatelessUserToken(opts.user, {
+          jti,
+          rememberMe: opts.rememberMe,
+          now,
+          act: now,
+          exp: now + ttlMs,
+        })
+      : generateOpaqueToken();
+  const tokenHash = hashToken(rawToken);
   const ipMasked = maskIpAddress(getClientIp(opts.req));
 
   db.sessions.push({
     tokenHash,
+    jti: opts.role === 'user' ? jti : undefined,
     userId: opts.userId,
     role: opts.role,
     sessionVersion: opts.sessionVersion,
@@ -720,29 +1003,29 @@ function createSession(
 function resolveOptionalAuth(req: Request, db: DatabaseState): AuthenticatedContext | null {
   const rawToken = extractRawToken(req, 'user');
   if (!rawToken) return null;
-  const tokenHash = hashToken(rawToken);
-  const session = db.sessions.find((s) => s.tokenHash === tokenHash);
-  if (!session) return null;
-  if (session.role === 'user') {
-    const user = db.users.find((u) => u.id === session.userId);
-    if (!user || user.status !== 'active' || user.sessionVersion !== session.sessionVersion) {
-      return null;
-    }
-    return {
-      role: 'user',
-      user,
-      adminId: '',
-      actorEmail: user.email,
-      actorName: user.name,
-      session,
-      rawToken,
-    };
-  }
-  return null;
+  const resolved = resolveUserSessionFromToken(db, rawToken, req);
+  if (!resolved.valid || !resolved.user || !resolved.session) return null;
+  return {
+    role: 'user',
+    user: resolved.user,
+    adminId: '',
+    actorEmail: resolved.user.email,
+    actorName: resolved.user.name,
+    session: resolved.session,
+    rawToken,
+  };
 }
 
 function authenticateUserRequest(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const rawToken = extractRawToken(req, 'user');
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME] || '';
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+  const rawToken = cookieToken || bearerToken;
+
   if (!rawToken) {
     res.status(401).json({ error: 'Authentication required.' });
     return;
@@ -750,49 +1033,72 @@ function authenticateUserRequest(req: AuthedRequest, res: Response, next: NextFu
 
   const db = loadDb();
   pruneExpiredState(db);
-  const tokenHash = hashToken(rawToken);
-  const session = db.sessions.find((s) => s.tokenHash === tokenHash && s.role === 'user');
-  if (!session) {
+
+  let effectiveToken = rawToken;
+  let resolved = resolveUserSessionFromToken(db, effectiveToken, req);
+  // If bearer token was stale (e.g. rotated) while cookie holds fresh token or vice versa, check the other
+  if (!resolved.valid && bearerToken && cookieToken && bearerToken !== cookieToken) {
+    const altToken = effectiveToken === cookieToken ? bearerToken : cookieToken;
+    const altResolved = resolveUserSessionFromToken(db, altToken, req);
+    if (altResolved.valid) {
+      effectiveToken = altToken;
+      resolved = altResolved;
+    }
+  }
+
+  if (!resolved.valid || !resolved.user || !resolved.session) {
+    const tokenHash = hashToken(effectiveToken);
+    if (resolved.session) {
+      db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
+      saveDb(db);
+    }
     clearSessionCookie(req, res, 'user');
+    if (resolved.reason === 'expired_idle') {
+      res.status(401).json({
+        code: 'INACTIVITY_EXPIRED',
+        error: 'Session expired due to inactivity. Please log in again.',
+      });
+      return;
+    }
+    if (resolved.reason === 'blocked' && resolved.user) {
+      res.status(401).json({
+        error:
+          resolved.user.status === 'suspended'
+            ? 'Your account has been suspended by an administrator.'
+            : 'Your account has been deactivated by an administrator.',
+      });
+      return;
+    }
     res.status(401).json({ error: 'Invalid or expired session.' });
     return;
   }
 
-  const user = db.users.find((u) => u.id === session.userId && u.role === 'user');
-  if (!user || user.sessionVersion !== session.sessionVersion || user.status !== 'active') {
-    db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
-    saveDb(db);
-    clearSessionCookie(req, res, 'user');
-    res.status(401).json({
-      error:
-        user?.status === 'suspended'
-          ? 'Your account has been suspended by an administrator.'
-          : user?.status === 'inactive'
-          ? 'Your account has been deactivated by an administrator.'
-          : 'Session invalidated.',
-    });
-    return;
-  }
-
   const now = Date.now();
-  const baseIdleMin = Math.max(5, db.systemSettings.userSessionTimeoutMinutes || 60);
-  const effectiveIdleMin = session.rememberMe ? Math.max(baseIdleMin, 7 * 24 * 60) : baseIdleMin;
-  if (now - session.lastActivityAt > effectiveIdleMin * 60 * 1000) {
-    db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
-    saveDb(db);
-    clearSessionCookie(req, res, 'user');
-    res.status(401).json({
-      code: 'INACTIVITY_EXPIRED',
-      error: 'Session expired due to inactivity. Please log in again.',
-    });
-    return;
-  }
-
+  const user = resolved.user;
+  const session = resolved.session;
   session.lastActivityAt = now;
   const nowIso = new Date().toISOString();
   user.lastActiveAt = nowIso;
   if (user.appDetails) {
     user.appDetails.lastActivityAt = nowIso;
+  }
+
+  // Slide activity timestamp inside the HttpOnly cookie cleanly across Vercel serverless instances
+  if (
+    resolved.statelessPayload &&
+    (cookies[SESSION_COOKIE_NAME] || now - Number(resolved.statelessPayload.act || 0) > 60_000)
+  ) {
+    const refreshedToken = buildStatelessUserToken(user, {
+      jti: resolved.statelessPayload.jti,
+      rememberMe: Boolean(resolved.statelessPayload.rem),
+      now: Number(resolved.statelessPayload.iat) || now,
+      act: now,
+      exp: resolved.statelessPayload.exp,
+    });
+    const refreshedHash = hashToken(refreshedToken);
+    session.tokenHash = refreshedHash;
+    const remainingMs = Math.max(60_000, resolved.statelessPayload.exp - now);
+    setSessionCookie(req, res, refreshedToken, remainingMs, 'user');
   }
   saveDb(db);
 
@@ -803,7 +1109,7 @@ function authenticateUserRequest(req: AuthedRequest, res: Response, next: NextFu
     actorEmail: user.email,
     actorName: user.name,
     session,
-    rawToken,
+    rawToken: effectiveToken,
   };
   next();
 }
@@ -1031,7 +1337,8 @@ export function createApiApp(): express.Express {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
     if (req.path.startsWith('/api/')) {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('Vary', 'Cookie, Authorization');
     }
     next();
   });
@@ -1222,6 +1529,7 @@ export function createApiApp(): express.Express {
 
       db.users.push(user);
       const rawToken = createSession(db, {
+        user,
         userId: user.id,
         role: 'user',
         sessionVersion: user.sessionVersion,
@@ -1445,6 +1753,7 @@ export function createApiApp(): express.Express {
     });
 
     const rawToken = createSession(db, {
+      user,
       userId: user.id,
       role: 'user',
       sessionVersion: user.sessionVersion,
@@ -1586,6 +1895,7 @@ export function createApiApp(): express.Express {
     const nowIso = new Date().toISOString();
     user.passwordHash = hashPasswordBcrypt(newPassword);
     user.sessionVersion += 1;
+    db.revokedUserVersions[user.id] = user.sessionVersion;
     db.sessions = db.sessions.filter((s) => !(s.userId === user.id && s.role === 'user'));
     challenge.used = true;
 
@@ -1697,13 +2007,48 @@ export function createApiApp(): express.Express {
 
     user.passwordHash = hashPasswordBcrypt(newPassword);
     user.sessionVersion += 1;
+    db.revokedUserVersions[user.id] = user.sessionVersion;
     const currentHash = req.authCtx!.session.tokenHash;
+    const currentSession = req.authCtx!.session;
     db.sessions = db.sessions.filter(
       (s) => !(s.userId === user.id && s.role === 'user' && s.tokenHash !== currentHash)
     );
     const activeSession = db.sessions.find((s) => s.tokenHash === currentHash);
+    let nextClientToken = '';
     if (activeSession) {
       activeSession.sessionVersion = user.sessionVersion;
+      const nowMs = Date.now();
+      nextClientToken = buildStatelessUserToken(user, {
+        jti: activeSession.jti || crypto.randomUUID(),
+        rememberMe: activeSession.rememberMe,
+        now: activeSession.createdAt || nowMs,
+        act: nowMs,
+        exp: activeSession.expiresAt || nowMs + DEFAULT_SESSION_TTL_MS,
+      });
+      activeSession.tokenHash = hashToken(nextClientToken);
+      setSessionCookie(
+        req,
+        res,
+        nextClientToken,
+        Math.max(60_000, (activeSession.expiresAt || nowMs + DEFAULT_SESSION_TTL_MS) - nowMs),
+        'user'
+      );
+    } else if (currentSession) {
+      const nowMs = Date.now();
+      nextClientToken = buildStatelessUserToken(user, {
+        jti: currentSession.jti || crypto.randomUUID(),
+        rememberMe: currentSession.rememberMe,
+        now: currentSession.createdAt || nowMs,
+        act: nowMs,
+        exp: currentSession.expiresAt || nowMs + DEFAULT_SESSION_TTL_MS,
+      });
+      setSessionCookie(
+        req,
+        res,
+        nextClientToken,
+        Math.max(60_000, (currentSession.expiresAt || nowMs + DEFAULT_SESSION_TTL_MS) - nowMs),
+        'user'
+      );
     }
 
     const nowIso = new Date().toISOString();
@@ -1726,12 +2071,14 @@ export function createApiApp(): express.Express {
     });
     saveDb(db);
 
-    res.json({ ok: true, message: 'Password updated successfully.' });
+    res.json({ ok: true, token: nextClientToken || undefined, message: 'Password updated successfully.' });
   });
 
   app.post('/api/auth/logout', authenticateUserRequest, (req: AuthedRequest, res) => {
     const db = loadDb();
-    const tokenHash = req.authCtx!.session.tokenHash;
+    const session = req.authCtx!.session;
+    const tokenHash = session.tokenHash;
+    const exp = session.expiresAt || Date.now() + REMEMBER_ME_TTL_MS;
     const nowIso = new Date().toISOString();
     const ipMasked = maskIpAddress(getClientIp(req));
     const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
@@ -1746,7 +2093,14 @@ export function createApiApp(): express.Express {
         timestamp: nowIso,
       });
     }
-    db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
+    db.revokedUserTokenHashes.push({ hash: tokenHash, expiresAt: exp });
+    if (session.jti) {
+      db.revokedUserTokenHashes.push({ hash: hashToken(session.jti), expiresAt: exp });
+    }
+    db.revokedUserTokenHashes = db.revokedUserTokenHashes.slice(-400);
+    db.sessions = db.sessions.filter(
+      (s) => s.tokenHash !== tokenHash && !(session.jti && s.jti === session.jti)
+    );
     saveDb(db);
     clearSessionCookie(req, res, 'user');
     res.json({ ok: true });
@@ -1759,6 +2113,7 @@ export function createApiApp(): express.Express {
     const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
     if (user) {
       user.sessionVersion += 1;
+      db.revokedUserVersions[user.id] = user.sessionVersion;
       user.lastLogoutAt = nowIso;
       user.lastActiveAt = nowIso;
       logUserActivity(db, user, {
@@ -1788,6 +2143,7 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    db.revokedUserVersions[user.id] = Number.MAX_SAFE_INTEGER;
     db.users = db.users.filter((u) => u.id !== user.id);
     db.sessions = db.sessions.filter((s) => !(s.userId === user.id && s.role === 'user'));
     delete db.userLists[user.id];
@@ -3704,6 +4060,7 @@ export function createApiApp(): express.Express {
             : reason || `Marked ${formatLabel(nextStatus).toLowerCase()} by admin`;
         if (nextStatus !== 'active') {
           target.sessionVersion += 1;
+          db.revokedUserVersions[target.id] = target.sessionVersion;
           db.sessions = db.sessions.filter((s) => !(s.userId === target.id && s.role === 'user'));
         }
         if (prevStatus !== nextStatus) {
@@ -3796,6 +4153,7 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    db.revokedUserVersions[target.id] = Number.MAX_SAFE_INTEGER;
     db.users = db.users.filter((u) => u.id !== target.id);
     db.sessions = db.sessions.filter((s) => !(s.userId === target.id && s.role === 'user'));
     db.resetChallenges = db.resetChallenges.filter((c) => c.userId !== target.id);
@@ -3831,6 +4189,7 @@ export function createApiApp(): express.Express {
       }
 
       target.sessionVersion += 1;
+      db.revokedUserVersions[target.id] = target.sessionVersion;
       const before = db.sessions.length;
       db.sessions = db.sessions.filter((s) => !(s.userId === target.id && s.role === 'user'));
       const revokedCount = before - db.sessions.length;
@@ -3864,6 +4223,23 @@ export function createApiApp(): express.Express {
     if (targetSession.tokenHash === req.authCtx!.session.tokenHash) {
       res.status(400).json({ error: 'Use Logout to end your own active admin session.' });
       return;
+    }
+    if (targetSession.role === 'user') {
+      db.revokedUserTokenHashes.push({
+        hash: targetSession.tokenHash,
+        expiresAt: targetSession.expiresAt || Date.now() + REMEMBER_ME_TTL_MS,
+      });
+      if (targetSession.jti) {
+        db.revokedUserTokenHashes.push({
+          hash: hashToken(targetSession.jti),
+          expiresAt: targetSession.expiresAt || Date.now() + REMEMBER_ME_TTL_MS,
+        });
+      }
+    } else {
+      db.revokedAdminTokenHashes.push({
+        hash: targetSession.tokenHash,
+        expiresAt: targetSession.expiresAt || Date.now() + ADMIN_SESSION_TTL_MS,
+      });
     }
     db.sessions = db.sessions.filter((s) => s.tokenHash !== targetSession.tokenHash);
     appendAdminAudit(db, {

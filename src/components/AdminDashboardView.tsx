@@ -51,7 +51,9 @@ import {
   fetchAdminUserActivity,
   fetchAdminUserDetail,
   fetchAdminUsers,
+  isTransientConnectivityError,
   publishAdminRelease,
+  registerAdminInvalidationHandler,
   revokeUserSessionsAdmin,
   rotateAdminVaultSecret,
   terminateSessionAdmin,
@@ -191,11 +193,16 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [adminOfflinePending, setAdminOfflinePending] = useState(false);
   const [forgotEmailInput, setForgotEmailInput] = useState('');
   const [resetNewPwInput, setResetNewPwInput] = useState('');
   const [resetConfirmPwInput, setResetConfirmPwInput] = useState('');
   const [actionBanner, setActionBanner] = useState<string | null>(null);
   const pinInputRef = useRef<HTMLInputElement | null>(null);
+  const authStatusRef = useRef<AdminAuthStatus | null>(null);
+  const dashboardRef = useRef<AdminDashboardData | null>(null);
+  authStatusRef.current = authStatus;
+  dashboardRef.current = dashboard;
 
   // User Management paginated directory & detail/activity state
   const [userSearch, setUserSearch] = useState('');
@@ -340,6 +347,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
     try {
       const data = await fetchAdminDashboard();
       setDashboard(data);
+      setAdminOfflinePending(false);
       setReleaseForm((prev) => ({
         ...data.releaseConfig,
         publishNotification: prev.publishNotification,
@@ -349,7 +357,11 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
         newMfaPasskey: prev.newMfaPasskey,
       }));
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Unable to load Admin Dashboard.');
+      if (isTransientConnectivityError(err) && dashboardRef.current) {
+        setAdminOfflinePending(true);
+      } else {
+        setAuthError(err instanceof Error ? err.message : 'Unable to load Admin Dashboard.');
+      }
     } finally {
       setLoadingDash(false);
     }
@@ -388,24 +400,78 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
     userProfileTab,
   ]);
 
-  const refreshStatus = useCallback(async () => {
-    setLoadingAuth(true);
-    try {
-      const status = await fetchAdminAuthStatus();
-      setAuthStatus(status);
-      if (status.authenticated) {
-        await loadDashboardData();
+  const refreshStatus = useCallback(
+    async (options?: { background?: boolean }) => {
+      if (!options?.background) {
+        setLoadingAuth(true);
       }
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Unable to check admin session.');
-    } finally {
-      setLoadingAuth(false);
-    }
-  }, [loadDashboardData]);
+      try {
+        const status = await fetchAdminAuthStatus();
+        setAuthStatus(status);
+        setAdminOfflinePending(false);
+        if (status.authenticated) {
+          setAuthError(null);
+          await loadDashboardData();
+        } else {
+          setDashboard(null);
+        }
+      } catch (err) {
+        if (isTransientConnectivityError(err)) {
+          setAdminOfflinePending(true);
+          if (!authStatusRef.current?.authenticated) {
+            setAuthError(err instanceof Error ? err.message : 'Unable to reach admin server.');
+          }
+        } else {
+          setAuthError(err instanceof Error ? err.message : 'Unable to check admin session.');
+        }
+      } finally {
+        if (!options?.background) {
+          setLoadingAuth(false);
+        }
+      }
+    },
+    [loadDashboardData]
+  );
+
+  useEffect(() => {
+    registerAdminInvalidationHandler((reason) => {
+      setDashboard(null);
+      setAuthStatus((prev) => (prev ? { ...prev, authenticated: false, adminEmail: null } : null));
+      setAdminPinInput('');
+      setPinChallengeToken('');
+      setAdminGateStep('login');
+      setAuthError(reason || 'Administrator session expired or invalidated.');
+    });
+    return () => {
+      registerAdminInvalidationHandler(() => {});
+    };
+  }, []);
 
   useEffect(() => {
     void refreshStatus();
   }, [refreshStatus]);
+
+  useEffect(() => {
+    const handleReconnectOrReturn = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (adminOfflinePending || !authStatusRef.current || authStatusRef.current.authenticated) {
+        void refreshStatus({ background: Boolean(authStatusRef.current?.authenticated && dashboardRef.current) });
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        handleReconnectOrReturn();
+      }
+    };
+    window.addEventListener('online', handleReconnectOrReturn);
+    window.addEventListener('focus', handleReconnectOrReturn);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('online', handleReconnectOrReturn);
+      window.removeEventListener('focus', handleReconnectOrReturn);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [adminOfflinePending, refreshStatus]);
 
   const notifyAction = (msg: string) => {
     setActionBanner(msg);
@@ -685,7 +751,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   // =========================================================
   // RENDER 1: TWO-STEP ADMIN LOGIN & 6-DIGIT PIN SCREEN (/admin)
   // =========================================================
-  if (loadingAuth && !authStatus) {
+  if (loadingAuth && (!authStatus || (authStatus.authenticated && !dashboard))) {
     return (
       <div className="min-h-screen bg-[#f5f8f6] dark:bg-[#0b130f] text-[#142018] dark:text-[#e7efe9] flex items-center justify-center p-6">
         <p className="text-sm font-medium">Verifying administrator session...</p>

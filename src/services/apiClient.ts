@@ -21,19 +21,50 @@ import { detectClientDeviceDetails, getOrCreateDeviceId } from '../utils/deviceD
 // Separate session bearer tokens held strictly in JS memory (never localStorage or sessionStorage)
 let inMemoryUserToken: string | null = null;
 let inMemoryAdminToken: string | null = null;
+let hasActiveUserSession = false;
 let onInactivityLogoutCallback: ((reason: string) => void) | null = null;
+let onAdminSessionInvalidatedCallback: ((reason: string) => void) | null = null;
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
+}
+
+export class NetworkError extends Error {
+  constructor(message = 'Network connection problem. Please check your internet connection and try again.') {
+    super(message);
+    this.name = 'NetworkError';
+  }
+}
+
+export function isAuthRejectionError(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 401 || err.status === 403);
+}
+
+export function isTransientConnectivityError(err: unknown): boolean {
+  if (err instanceof NetworkError) return true;
+  if (err instanceof ApiError) {
+    return err.status === 0 || err.status === 408 || err.status === 429 || err.status >= 500;
+  }
+  return true;
 }
 
 export function setInMemoryAuthToken(token: string | null): void {
   inMemoryUserToken = token;
+  hasActiveUserSession = Boolean(token);
+}
+
+export function markUserCookieSessionActive(active: boolean): void {
+  hasActiveUserSession = active;
+  if (!active) {
+    inMemoryUserToken = null;
+  }
 }
 
 export function setInMemoryAdminToken(token: string | null): void {
@@ -43,6 +74,21 @@ export function setInMemoryAdminToken(token: string | null): void {
 export function registerInactivityHandler(cb: (reason: string) => void): void {
   onInactivityLogoutCallback = cb;
 }
+
+export function registerAdminInvalidationHandler(cb: (reason: string) => void): void {
+  onAdminSessionInvalidatedCallback = cb;
+}
+
+const PUBLIC_USER_AUTH_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
+  '/api/auth/logout',
+  '/api/auth/logout-all',
+  '/api/auth/delete-account',
+  '/api/auth/session',
+]);
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const isAdminApi = path.startsWith('/api/admin');
@@ -61,12 +107,10 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     res = await fetch(path, {
       ...options,
       headers,
-      credentials: 'same-origin',
+      credentials: 'include',
     });
   } catch {
-    throw new Error(
-      'Network connection problem. Please check your internet connection and try again.'
-    );
+    throw new NetworkError();
   }
 
   const rawText = await res.text().catch(() => '');
@@ -83,15 +127,29 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   }
 
   if (!res.ok) {
-    if (res.status === 401 && payload?.code === 'INACTIVITY_EXPIRED') {
+    const code = typeof payload?.code === 'string' ? payload.code : undefined;
+
+    if (res.status === 401) {
       if (isAdminApi) {
-        inMemoryAdminToken = null;
-      } else {
+        if (!path.startsWith('/api/admin/auth/login-step1') && !path.startsWith('/api/admin/auth/verify-pin')) {
+          inMemoryAdminToken = null;
+          if (!path.startsWith('/api/admin/auth/status')) {
+            onAdminSessionInvalidatedCallback?.(
+              (typeof payload.error === 'string' && payload.error) ||
+                'Administrator session expired or invalidated.'
+            );
+          }
+        }
+      } else if (!PUBLIC_USER_AUTH_PATHS.has(path)) {
+        const hadSession = hasActiveUserSession;
         inMemoryUserToken = null;
-        onInactivityLogoutCallback?.(
-          (typeof payload.error === 'string' && payload.error) ||
-            'Session expired due to inactivity.'
-        );
+        hasActiveUserSession = false;
+        if (hadSession || code === 'INACTIVITY_EXPIRED') {
+          onInactivityLogoutCallback?.(
+            (typeof payload.error === 'string' && payload.error) ||
+              'Your session expired. Please log in again.'
+          );
+        }
       }
     }
 
@@ -107,12 +165,12 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     } else if (res.status === 404 && path.includes('/auth/register')) {
       message =
         'Registration service unavailable (HTTP 404). Backend registration endpoint could not be reached.';
-    } else if (res.status === 404 || res.status === 502 || res.status === 503) {
+    } else if (res.status === 404 || res.status === 502 || res.status === 503 || res.status === 504) {
       message = `Service unavailable (HTTP ${res.status}). Please try again when the server is reachable.`;
     } else {
       message = `Request failed (${res.status})`;
     }
-    throw new ApiError(message, res.status);
+    throw new ApiError(message, res.status, code);
   }
 
   return payload as T;
@@ -194,8 +252,19 @@ export function confirmPasswordReset(body: {
   });
 }
 
-export function fetchCurrentSession(): Promise<{ user: UserAccountProfile }> {
-  return apiFetch('/api/auth/session');
+export async function fetchCurrentSession(): Promise<{ user: UserAccountProfile }> {
+  try {
+    const res = await apiFetch<{ user: UserAccountProfile }>('/api/auth/session', {
+      cache: 'no-store',
+    });
+    hasActiveUserSession = true;
+    return res;
+  } catch (err) {
+    if (isAuthRejectionError(err)) {
+      markUserCookieSessionActive(false);
+    }
+    throw err;
+  }
 }
 
 export function sendSessionHeartbeat(): Promise<{ ok: boolean }> {
@@ -213,15 +282,22 @@ export function updateUserProfile(body: {
   });
 }
 
-export function changeUserPassword(body: {
+export async function changeUserPassword(body: {
   currentPassword: string;
   newPassword: string;
   confirmPassword: string;
-}): Promise<{ ok: boolean; message: string }> {
-  return apiFetch('/api/auth/change-password', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
+}): Promise<{ ok: boolean; token?: string; message: string }> {
+  const res = await apiFetch<{ ok: boolean; token?: string; message: string }>(
+    '/api/auth/change-password',
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }
+  );
+  if (res.token) {
+    setInMemoryAuthToken(res.token);
+  }
+  return res;
 }
 
 export async function logoutCurrentSession(): Promise<void> {
@@ -305,7 +381,7 @@ export function recordUserActivity(body: {
   monthKey?: string;
   appVersion?: string;
 }): Promise<{ ok: boolean; id?: string }> {
-  if (!inMemoryUserToken) {
+  if (!hasActiveUserSession && !inMemoryUserToken) {
     return Promise.resolve({ ok: false });
   }
   const device = detectClientDeviceDetails();

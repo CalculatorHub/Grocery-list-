@@ -136,6 +136,7 @@ export interface AdminCredentialConfig {
 
 export interface ServerSession {
   tokenHash: string;
+  jti?: string;
   userId: string;
   role: 'user' | 'admin';
   sessionVersion: number;
@@ -306,6 +307,8 @@ export interface DatabaseState {
   adminPinChallenges: AdminPinChallenge[];
   usedAdminChallengeJtis: Array<{ jti: string; expiresAt: number }>;
   revokedAdminTokenHashes: Array<{ hash: string; expiresAt: number }>;
+  revokedUserTokenHashes: Array<{ hash: string; expiresAt: number }>;
+  revokedUserVersions: Record<string, number>;
   adminLockout: AdminLockoutState;
   sessions: ServerSession[];
   userLists: Record<string, Record<string, MonthlyListRecord>>;
@@ -449,6 +452,8 @@ function createDefaultState(): DatabaseState {
     adminPinChallenges: [],
     usedAdminChallengeJtis: [],
     revokedAdminTokenHashes: [],
+    revokedUserTokenHashes: [],
+    revokedUserVersions: {},
     adminLockout: {
       failedAttempts: 0,
       windowStartAt: 0,
@@ -547,6 +552,13 @@ export function loadDb(): DatabaseState {
         revokedAdminTokenHashes: Array.isArray(parsed.revokedAdminTokenHashes)
           ? parsed.revokedAdminTokenHashes
           : [],
+        revokedUserTokenHashes: Array.isArray(parsed.revokedUserTokenHashes)
+          ? parsed.revokedUserTokenHashes
+          : [],
+        revokedUserVersions:
+          parsed.revokedUserVersions && typeof parsed.revokedUserVersions === 'object'
+            ? parsed.revokedUserVersions
+            : {},
         adminLockout: parsed.adminLockout
           ? {
               failedAttempts: Number(parsed.adminLockout.failedAttempts) || 0,
@@ -634,6 +646,9 @@ export function pruneExpiredState(db: DatabaseState): void {
   db.revokedAdminTokenHashes = (db.revokedAdminTokenHashes || [])
     .filter((r) => r.expiresAt > now)
     .slice(-200);
+  db.revokedUserTokenHashes = (db.revokedUserTokenHashes || [])
+    .filter((r) => r.expiresAt > now)
+    .slice(-400);
   if (db.adminLockout.lockedUntil > 0 && db.adminLockout.lockedUntil <= now) {
     db.adminLockout.lockedUntil = 0;
     db.adminLockout.failedAttempts = 0;
