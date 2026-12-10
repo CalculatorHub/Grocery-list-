@@ -45,6 +45,7 @@ import {
   appendAdminAudit,
   appendLoginActivity,
   appendSecurityEvent,
+  appendUserActivity,
   type BroadcastNotificationType,
   CLIENT_APP_VERSION,
   type DatabaseState,
@@ -60,6 +61,8 @@ import {
   type ServerUser,
   type StoredGroceryItem,
   type UserAccountStatus,
+  type UserActivityEntry,
+  type UserActivityType,
   type UserDeviceDetails,
 } from './store.ts';
 
@@ -392,7 +395,12 @@ function buildDeviceDetails(body: unknown, req: Request): UserDeviceDetails {
   };
 }
 
-function recordUserVersionDetection(user: ServerUser, rawVersion: unknown, nowIso: string): void {
+function recordUserVersionDetection(
+  user: ServerUser,
+  rawVersion: unknown,
+  nowIso: string,
+  onVersionChange?: (previousVersion: string, newVersion: string) => void
+): void {
   const version = isValidSemver(rawVersion) ? rawVersion.trim() : CLIENT_APP_VERSION;
   const prev = user.appDetails?.installedVersion;
   if (!user.versionHistory) {
@@ -410,6 +418,9 @@ function recordUserVersionDetection(user: ServerUser, rawVersion: unknown, nowIs
       detectedAt: nowIso,
       note: `Version changed from v${prev} to v${version}`,
     });
+    if (onVersionChange) {
+      onVersionChange(prev, version);
+    }
   }
   user.versionHistory = user.versionHistory.slice(0, 30);
   user.appDetails = {
@@ -418,6 +429,178 @@ function recordUserVersionDetection(user: ServerUser, rawVersion: unknown, nowIs
     lastActivityAt: nowIso,
   };
   user.lastActiveAt = nowIso;
+}
+
+const ALLOWED_LOGIN_METHODS = new Set(['Email', 'Google', 'Admin Created']);
+function sanitizeLoginMethod(raw: unknown, fallback = 'Email'): string {
+  const cleaned = sanitizeText(raw, 40);
+  if (ALLOWED_LOGIN_METHODS.has(cleaned)) return cleaned;
+  return fallback;
+}
+
+function normalizeUserStatusInput(raw: unknown): UserAccountStatus {
+  if (raw === 'blocked' || raw === 'suspended') return 'suspended';
+  if (raw === 'inactive') return 'inactive';
+  return 'active';
+}
+
+function logUserActivity(
+  db: DatabaseState,
+  user: ServerUser,
+  opts: {
+    type: UserActivityType;
+    action: string;
+    details: string;
+    monthKey?: string;
+    appVersion?: string;
+    device?: UserDeviceDetails;
+    ipMasked?: string;
+    timestamp?: string;
+  }
+): UserActivityEntry {
+  const entry: UserActivityEntry = {
+    id: crypto.randomUUID(),
+    userId: user.id,
+    type: opts.type,
+    action: sanitizeText(opts.action, 80),
+    details: sanitizeText(opts.details, 260),
+    monthKey: opts.monthKey ? sanitizeText(opts.monthKey, 16) : undefined,
+    appVersion: opts.appVersion || user.appDetails?.installedVersion || CLIENT_APP_VERSION,
+    deviceType: opts.device?.deviceType || user.deviceDetails?.deviceType || 'Desktop',
+    osInfo: opts.device?.osInfo || user.deviceDetails?.osInfo || 'Unknown OS',
+    ipMasked: opts.ipMasked || undefined,
+    timestamp: opts.timestamp || new Date().toISOString(),
+  };
+  appendUserActivity(db, entry);
+  return entry;
+}
+
+function diffGroceryListChangesAndLog(
+  db: DatabaseState,
+  user: ServerUser,
+  monthKey: string,
+  prevItems: StoredGroceryItem[] | null,
+  nextItems: StoredGroceryItem[],
+  ipMasked: string,
+  nowIso: string
+): void {
+  if (prevItems === null && nextItems.length > 0) {
+    logUserActivity(db, user, {
+      type: 'list_created',
+      action: 'Grocery list created',
+      details: `Created monthly list ${monthKey} with ${nextItems.length} item(s)`,
+      monthKey,
+      ipMasked,
+      timestamp: nowIso,
+    });
+    return;
+  }
+
+  const prevList = prevItems || [];
+  if (prevList.length > 0 && nextItems.length === 0) {
+    logUserActivity(db, user, {
+      type: 'list_deleted',
+      action: 'Grocery list cleared',
+      details: `Cleared all ${prevList.length} item(s) from ${monthKey} list`,
+      monthKey,
+      ipMasked,
+      timestamp: nowIso,
+    });
+    return;
+  }
+
+  const prevById = new Map(prevList.map((item) => [item.id, item]));
+  const nextById = new Map(nextItems.map((item) => [item.id, item]));
+
+  const added = nextItems.filter((item) => !prevById.has(item.id));
+  const deleted = prevList.filter((item) => !nextById.has(item.id));
+  const purchasedChanged: Array<{ item: StoredGroceryItem; purchased: boolean }> = [];
+  const edited: Array<{ item: StoredGroceryItem; fields: string[] }> = [];
+
+  for (const nextItem of nextItems) {
+    const prevItem = prevById.get(nextItem.id);
+    if (!prevItem) continue;
+    if (prevItem.purchased !== nextItem.purchased) {
+      purchasedChanged.push({ item: nextItem, purchased: nextItem.purchased });
+    }
+    const fields: string[] = [];
+    if (prevItem.qty !== nextItem.qty) fields.push(`qty ${prevItem.qty} -> ${nextItem.qty}`);
+    if (prevItem.price !== nextItem.price) fields.push(`price ₹${nextItem.price} -> ₹${nextItem.price}`);
+    if (prevItem.en !== nextItem.en || prevItem.te !== nextItem.te) fields.push('name updated');
+    if (fields.length > 0) {
+      edited.push({ item: nextItem, fields });
+    }
+  }
+
+  const itemName = (i: StoredGroceryItem) => i.en || i.te || 'Item';
+
+  if (added.length > 0) {
+    const summary =
+      added.length === 1
+        ? `Added "${itemName(added[0])}" (${added[0].qty}) in ${monthKey}`
+        : `Added ${added.length} items (${added.slice(0, 3).map(itemName).join(', ')}${
+            added.length > 3 ? '...' : ''
+          }) in ${monthKey}`;
+    logUserActivity(db, user, {
+      type: 'item_added',
+      action: added.length === 1 ? 'Grocery item added' : 'Grocery items added',
+      details: summary,
+      monthKey,
+      ipMasked,
+      timestamp: nowIso,
+    });
+  }
+
+  if (deleted.length > 0) {
+    const summary =
+      deleted.length === 1
+        ? `Deleted "${itemName(deleted[0])}" from ${monthKey}`
+        : `Deleted ${deleted.length} items (${deleted.slice(0, 3).map(itemName).join(', ')}${
+            deleted.length > 3 ? '...' : ''
+          }) from ${monthKey}`;
+    logUserActivity(db, user, {
+      type: 'item_deleted',
+      action: deleted.length === 1 ? 'Grocery item deleted' : 'Grocery items deleted',
+      details: summary,
+      monthKey,
+      ipMasked,
+      timestamp: nowIso,
+    });
+  }
+
+  if (purchasedChanged.length > 0) {
+    const markedCount = purchasedChanged.filter((p) => p.purchased).length;
+    const unmarkedCount = purchasedChanged.length - markedCount;
+    const summary =
+      purchasedChanged.length === 1
+        ? `${purchasedChanged[0].purchased ? 'Marked' : 'Unmarked'} "${itemName(
+            purchasedChanged[0].item
+          )}" ${purchasedChanged[0].purchased ? 'as purchased' : 'from purchased'} in ${monthKey}`
+        : `Updated purchase status for ${purchasedChanged.length} items (${markedCount} purchased, ${unmarkedCount} pending) in ${monthKey}`;
+    logUserActivity(db, user, {
+      type: 'item_purchased',
+      action: markedCount > 0 ? 'Items marked as purchased' : 'Purchase status updated',
+      details: summary,
+      monthKey,
+      ipMasked,
+      timestamp: nowIso,
+    });
+  }
+
+  if (edited.length > 0) {
+    const summary =
+      edited.length === 1
+        ? `Edited "${itemName(edited[0].item)}" (${edited[0].fields.join(', ')}) in ${monthKey}`
+        : `Edited ${edited.length} grocery items in ${monthKey}`;
+    logUserActivity(db, user, {
+      type: 'item_edited',
+      action: edited.length === 1 ? 'Grocery item edited' : 'Grocery items edited',
+      details: summary,
+      monthKey,
+      ipMasked,
+      timestamp: nowIso,
+    });
+  }
 }
 
 function serializeNormalUser(user: ServerUser) {
@@ -431,10 +614,56 @@ function serializeNormalUser(user: ServerUser) {
     notificationPrefs: user.notificationPrefs,
     createdAt: user.createdAt,
     lastLoginAt: user.lastLoginAt,
+    lastLogoutAt: user.lastLogoutAt || '',
     lastActiveAt: user.lastActiveAt || user.lastLoginAt,
     lastSyncedAt: user.lastSyncedAt || '',
+    loginMethod: user.loginMethod || 'Email',
     installedVersion: user.appDetails?.installedVersion || CLIENT_APP_VERSION,
     deviceDetails: user.deviceDetails,
+  };
+}
+
+function serializeAdminManagedUser(u: ServerUser, db: DatabaseState) {
+  const cfg = db.releaseConfig;
+  const installedVer = u.appDetails?.installedVersion || CLIENT_APP_VERSION;
+  const behindLatest = compareSemver(cfg.currentVersion, installedVer) > 0;
+  const belowMin = compareSemver(installedVer, cfg.minSupportedVersion) < 0;
+  const updateStatus =
+    belowMin || (behindLatest && cfg.isMandatory)
+      ? ('update_required' as const)
+      : behindLatest
+      ? ('update_available' as const)
+      : ('up_to_date' as const);
+
+  // Security contract: NEVER include passwordHash, sessionVersion, or auth tokens
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    avatarUrl: u.avatarUrl || '',
+    status: u.status,
+    statusReason: u.statusReason || '',
+    emailVerified: Boolean(u.emailVerified),
+    createdAt: u.createdAt,
+    lastLoginAt: u.lastLoginAt || '',
+    lastLogoutAt: u.lastLogoutAt || '',
+    lastActiveAt: u.lastActiveAt || u.lastLoginAt || '',
+    lastSyncedAt: u.lastSyncedAt || '',
+    loginMethod: u.loginMethod || 'Email',
+    loginCount: u.loginCount || 0,
+    failedLoginCount: u.failedLoginCount || 0,
+    activeSessionsCount: db.sessions.filter((s) => s.userId === u.id && s.role === 'user').length,
+    deviceDetails: u.deviceDetails,
+    installedVersion: installedVer,
+    latestVersion: cfg.currentVersion,
+    minSupportedVersion: cfg.minSupportedVersion,
+    lastVersionDetectedAt: u.appDetails?.lastVersionDetectedAt || u.createdAt,
+    lastActivityAt: u.appDetails?.lastActivityAt || u.lastActiveAt || u.lastLoginAt || '',
+    updateStatus,
+    versionHistory: u.versionHistory || [],
+    savedMonthsCount: Object.keys(db.userLists[u.id] || {}).length,
+    activityCount: (db.userActivities || []).filter((a) => a.userId === u.id).length,
+    passwordSecurityNotice: 'Password protected – not accessible to administrators.',
   };
 }
 
@@ -951,6 +1180,7 @@ export function createApiApp(): express.Express {
       }
 
       const nowIso = new Date().toISOString();
+      const loginMethod = sanitizeLoginMethod(req.body?.loginMethod, 'Email');
       const user: ServerUser = {
         id: `USR-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
         name,
@@ -969,8 +1199,10 @@ export function createApiApp(): express.Express {
         },
         createdAt: nowIso,
         lastLoginAt: nowIso,
+        lastLogoutAt: '',
         lastActiveAt: nowIso,
         lastSyncedAt: '',
+        loginMethod,
         loginCount: 1,
         failedLoginCount: 0,
         deviceDetails,
@@ -1009,6 +1241,24 @@ export function createApiApp(): express.Express {
         deviceType: deviceDetails.deviceType,
         browserInfo: deviceDetails.browserInfo,
         deviceLabel: deviceDetails.deviceInfo,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      logUserActivity(db, user, {
+        type: 'account_created',
+        action: 'Account created',
+        details: `Registered new account via ${loginMethod} on v${installedVersion}`,
+        appVersion: installedVersion,
+        device: deviceDetails,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      logUserActivity(db, user, {
+        type: 'login_success',
+        action: 'Successful login',
+        details: `Initial sign-in via ${loginMethod} (${deviceDetails.deviceType} · ${deviceDetails.browserInfo})`,
+        appVersion: installedVersion,
+        device: deviceDetails,
         ipMasked,
         timestamp: nowIso,
       });
@@ -1051,6 +1301,7 @@ export function createApiApp(): express.Express {
     const email = normalizeEmail(req.body?.email);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const rememberMe = Boolean(req.body?.rememberMe);
+    const loginMethod = sanitizeLoginMethod(req.body?.loginMethod, 'Email');
     const installedVersion = isValidSemver(req.body?.installedVersion)
       ? req.body.installedVersion.trim()
       : CLIENT_APP_VERSION;
@@ -1083,6 +1334,11 @@ export function createApiApp(): express.Express {
     }
 
     if (user.status === 'suspended' || user.status === 'inactive') {
+      const reasonText =
+        user.statusReason ||
+        (user.status === 'suspended'
+          ? 'Account blocked by administrator'
+          : 'Account deactivated by administrator');
       appendLoginActivity(db, {
         id: crypto.randomUUID(),
         userId: user.id,
@@ -1091,14 +1347,19 @@ export function createApiApp(): express.Express {
         role: 'user',
         outcome: 'suspended',
         suspicious: true,
-        reason:
-          user.statusReason ||
-          (user.status === 'suspended'
-            ? 'Account suspended by administrator'
-            : 'Account deactivated by administrator'),
+        reason: reasonText,
         deviceType: deviceDetails.deviceType,
         browserInfo: deviceDetails.browserInfo,
         deviceLabel: deviceDetails.deviceInfo,
+        ipMasked,
+        timestamp: nowIso,
+      });
+      logUserActivity(db, user, {
+        type: 'login_failed',
+        action: 'Blocked login attempt',
+        details: `Sign-in rejected (${reasonText}) via ${loginMethod}`,
+        appVersion: installedVersion,
+        device: deviceDetails,
         ipMasked,
         timestamp: nowIso,
       });
@@ -1115,7 +1376,7 @@ export function createApiApp(): express.Express {
       res.status(403).json({
         error:
           user.status === 'suspended'
-            ? 'Your account has been suspended by an administrator.'
+            ? 'Your account has been blocked by an administrator.'
             : 'Your account is currently deactivated. Contact support or administrator.',
       });
       return;
@@ -1140,6 +1401,17 @@ export function createApiApp(): express.Express {
         ipMasked,
         timestamp: nowIso,
       });
+      logUserActivity(db, user, {
+        type: 'login_failed',
+        action: 'Failed login attempt',
+        details: isSuspicious
+          ? `Repeated invalid password attempt #${user.failedLoginCount} (${deviceDetails.deviceType} · ${deviceDetails.browserInfo})`
+          : `Incorrect password entered (${deviceDetails.deviceType} · ${deviceDetails.browserInfo})`,
+        appVersion: installedVersion,
+        device: deviceDetails,
+        ipMasked,
+        timestamp: nowIso,
+      });
       if (isSuspicious) {
         appendSecurityEvent(db, {
           id: crypto.randomUUID(),
@@ -1157,9 +1429,20 @@ export function createApiApp(): express.Express {
     }
 
     user.lastLoginAt = nowIso;
+    user.loginMethod = loginMethod;
     user.loginCount = (user.loginCount || 0) + 1;
     user.deviceDetails = deviceDetails;
-    recordUserVersionDetection(user, installedVersion, nowIso);
+    recordUserVersionDetection(user, installedVersion, nowIso, (prevVer, nextVer) => {
+      logUserActivity(db, user, {
+        type: 'version_updated',
+        action: 'App version updated',
+        details: `Updated Mana Grocery from v${prevVer} to v${nextVer}`,
+        appVersion: nextVer,
+        device: deviceDetails,
+        ipMasked,
+        timestamp: nowIso,
+      });
+    });
 
     const rawToken = createSession(db, {
       userId: user.id,
@@ -1181,6 +1464,15 @@ export function createApiApp(): express.Express {
       deviceType: deviceDetails.deviceType,
       browserInfo: deviceDetails.browserInfo,
       deviceLabel: deviceDetails.deviceInfo,
+      ipMasked,
+      timestamp: nowIso,
+    });
+    logUserActivity(db, user, {
+      type: 'login_success',
+      action: 'Successful login',
+      details: `Signed in via ${loginMethod} (${deviceDetails.deviceType} · ${deviceDetails.osInfo} · ${deviceDetails.browserInfo})`,
+      appVersion: installedVersion,
+      device: deviceDetails,
       ipMasked,
       timestamp: nowIso,
     });
@@ -1291,11 +1583,19 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    const nowIso = new Date().toISOString();
     user.passwordHash = hashPasswordBcrypt(newPassword);
     user.sessionVersion += 1;
     db.sessions = db.sessions.filter((s) => !(s.userId === user.id && s.role === 'user'));
     challenge.used = true;
 
+    logUserActivity(db, user, {
+      type: 'password_reset',
+      action: 'Password reset',
+      details: 'Password reset completed using single-use verification link',
+      ipMasked,
+      timestamp: nowIso,
+    });
     appendSecurityEvent(db, {
       id: crypto.randomUUID(),
       severity: 'info',
@@ -1303,7 +1603,7 @@ export function createApiApp(): express.Express {
       message: `Password reset completed for ${user.email}`,
       actor: user.email,
       ipMasked,
-      timestamp: new Date().toISOString(),
+      timestamp: nowIso,
     });
     saveDb(db);
 
@@ -1406,14 +1706,23 @@ export function createApiApp(): express.Express {
       activeSession.sessionVersion = user.sessionVersion;
     }
 
+    const nowIso = new Date().toISOString();
+    const ipMasked = maskIpAddress(getClientIp(req));
+    logUserActivity(db, user, {
+      type: 'password_changed',
+      action: 'Password changed',
+      details: 'Account password updated by user',
+      ipMasked,
+      timestamp: nowIso,
+    });
     appendSecurityEvent(db, {
       id: crypto.randomUUID(),
       severity: 'info',
       category: 'auth',
       message: `Password changed by ${user.email}`,
       actor: user.email,
-      ipMasked: maskIpAddress(getClientIp(req)),
-      timestamp: new Date().toISOString(),
+      ipMasked,
+      timestamp: nowIso,
     });
     saveDb(db);
 
@@ -1423,6 +1732,20 @@ export function createApiApp(): express.Express {
   app.post('/api/auth/logout', authenticateUserRequest, (req: AuthedRequest, res) => {
     const db = loadDb();
     const tokenHash = req.authCtx!.session.tokenHash;
+    const nowIso = new Date().toISOString();
+    const ipMasked = maskIpAddress(getClientIp(req));
+    const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
+    if (user) {
+      user.lastLogoutAt = nowIso;
+      user.lastActiveAt = nowIso;
+      logUserActivity(db, user, {
+        type: 'logout',
+        action: 'User logged out',
+        details: `Signed out from ${req.authCtx!.session.deviceLabel}`,
+        ipMasked,
+        timestamp: nowIso,
+      });
+    }
     db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
     saveDb(db);
     clearSessionCookie(req, res, 'user');
@@ -1431,9 +1754,20 @@ export function createApiApp(): express.Express {
 
   app.post('/api/auth/logout-all', authenticateUserRequest, (req: AuthedRequest, res) => {
     const db = loadDb();
+    const nowIso = new Date().toISOString();
+    const ipMasked = maskIpAddress(getClientIp(req));
     const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
     if (user) {
       user.sessionVersion += 1;
+      user.lastLogoutAt = nowIso;
+      user.lastActiveAt = nowIso;
+      logUserActivity(db, user, {
+        type: 'logout',
+        action: 'Logged out all devices',
+        details: 'Terminated all active sessions across devices',
+        ipMasked,
+        timestamp: nowIso,
+      });
       db.sessions = db.sessions.filter((s) => !(s.userId === user.id && s.role === 'user'));
       saveDb(db);
     }
@@ -1509,23 +1843,114 @@ export function createApiApp(): express.Express {
 
     const db = loadDb();
     const nowIso = new Date().toISOString();
-    if (!db.userLists[req.authCtx!.user!.id]) {
-      db.userLists[req.authCtx!.user!.id] = {};
+    const ipMasked = maskIpAddress(getClientIp(req));
+    const userId = req.authCtx!.user!.id;
+    if (!db.userLists[userId]) {
+      db.userLists[userId] = {};
     }
+    const prevRecord = db.userLists[userId][monthKey] || null;
     const record = {
       items: cleanItems,
       monthlyBudget,
       updatedAt: nowIso,
     };
-    db.userLists[req.authCtx!.user!.id][monthKey] = record;
+    db.userLists[userId][monthKey] = record;
 
-    const user = db.users.find((u) => u.id === req.authCtx!.user!.id);
+    const user = db.users.find((u) => u.id === userId);
     if (user) {
       user.lastSyncedAt = nowIso;
       user.lastActiveAt = nowIso;
+      diffGroceryListChangesAndLog(
+        db,
+        user,
+        monthKey,
+        prevRecord ? prevRecord.items : null,
+        cleanItems,
+        ipMasked,
+        nowIso
+      );
     }
     saveDb(db);
     res.json({ monthKey, record });
+  });
+
+  const CLIENT_ALLOWED_ACTIVITY_TYPES = new Set<UserActivityType>([
+    'item_added',
+    'item_edited',
+    'item_deleted',
+    'item_purchased',
+    'list_created',
+    'list_deleted',
+    'list_shared',
+    'pdf_exported',
+    'language_changed',
+    'version_updated',
+  ]);
+
+  app.post('/api/user/activity', authenticateUserRequest, (req: AuthedRequest, res) => {
+    const userId = req.authCtx!.user!.id;
+    const ipMasked = maskIpAddress(getClientIp(req));
+    if (!checkRateLimit(`user-act:${userId}`, 90, 60 * 1000)) {
+      res.status(429).json({ error: 'Activity rate limit reached.' });
+      return;
+    }
+
+    const rawType = sanitizeText(req.body?.type, 40) as UserActivityType;
+    if (!CLIENT_ALLOWED_ACTIVITY_TYPES.has(rawType)) {
+      res.status(400).json({ error: 'Unsupported activity event type.' });
+      return;
+    }
+
+    const action = sanitizeText(req.body?.action, 80);
+    const details = sanitizeText(req.body?.details, 260);
+    if (!action || !details) {
+      res.status(400).json({ error: 'Activity action and details are required.' });
+      return;
+    }
+    // Safety guard: never accept password-like or token-like payloads into activity logs
+    if (/(password|bearer\s+[a-z0-9._-]+|mgadm1\.|mgch1\.|secret\s*[:=])/i.test(`${action} ${details}`)) {
+      res.status(400).json({ error: 'Sensitive credentials cannot be recorded in activity logs.' });
+      return;
+    }
+
+    const rawMonth = sanitizeText(req.body?.monthKey, 10);
+    const monthKey = rawMonth && validateMonthKey(rawMonth) ? rawMonth : undefined;
+    const appVersion = isValidSemver(req.body?.appVersion)
+      ? req.body.appVersion.trim()
+      : undefined;
+    const device = buildDeviceDetails(req.body, req);
+
+    const db = loadDb();
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    user.lastActiveAt = nowIso;
+    if (rawType === 'version_updated' && appVersion) {
+      recordUserVersionDetection(user, appVersion, nowIso);
+    }
+    const entry = logUserActivity(db, user, {
+      type: rawType,
+      action,
+      details,
+      monthKey,
+      appVersion,
+      device,
+      ipMasked,
+      timestamp: nowIso,
+    });
+    saveDb(db);
+    res.status(201).json({ ok: true, id: entry.id });
+  });
+
+  // Protect user activity logs against unauthorized editing or deletion
+  app.all('/api/user/activity/:id?', (_req, res) => {
+    res.status(403).json({
+      error: 'Activity records are immutable audit logs and cannot be edited or deleted.',
+    });
   });
 
   // =========================================================
@@ -1635,7 +2060,18 @@ export function createApiApp(): express.Express {
       const dbUser = db.users.find((u) => u.id === authed.user!.id);
       if (dbUser) {
         dbUser.deviceDetails = device;
-        recordUserVersionDetection(dbUser, version, nowIso);
+        const ipMasked = maskIpAddress(getClientIp(req));
+        recordUserVersionDetection(dbUser, version, nowIso, (prevVer, nextVer) => {
+          logUserActivity(db, dbUser, {
+            type: 'version_updated',
+            action: 'App version updated',
+            details: `Updated Mana Grocery from v${prevVer} to v${nextVer}`,
+            appVersion: nextVer,
+            device,
+            ipMasked,
+            timestamp: nowIso,
+          });
+        });
       }
     }
 
@@ -2582,50 +3018,17 @@ export function createApiApp(): express.Express {
         inactiveUsersCount += 1;
       }
 
-      const installedVer = u.appDetails?.installedVersion || CLIENT_APP_VERSION;
-      const behindLatest = compareSemver(cfg.currentVersion, installedVer) > 0;
-      const belowMin = compareSemver(installedVer, cfg.minSupportedVersion) < 0;
-      const updateStatus =
-        belowMin || (behindLatest && cfg.isMandatory)
-          ? 'update_required'
-          : behindLatest
-          ? 'update_available'
-          : 'up_to_date';
-
-      if (updateStatus === 'up_to_date') {
+      const summary = serializeAdminManagedUser(u, db);
+      if (summary.updateStatus === 'up_to_date') {
         usersOnLatestVersion += 1;
       } else {
         usersRequiringUpdates += 1;
       }
-      if (belowMin) {
+      if (compareSemver(summary.installedVersion, cfg.minSupportedVersion) < 0) {
         usersOnUnsupportedVersion += 1;
       }
 
-      return {
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        avatarUrl: u.avatarUrl || '',
-        status: u.status,
-        statusReason: u.statusReason || '',
-        emailVerified: Boolean(u.emailVerified),
-        createdAt: u.createdAt,
-        lastLoginAt: u.lastLoginAt,
-        lastActiveAt: u.lastActiveAt || u.lastLoginAt,
-        lastSyncedAt: u.lastSyncedAt || '',
-        loginCount: u.loginCount || 0,
-        failedLoginCount: u.failedLoginCount || 0,
-        activeSessionsCount: db.sessions.filter((s) => s.userId === u.id && s.role === 'user').length,
-        deviceDetails: u.deviceDetails,
-        installedVersion: installedVer,
-        latestVersion: cfg.currentVersion,
-        minSupportedVersion: cfg.minSupportedVersion,
-        lastVersionDetectedAt: u.appDetails?.lastVersionDetectedAt || u.createdAt,
-        lastActivityAt: u.appDetails?.lastActivityAt || u.lastActiveAt || u.lastLoginAt,
-        updateStatus,
-        versionHistory: u.versionHistory || [],
-        savedMonthsCount: Object.keys(db.userLists[u.id] || {}).length,
-      };
+      return summary;
     });
 
     const versionDistribution: Record<string, number> = {};
@@ -2917,14 +3320,238 @@ export function createApiApp(): express.Express {
     });
   });
 
+  app.get('/api/admin/users', requireAdmin, (req: AuthedRequest, res) => {
+    const db = loadDb();
+    pruneExpiredState(db);
+
+    const search = sanitizeText(req.query.search, 100).toLowerCase();
+    const rawStatus = sanitizeText(req.query.status, 24);
+    const statusFilter =
+      rawStatus === 'blocked' ? 'suspended' : rawStatus;
+    const regWindow = sanitizeText(req.query.regWindow, 16) || 'all';
+    const versionFilter = sanitizeText(req.query.version, 24) || 'all';
+    const deviceFilter = sanitizeText(req.query.device, 24) || 'all';
+    const updateFilter = sanitizeText(req.query.updateStatus, 32) || 'all';
+
+    const pageRaw = Number(req.query.page);
+    const pageSizeRaw = Number(req.query.pageSize);
+    const pageSize = Number.isFinite(pageSizeRaw)
+      ? Math.min(50, Math.max(5, Math.round(pageSizeRaw)))
+      : 12;
+
+    const normalUsers = db.users.filter((u) => u.role === 'user');
+    const serializedAll = normalUsers.map((u) => serializeAdminManagedUser(u, db));
+    const now = Date.now();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+
+    const versionCounts: Record<string, number> = {};
+    let activeUsers = 0;
+    let inactiveUsers = 0;
+    let blockedUsers = 0;
+    let newRegistrations7d = 0;
+
+    for (const u of serializedAll) {
+      if (now - (Date.parse(u.createdAt) || 0) <= sevenDaysMs) {
+        newRegistrations7d += 1;
+      }
+      if (u.status === 'suspended') blockedUsers += 1;
+      else if (u.status === 'inactive') inactiveUsers += 1;
+      else activeUsers += 1;
+
+      const ver = u.installedVersion || CLIENT_APP_VERSION;
+      versionCounts[ver] = (versionCounts[ver] || 0) + 1;
+    }
+
+    const filtered = serializedAll
+      .filter((u) => {
+        if (
+          statusFilter &&
+          statusFilter !== 'all' &&
+          u.status !== statusFilter
+        ) {
+          return false;
+        }
+        if (deviceFilter !== 'all' && u.deviceDetails?.deviceType !== deviceFilter) {
+          return false;
+        }
+        if (updateFilter !== 'all' && u.updateStatus !== updateFilter) {
+          return false;
+        }
+        if (versionFilter !== 'all' && u.installedVersion !== versionFilter) {
+          return false;
+        }
+        if (regWindow === '7d' || regWindow === '30d') {
+          const days = regWindow === '7d' ? 7 : 30;
+          const createdMs = Date.parse(u.createdAt) || 0;
+          if (now - createdMs > days * 24 * 60 * 60 * 1000) return false;
+        }
+        if (search) {
+          return (
+            u.name.toLowerCase().includes(search) ||
+            u.email.toLowerCase().includes(search) ||
+            u.id.toLowerCase().includes(search)
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Number.isFinite(pageRaw)
+      ? Math.min(totalPages, Math.max(1, Math.round(pageRaw)))
+      : 1;
+    const start = (page - 1) * pageSize;
+    const users = filtered.slice(start, start + pageSize);
+
+    res.json({
+      users,
+      total,
+      page,
+      pageSize,
+      totalPages,
+      summary: {
+        totalUsers: serializedAll.length,
+        activeUsers,
+        inactiveUsers,
+        blockedUsers,
+        newRegistrations7d,
+        versionCounts,
+        availableVersions: Object.keys(versionCounts).sort(compareSemver).reverse(),
+      },
+    });
+  });
+
+  app.get('/api/admin/users/:userId', requireAdmin, (req: AuthedRequest, res) => {
+    const userId = sanitizeText(req.params.userId, 80);
+    const db = loadDb();
+    const target = db.users.find((u) => u.id === userId && u.role === 'user');
+    if (!target) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const recentSameAudit = db.adminAuditLogs.find(
+      (a) =>
+        a.adminId === req.authCtx!.adminId &&
+        a.action === 'user_record_viewed' &&
+        a.targetUserId === target.id &&
+        nowMs - (Date.parse(a.timestamp) || 0) < 3000
+    );
+    if (!recentSameAudit) {
+      appendAdminAudit(db, {
+        id: crypto.randomUUID(),
+        adminId: req.authCtx!.adminId,
+        actorEmail: req.authCtx!.actorEmail,
+        actorName: req.authCtx!.actorName,
+        action: 'user_record_viewed',
+        targetUserId: target.id,
+        affectedUser: target.email,
+        changesMade: `Accessed user account details (${target.id})`,
+        outcome: 'success',
+        ipMasked: maskIpAddress(getClientIp(req)),
+        timestamp: new Date(nowMs).toISOString(),
+      });
+      saveDb(db);
+    }
+
+    const loginHistory = db.loginActivity
+      .filter((l) => l.userId === target.id || l.email === target.email)
+      .slice(0, 30);
+
+    res.json({
+      user: serializeAdminManagedUser(target, db),
+      loginHistory,
+      passwordSecurityNotice: 'Password protected – not accessible to administrators.',
+    });
+  });
+
+  app.get('/api/admin/users/:userId/activity', requireAdmin, (req: AuthedRequest, res) => {
+    const userId = sanitizeText(req.params.userId, 80);
+    const db = loadDb();
+    const target = db.users.find((u) => u.id === userId && u.role === 'user');
+    if (!target) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    const typeFilter = sanitizeText(req.query.type, 40) || 'all';
+    const pageRaw = Number(req.query.page);
+    const pageSizeRaw = Number(req.query.pageSize);
+    const pageSize = Number.isFinite(pageSizeRaw)
+      ? Math.min(100, Math.max(5, Math.round(pageSizeRaw)))
+      : 20;
+
+    const allUserActivities = (db.userActivities || []).filter(
+      (entry) => entry.userId === target.id
+    );
+    const typeCounts: Record<string, number> = {};
+    for (const entry of allUserActivities) {
+      typeCounts[entry.type] = (typeCounts[entry.type] || 0) + 1;
+    }
+
+    const filtered =
+      typeFilter !== 'all'
+        ? allUserActivities.filter((entry) => entry.type === typeFilter)
+        : allUserActivities;
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Number.isFinite(pageRaw)
+      ? Math.min(totalPages, Math.max(1, Math.round(pageRaw)))
+      : 1;
+    const start = (page - 1) * pageSize;
+    const activities = filtered.slice(start, start + pageSize);
+
+    const nowMs = Date.now();
+    const recentSameAudit = db.adminAuditLogs.find(
+      (a) =>
+        a.adminId === req.authCtx!.adminId &&
+        a.action === 'user_activity_viewed' &&
+        a.targetUserId === target.id &&
+        nowMs - (Date.parse(a.timestamp) || 0) < 3000
+    );
+    if (!recentSameAudit && page === 1) {
+      appendAdminAudit(db, {
+        id: crypto.randomUUID(),
+        adminId: req.authCtx!.adminId,
+        actorEmail: req.authCtx!.actorEmail,
+        actorName: req.authCtx!.actorName,
+        action: 'user_activity_viewed',
+        targetUserId: target.id,
+        affectedUser: target.email,
+        changesMade: `Inspected user activity history (${target.id}${typeFilter !== 'all' ? `, filter: ${typeFilter}` : ''})`,
+        outcome: 'success',
+        ipMasked: maskIpAddress(getClientIp(req)),
+        timestamp: new Date(nowMs).toISOString(),
+      });
+      saveDb(db);
+    }
+
+    res.json({
+      userId: target.id,
+      activities,
+      total,
+      page,
+      pageSize,
+      totalPages,
+      typeCounts,
+    });
+  });
+
+  // Protect user activity records against unauthorized editing or deletion by anyone
+  app.all('/api/admin/users/:userId/activity/:activityId?', requireAdmin, (_req, res) => {
+    res.status(403).json({
+      error: 'Activity records are immutable audit logs and cannot be modified or deleted.',
+    });
+  });
+
   app.post('/api/admin/users', requireAdmin, (req: AuthedRequest, res) => {
     const name = sanitizeText(req.body?.name, 80);
     const email = normalizeEmail(req.body?.email);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const status: UserAccountStatus =
-      req.body?.status === 'inactive' || req.body?.status === 'suspended'
-        ? req.body.status
-        : 'active';
+    const status: UserAccountStatus = normalizeUserStatusInput(req.body?.status);
 
     if (name.length < 2) {
       res.status(400).json({ error: 'Full name must be at least 2 characters.' });
@@ -2947,6 +3574,7 @@ export function createApiApp(): express.Express {
     }
 
     const nowIso = new Date().toISOString();
+    const ipMasked = maskIpAddress(getClientIp(req));
     const user: ServerUser = {
       id: `USR-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
       name,
@@ -2961,8 +3589,10 @@ export function createApiApp(): express.Express {
       notificationPrefs: { updates: true, announcements: true, pushEnabled: false },
       createdAt: nowIso,
       lastLoginAt: '',
+      lastLogoutAt: '',
       lastActiveAt: nowIso,
       lastSyncedAt: '',
+      loginMethod: 'Admin Created',
       loginCount: 0,
       failedLoginCount: 0,
       deviceDetails: {
@@ -2987,6 +3617,15 @@ export function createApiApp(): express.Express {
     };
 
     db.users.push(user);
+    logUserActivity(db, user, {
+      type: 'account_created',
+      action: 'Account created',
+      details: `Account provisioned by administrator (${req.authCtx!.actorEmail}) with status ${
+        status === 'suspended' ? 'Blocked' : status
+      }`,
+      ipMasked,
+      timestamp: nowIso,
+    });
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
       adminId: req.authCtx!.adminId,
@@ -2995,9 +3634,11 @@ export function createApiApp(): express.Express {
       action: 'user_created',
       targetUserId: user.id,
       affectedUser: user.email,
-      changesMade: `Created user ${user.name} (${user.email}) with status ${status}`,
+      changesMade: `Created user ${user.name} (${user.email}) with status ${
+        status === 'suspended' ? 'blocked' : status
+      }`,
       outcome: 'success',
-      ipMasked: maskIpAddress(getClientIp(req)),
+      ipMasked,
       timestamp: nowIso,
     });
     saveDb(db);
@@ -3013,6 +3654,8 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    const nowIso = new Date().toISOString();
+    const ipMasked = maskIpAddress(getClientIp(req));
     const changes: string[] = [];
     if (typeof req.body?.name === 'string') {
       const nextName = sanitizeText(req.body.name, 80);
@@ -3047,25 +3690,36 @@ export function createApiApp(): express.Express {
     }
 
     if (typeof req.body?.status === 'string') {
-      const nextStatus: UserAccountStatus =
-        req.body.status === 'suspended'
-          ? 'suspended'
-          : req.body.status === 'inactive'
-          ? 'inactive'
-          : 'active';
+      const prevStatus = target.status;
+      const nextStatus = normalizeUserStatusInput(req.body.status);
       const reason = sanitizeText(req.body?.statusReason, 200);
+      const formatLabel = (st: UserAccountStatus) =>
+        st === 'suspended' ? 'Blocked' : st === 'inactive' ? 'Inactive' : 'Active';
       if (nextStatus !== target.status || reason) {
-        changes.push(`status ${target.status} -> ${nextStatus}`);
+        changes.push(`status ${formatLabel(prevStatus)} -> ${formatLabel(nextStatus)}`);
         target.status = nextStatus;
-        target.statusReason = nextStatus === 'active' ? '' : reason || `Marked ${nextStatus} by admin`;
+        target.statusReason =
+          nextStatus === 'active'
+            ? ''
+            : reason || `Marked ${formatLabel(nextStatus).toLowerCase()} by admin`;
         if (nextStatus !== 'active') {
           target.sessionVersion += 1;
           db.sessions = db.sessions.filter((s) => !(s.userId === target.id && s.role === 'user'));
         }
+        if (prevStatus !== nextStatus) {
+          logUserActivity(db, target, {
+            type: 'status_changed',
+            action: 'Account status changed',
+            details: `Account status changed from ${formatLabel(prevStatus)} to ${formatLabel(
+              nextStatus
+            )}${reason ? ` (${reason})` : ''}`,
+            ipMasked,
+            timestamp: nowIso,
+          });
+        }
       }
     }
 
-    const nowIso = new Date().toISOString();
     appendAdminAudit(db, {
       id: crypto.randomUUID(),
       adminId: req.authCtx!.adminId,
@@ -3076,7 +3730,7 @@ export function createApiApp(): express.Express {
       affectedUser: target.email,
       changesMade: changes.length > 0 ? changes.join('; ') : 'Updated user details',
       outcome: 'success',
-      ipMasked: maskIpAddress(getClientIp(req)),
+      ipMasked,
       timestamp: nowIso,
     });
     saveDb(db);
@@ -3096,6 +3750,17 @@ export function createApiApp(): express.Express {
       }
 
       const dispatch = await createAndMaybeDispatchResetLink(db, target, req);
+      const nowIso = new Date().toISOString();
+      const ipMasked = maskIpAddress(getClientIp(req));
+      logUserActivity(db, target, {
+        type: 'password_reset',
+        action: 'Password reset initiated',
+        details: dispatch.emailSent
+          ? 'Administrator dispatched password reset email'
+          : 'Administrator generated a 30-minute single-use password reset link',
+        ipMasked,
+        timestamp: nowIso,
+      });
       appendAdminAudit(db, {
         id: crypto.randomUUID(),
         adminId: req.authCtx!.adminId,
@@ -3108,8 +3773,8 @@ export function createApiApp(): express.Express {
           ? 'Sent password reset email to user'
           : 'Generated 30-minute single-use password reset link',
         outcome: 'success',
-        ipMasked: maskIpAddress(getClientIp(req)),
-        timestamp: new Date().toISOString(),
+        ipMasked,
+        timestamp: nowIso,
       });
       saveDb(db);
 

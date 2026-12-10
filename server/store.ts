@@ -32,6 +32,39 @@ export interface UserAppDetails {
   lastActivityAt: string;
 }
 
+export type UserActivityType =
+  | 'account_created'
+  | 'login_success'
+  | 'login_failed'
+  | 'logout'
+  | 'item_added'
+  | 'item_edited'
+  | 'item_deleted'
+  | 'item_purchased'
+  | 'list_created'
+  | 'list_deleted'
+  | 'list_shared'
+  | 'pdf_exported'
+  | 'language_changed'
+  | 'version_updated'
+  | 'status_changed'
+  | 'password_changed'
+  | 'password_reset';
+
+export interface UserActivityEntry {
+  id: string;
+  userId: string;
+  type: UserActivityType;
+  action: string;
+  details: string;
+  monthKey?: string;
+  appVersion?: string;
+  deviceType?: DeviceTypeLabel;
+  osInfo?: string;
+  ipMasked?: string;
+  timestamp: string;
+}
+
 export interface ServerUser {
   id: string;
   name: string;
@@ -47,8 +80,10 @@ export interface ServerUser {
   notificationPrefs: NotificationPrefs;
   createdAt: string;
   lastLoginAt: string;
+  lastLogoutAt?: string;
   lastActiveAt: string;
   lastSyncedAt: string;
+  loginMethod?: string;
   loginCount: number;
   failedLoginCount: number;
   deviceDetails: UserDeviceDetails;
@@ -279,6 +314,7 @@ export interface DatabaseState {
   downloadStats: DownloadStats;
   notificationsFeed: ReleaseNotificationEvent[];
   loginActivity: LoginActivityEntry[];
+  userActivities: UserActivityEntry[];
   securityEvents: SecurityEventEntry[];
   adminAuditLogs: AdminAuditEntry[];
   vaultSecrets: ManagedVaultSecret[];
@@ -458,6 +494,7 @@ function createDefaultState(): DatabaseState {
       },
     ],
     loginActivity: [],
+    userActivities: [],
     securityEvents: [],
     adminAuditLogs: [],
     vaultSecrets: [
@@ -539,6 +576,7 @@ export function loadDb(): DatabaseState {
           ? parsed.notificationsFeed
           : defaults.notificationsFeed,
         loginActivity: Array.isArray(parsed.loginActivity) ? parsed.loginActivity : [],
+        userActivities: Array.isArray(parsed.userActivities) ? parsed.userActivities : [],
         securityEvents: Array.isArray(parsed.securityEvents) ? parsed.securityEvents : [],
         adminAuditLogs: Array.isArray(parsed.adminAuditLogs) ? parsed.adminAuditLogs : [],
         vaultSecrets:
@@ -616,4 +654,23 @@ export function appendSecurityEvent(db: DatabaseState, entry: SecurityEventEntry
 export function appendAdminAudit(db: DatabaseState, entry: AdminAuditEntry): void {
   db.adminAuditLogs.unshift(entry);
   db.adminAuditLogs = db.adminAuditLogs.slice(0, 300);
+}
+
+export function appendUserActivity(db: DatabaseState, entry: UserActivityEntry): void {
+  if (!Array.isArray(db.userActivities)) {
+    db.userActivities = [];
+  }
+  const frozenEntry: UserActivityEntry = Object.freeze({ ...entry });
+  db.userActivities.unshift(frozenEntry);
+  // Retain up to 250 events per user while bounding global store size to 3000
+  const perUserCounts: Record<string, number> = {};
+  const retained: UserActivityEntry[] = [];
+  for (const item of db.userActivities) {
+    const count = (perUserCounts[item.userId] || 0) + 1;
+    if (count <= 250 && retained.length < 3000) {
+      perUserCounts[item.userId] = count;
+      retained.push(item);
+    }
+  }
+  db.userActivities = retained;
 }

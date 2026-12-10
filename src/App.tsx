@@ -29,6 +29,7 @@ import {
   fetchCurrentSession,
   fetchUserCloudList,
   logoutCurrentSession,
+  recordUserActivity,
   registerInactivityHandler,
   reportAppDownload,
   saveUserCloudList,
@@ -308,9 +309,11 @@ export default function App() {
 
   // Startup: check successful update, fetch session, report version & device telemetry
   useEffect(() => {
+    let upgradedFromVersion: string | null = null;
     try {
       const prevVer = localStorage.getItem('manaGrocery_last_version');
       if (prevVer && prevVer !== CLIENT_APP_VERSION) {
+        upgradedFromVersion = prevVer;
         showToast(
           lang === 'te'
             ? `యాప్ v${CLIENT_APP_VERSION} కి విజయవంతంగా అప్‌డేట్ అయింది!`
@@ -334,6 +337,14 @@ export default function App() {
         setAccountUser(res.user);
         setNotificationPrefs(res.user.notificationPrefs);
         saveLocalNotificationPrefs(res.user.notificationPrefs);
+        if (upgradedFromVersion) {
+          void recordUserActivity({
+            type: 'version_updated',
+            action: 'App version updated',
+            details: `Updated app from v${upgradedFromVersion} to v${CLIENT_APP_VERSION}`,
+            appVersion: CLIENT_APP_VERSION,
+          }).catch(() => {});
+        }
       })
       .catch(() => {
         // Not logged in
@@ -644,6 +655,12 @@ export default function App() {
             qty,
             price: Number(price) || existing.price || 0,
           });
+          void recordUserActivity({
+            type: 'item_edited',
+            action: 'Shared grocery item edited',
+            details: `Updated "${en || te}" (${qty}) in shared list`,
+            monthKey: effectiveMonthKey,
+          }).catch(() => {});
           showToast(
             lang === 'te' ? `${te} పరిమాణం నవీకరించబడింది!` : `${en} quantity updated!`
           );
@@ -657,6 +674,12 @@ export default function App() {
           purchased: false,
           cat: category,
         });
+        void recordUserActivity({
+          type: 'item_added',
+          action: 'Shared grocery item added',
+          details: `Added "${en || te}" (${qty}) to shared list`,
+          monthKey: effectiveMonthKey,
+        }).catch(() => {});
         showToast(
           lang === 'te' ? `${te} (${qty}) లిస్ట్‌లో చేర్చబడింది!` : `${en} (${qty}) added to list!`
         );
@@ -722,9 +745,16 @@ export default function App() {
       if (activeSharedList) {
         const target = liveItems.find((i) => i.id === id);
         if (target) {
+          const nextPurchased = !target.purchased;
           void updateSharedItemFields(activeSharedList.id, id, {
-            purchased: !target.purchased,
+            purchased: nextPurchased,
           });
+          void recordUserActivity({
+            type: 'item_purchased',
+            action: nextPurchased ? 'Item marked as purchased' : 'Purchase status updated',
+            details: `${nextPurchased ? 'Marked' : 'Unmarked'} "${target.en || target.te}" in shared list`,
+            monthKey: effectiveMonthKey,
+          }).catch(() => {});
         }
         return;
       }
@@ -733,13 +763,20 @@ export default function App() {
       );
       persistLocalItems(nextItems);
     },
-    [activeSharedList, liveItems, localItems, persistLocalItems]
+    [activeSharedList, effectiveMonthKey, liveItems, localItems, persistLocalItems]
   );
 
   const handleUpdateQty = useCallback(
     (id: string, qty: string) => {
       if (activeSharedList) {
+        const target = liveItems.find((i) => i.id === id);
         void updateSharedItemFields(activeSharedList.id, id, { qty });
+        void recordUserActivity({
+          type: 'item_edited',
+          action: 'Grocery item edited',
+          details: `Updated quantity for "${target?.en || target?.te || 'item'}" to ${qty}`,
+          monthKey: effectiveMonthKey,
+        }).catch(() => {});
         showToast(lang === 'te' ? 'పరిమాణం మార్చబడింది' : 'Quantity updated');
         return;
       }
@@ -750,13 +787,20 @@ export default function App() {
         showToast(lang === 'te' ? 'పరిమాణం మార్చబడింది' : 'Quantity updated');
       }
     },
-    [activeSharedList, lang, localItems, persistLocalItems, showToast]
+    [activeSharedList, effectiveMonthKey, lang, liveItems, localItems, persistLocalItems, showToast]
   );
 
   const handleUpdatePrice = useCallback(
     (id: string, price: number) => {
       if (activeSharedList) {
+        const target = liveItems.find((i) => i.id === id);
         void updateSharedItemFields(activeSharedList.id, id, { price });
+        void recordUserActivity({
+          type: 'item_edited',
+          action: 'Grocery item edited',
+          details: `Updated price for "${target?.en || target?.te || 'item'}" to ₹${price}`,
+          monthKey: effectiveMonthKey,
+        }).catch(() => {});
         return;
       }
       const nextItems = localItems.map((item) =>
@@ -764,13 +808,20 @@ export default function App() {
       );
       persistLocalItems(nextItems);
     },
-    [activeSharedList, localItems, persistLocalItems]
+    [activeSharedList, effectiveMonthKey, liveItems, localItems, persistLocalItems]
   );
 
   const handleDeleteItem = useCallback(
     (id: string) => {
       if (activeSharedList) {
+        const target = liveItems.find((i) => i.id === id);
         void deleteSharedItem(activeSharedList.id, id);
+        void recordUserActivity({
+          type: 'item_deleted',
+          action: 'Grocery item deleted',
+          details: `Deleted "${target?.en || target?.te || 'item'}" from shared list`,
+          monthKey: effectiveMonthKey,
+        }).catch(() => {});
         showToast(lang === 'te' ? 'ఐటమ్ తొలగించబడింది' : 'Item removed');
         return;
       }
@@ -784,7 +835,7 @@ export default function App() {
         );
       }
     },
-    [activeSharedList, lang, localItems, persistLocalItems, showToast]
+    [activeSharedList, effectiveMonthKey, lang, liveItems, localItems, persistLocalItems, showToast]
   );
 
   const handleMarkAllPurchased = useCallback(() => {
@@ -871,6 +922,12 @@ export default function App() {
         listTitle: activeSharedList?.title,
       });
       triggerBlobDownload(result.blob, result.fileName);
+      void recordUserActivity({
+        type: 'pdf_exported',
+        action: 'PDF exported',
+        details: `Downloaded Shopping Checklist PDF (${result.fileName}) with ${items.length} item(s)`,
+        monthKey: effectiveMonthKey,
+      }).catch(() => {});
       showToast(
         lang === 'te'
           ? `PDF డౌన్‌లోడ్ అయింది: ${result.fileName}`
@@ -901,6 +958,12 @@ export default function App() {
     link.click();
     link.remove();
     void navigator.clipboard?.writeText(msg).catch(() => {});
+    void recordUserActivity({
+      type: 'list_shared',
+      action: 'List shared',
+      details: `Shared ${effectiveMonthKey} grocery list (${items.length} item(s)) via WhatsApp`,
+      monthKey: effectiveMonthKey,
+    }).catch(() => {});
   }, [activeSharedList, effectiveBudget, effectiveMonthKey, items, lang]);
 
   // Firebase Auth & Sync Handlers
@@ -937,6 +1000,12 @@ export default function App() {
       const updated = await loadUserSharedLists(user.uid);
       setSavedLiveLists(updated);
       setActiveSharedListId(created.listId);
+      void recordUserActivity({
+        type: 'list_created',
+        action: 'Live family list created',
+        details: `Created live shared family grocery list "${title}"`,
+        monthKey,
+      }).catch(() => {});
       showToast(
         lang === 'te'
           ? 'లైవ్ ఫ్యామిలీ చెక్‌లిస్ట్ సిద్ధమైంది!'
@@ -999,6 +1068,20 @@ export default function App() {
         return lang === 'te' ? 'నా ప్రొఫైల్ (Profile)' : 'Profile';
     }
   }, [activeTab, lang]);
+
+  const handleToggleLanguage = useCallback(() => {
+    setLang((prev) => {
+      const next = prev === 'te' ? 'en' : 'te';
+      void recordUserActivity({
+        type: 'language_changed',
+        action: 'Language preference changed',
+        details: `Switched display language from ${prev === 'te' ? 'Telugu' : 'English'} to ${
+          next === 'te' ? 'Telugu' : 'English'
+        }`,
+      }).catch(() => {});
+      return next;
+    });
+  }, []);
 
   const handleOpenAdminAccess = useCallback(() => {
     window.history.pushState({}, '', '/admin');
@@ -1118,7 +1201,7 @@ export default function App() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setLang((prev) => (prev === 'te' ? 'en' : 'te'))}
+                onClick={handleToggleLanguage}
                 aria-label="Toggle language between Telugu and English"
                 className="min-h-[40px] px-3 rounded-xl bg-[#f5f7f5] dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#24372c] text-xs font-semibold text-[#142018] dark:text-[#e7efe9] inline-flex items-center gap-1.5 hover:bg-[#eaf2ec] dark:hover:bg-[#1b2c22] transition-colors whitespace-nowrap shrink-0"
               >
@@ -1273,7 +1356,7 @@ export default function App() {
                 setActiveSharedListId(null);
                 setActiveTab('list');
               }}
-              onToggleLang={() => setLang((prev) => (prev === 'te' ? 'en' : 'te'))}
+              onToggleLang={handleToggleLanguage}
               onToggleDark={() => setIsDark((prev) => !prev)}
               onOpenAdminAccess={handleOpenAdminAccess}
               onCheckUpdates={handleCheckUpdatesNow}

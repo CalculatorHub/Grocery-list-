@@ -2,6 +2,9 @@ import {
   AdminAuthStatus,
   AdminDashboardData,
   AdminSystemSettings,
+  AdminUserActivityResponse,
+  AdminUserDetailResponse,
+  AdminUsersListResponse,
   BroadcastNotificationType,
   CLIENT_APP_VERSION,
   NotificationPrefs,
@@ -9,6 +12,7 @@ import {
   ReleaseNotificationEvent,
   UserAccountProfile,
   UserAccountStatus,
+  UserActivityType,
   VersionCheckResult,
 } from '../types/appSecurity';
 import { GroceryItem } from '../types/grocery';
@@ -131,12 +135,14 @@ export async function registerUser(body: {
   email: string;
   password: string;
   confirmPassword: string;
+  loginMethod?: string;
 }): Promise<{ token: string; user: UserAccountProfile }> {
   const device = detectClientDeviceDetails();
   const res = await apiFetch<{ token: string; user: UserAccountProfile }>('/api/auth/register', {
     method: 'POST',
     body: JSON.stringify({
       ...body,
+      loginMethod: body.loginMethod || 'Email',
       installedVersion: CLIENT_APP_VERSION,
       ...device,
     }),
@@ -149,12 +155,14 @@ export async function loginUser(body: {
   email: string;
   password: string;
   rememberMe: boolean;
+  loginMethod?: string;
 }): Promise<{ token: string; user: UserAccountProfile }> {
   const device = detectClientDeviceDetails();
   const res = await apiFetch<{ token: string; user: UserAccountProfile }>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({
       ...body,
+      loginMethod: body.loginMethod || 'Email',
       installedVersion: CLIENT_APP_VERSION,
       ...device,
     }),
@@ -287,6 +295,27 @@ export function saveUserCloudList(
   return apiFetch(`/api/user/lists/${encodeURIComponent(monthKey)}`, {
     method: 'PUT',
     body: JSON.stringify({ items, monthlyBudget }),
+  });
+}
+
+export function recordUserActivity(body: {
+  type: UserActivityType;
+  action: string;
+  details: string;
+  monthKey?: string;
+  appVersion?: string;
+}): Promise<{ ok: boolean; id?: string }> {
+  if (!inMemoryUserToken) {
+    return Promise.resolve({ ok: false });
+  }
+  const device = detectClientDeviceDetails();
+  return apiFetch('/api/user/activity', {
+    method: 'POST',
+    body: JSON.stringify({
+      ...body,
+      appVersion: body.appVersion || CLIENT_APP_VERSION,
+      ...device,
+    }),
   });
 }
 
@@ -613,6 +642,47 @@ export async function adminLogout(): Promise<void> {
 
 export function fetchAdminDashboard(): Promise<AdminDashboardData> {
   return apiFetch('/api/admin/dashboard');
+}
+
+export function fetchAdminUsers(params: {
+  search?: string;
+  status?: string;
+  regWindow?: string;
+  version?: string;
+  device?: string;
+  updateStatus?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<AdminUsersListResponse> {
+  const qs = new URLSearchParams();
+  if (params.search?.trim()) qs.set('search', params.search.trim());
+  if (params.status && params.status !== 'all') qs.set('status', params.status);
+  if (params.regWindow && params.regWindow !== 'all') qs.set('regWindow', params.regWindow);
+  if (params.version && params.version !== 'all') qs.set('version', params.version);
+  if (params.device && params.device !== 'all') qs.set('device', params.device);
+  if (params.updateStatus && params.updateStatus !== 'all') qs.set('updateStatus', params.updateStatus);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+  const query = qs.toString();
+  return apiFetch(`/api/admin/users${query ? `?${query}` : ''}`);
+}
+
+export function fetchAdminUserDetail(userId: string): Promise<AdminUserDetailResponse> {
+  return apiFetch(`/api/admin/users/${encodeURIComponent(userId)}`);
+}
+
+export function fetchAdminUserActivity(
+  userId: string,
+  params: { type?: string; page?: number; pageSize?: number } = {}
+): Promise<AdminUserActivityResponse> {
+  const qs = new URLSearchParams();
+  if (params.type && params.type !== 'all') qs.set('type', params.type);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+  const query = qs.toString();
+  return apiFetch(
+    `/api/admin/users/${encodeURIComponent(userId)}/activity${query ? `?${query}` : ''}`
+  );
 }
 
 export function createAdminUser(body: {

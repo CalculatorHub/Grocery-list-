@@ -48,6 +48,9 @@ import {
   deleteAdminUser,
   fetchAdminAuthStatus,
   fetchAdminDashboard,
+  fetchAdminUserActivity,
+  fetchAdminUserDetail,
+  fetchAdminUsers,
   publishAdminRelease,
   revokeUserSessionsAdmin,
   rotateAdminVaultSecret,
@@ -58,7 +61,10 @@ import {
 import {
   AdminAuthStatus,
   AdminDashboardData,
+  AdminLoginActivity,
   AdminManagedUser,
+  AdminUserActivityResponse,
+  AdminUsersListResponse,
   BroadcastNotificationType,
   CLIENT_ANDROID_APK_VERSION,
   CLIENT_APP_VERSION,
@@ -68,6 +74,7 @@ import {
   ReleaseConfigPayload,
   SecurityIndicatorStatus,
   UserAccountStatus,
+  UserActivityType,
 } from '../types/appSecurity';
 
 type AdminSection =
@@ -101,6 +108,50 @@ function SecurityBadge({ status, label }: { status: SecurityIndicatorStatus; lab
       {label}
     </span>
   );
+}
+
+function formatUserStatusLabel(status: UserAccountStatus): string {
+  if (status === 'suspended') return 'Blocked';
+  if (status === 'inactive') return 'Inactive';
+  return 'Active';
+}
+
+const ACTIVITY_TYPE_LABELS: Record<UserActivityType, string> = {
+  account_created: 'Account Created',
+  login_success: 'Successful Login',
+  login_failed: 'Failed Login',
+  logout: 'Logout',
+  item_added: 'Item Added',
+  item_edited: 'Item Edited',
+  item_deleted: 'Item Deleted',
+  item_purchased: 'Marked Purchased',
+  list_created: 'List Created',
+  list_deleted: 'List Deleted',
+  list_shared: 'List Shared',
+  pdf_exported: 'PDF Exported',
+  language_changed: 'Language Changed',
+  version_updated: 'App Version Updated',
+  status_changed: 'Status Changed',
+  password_changed: 'Password Changed',
+  password_reset: 'Password Reset',
+};
+
+function getActivityTypeTone(type: UserActivityType): SecurityIndicatorStatus {
+  if (type === 'login_failed' || type === 'item_deleted' || type === 'list_deleted') {
+    return 'critical';
+  }
+  if (type === 'status_changed' || type === 'password_changed' || type === 'password_reset') {
+    return 'warning';
+  }
+  if (
+    type === 'account_created' ||
+    type === 'login_success' ||
+    type === 'item_purchased' ||
+    type === 'version_updated'
+  ) {
+    return 'secure';
+  }
+  return 'not_configured';
 }
 
 interface AdminDashboardViewProps {
@@ -146,7 +197,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   const [actionBanner, setActionBanner] = useState<string | null>(null);
   const pinInputRef = useRef<HTMLInputElement | null>(null);
 
-  // User Management filters & actions
+  // User Management paginated directory & detail/activity state
   const [userSearch, setUserSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | UserAccountStatus>('all');
   const [deviceFilter, setDeviceFilter] = useState<'all' | 'Android' | 'iOS' | 'Desktop'>('all');
@@ -155,8 +206,24 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   >('all');
   const [versionFilter, setVersionFilter] = useState<string>('all');
   const [regWindowFilter, setRegWindowFilter] = useState<'all' | '7d' | '30d'>('all');
+  const [usersPage, setUsersPage] = useState<number>(1);
+  const [usersPageSize, setUsersPageSize] = useState<number>(12);
+  const [usersDirectory, setUsersDirectory] = useState<AdminUsersListResponse | null>(null);
+  const [loadingUsersDir, setLoadingUsersDir] = useState<boolean>(false);
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [selectedUserDetail, setSelectedUserDetail] = useState<AdminManagedUser | null>(null);
+  const [selectedUserLoginRows, setSelectedUserLoginRows] = useState<AdminLoginActivity[]>([]);
+  const [passwordSecurityNotice, setPasswordSecurityNotice] = useState<string>(
+    'Password protected – not accessible to administrators.'
+  );
+  const [loadingUserDetail, setLoadingUserDetail] = useState<boolean>(false);
+  const [userProfileTab, setUserProfileTab] = useState<'account' | 'activity'>('account');
+  const [activityTypeFilter, setActivityTypeFilter] = useState<'all' | UserActivityType>('all');
+  const [activityPage, setActivityPage] = useState<number>(1);
+  const [activityData, setActivityData] = useState<AdminUserActivityResponse | null>(null);
+  const [loadingActivity, setLoadingActivity] = useState<boolean>(false);
+
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
@@ -207,6 +274,67 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   const [secretInputId, setSecretInputId] = useState<string | null>(null);
   const [secretCustomValue, setSecretCustomValue] = useState('');
 
+  const loadUsersDirectory = useCallback(async () => {
+    setLoadingUsersDir(true);
+    try {
+      const data = await fetchAdminUsers({
+        search: userSearch,
+        status: statusFilter,
+        regWindow: regWindowFilter,
+        version: versionFilter,
+        device: deviceFilter,
+        updateStatus: updateFilter,
+        page: usersPage,
+        pageSize: usersPageSize,
+      });
+      setUsersDirectory(data);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to load users directory.');
+    } finally {
+      setLoadingUsersDir(false);
+    }
+  }, [
+    deviceFilter,
+    regWindowFilter,
+    statusFilter,
+    updateFilter,
+    userSearch,
+    usersPage,
+    usersPageSize,
+    versionFilter,
+  ]);
+
+  const loadSelectedUserDetail = useCallback(async (userId: string) => {
+    setLoadingUserDetail(true);
+    try {
+      const res = await fetchAdminUserDetail(userId);
+      setSelectedUserDetail(res.user);
+      setSelectedUserLoginRows(res.loginHistory || []);
+      setPasswordSecurityNotice(
+        res.passwordSecurityNotice || 'Password protected – not accessible to administrators.'
+      );
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to load user profile.');
+    } finally {
+      setLoadingUserDetail(false);
+    }
+  }, []);
+
+  const loadSelectedUserActivity = useCallback(
+    async (userId: string, type: 'all' | UserActivityType, page: number) => {
+      setLoadingActivity(true);
+      try {
+        const res = await fetchAdminUserActivity(userId, { type, page, pageSize: 15 });
+        setActivityData(res);
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Unable to load user activity history.');
+      } finally {
+        setLoadingActivity(false);
+      }
+    },
+    []
+  );
+
   const loadDashboardData = useCallback(async () => {
     setLoadingDash(true);
     try {
@@ -226,6 +354,39 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
       setLoadingDash(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated || section !== 'users') return;
+    const timer = setTimeout(() => {
+      void loadUsersDirectory();
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [authStatus?.authenticated, loadUsersDirectory, section]);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated || !selectedUserId) {
+      setSelectedUserDetail(null);
+      setSelectedUserLoginRows([]);
+      setActivityData(null);
+      return;
+    }
+    setUserProfileTab('account');
+    setActivityTypeFilter('all');
+    setActivityPage(1);
+    void loadSelectedUserDetail(selectedUserId);
+  }, [authStatus?.authenticated, loadSelectedUserDetail, selectedUserId]);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated || !selectedUserId || userProfileTab !== 'activity') return;
+    void loadSelectedUserActivity(selectedUserId, activityTypeFilter, activityPage);
+  }, [
+    activityPage,
+    activityTypeFilter,
+    authStatus?.authenticated,
+    loadSelectedUserActivity,
+    selectedUserId,
+    userProfileTab,
+  ]);
 
   const refreshStatus = useCallback(async () => {
     setLoadingAuth(true);
@@ -384,9 +545,14 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   };
 
   const selectedUser: AdminManagedUser | null = useMemo(() => {
-    if (!dashboard || !selectedUserId) return null;
-    return dashboard.users.find((u) => u.id === selectedUserId) || null;
-  }, [dashboard, selectedUserId]);
+    if (selectedUserDetail && selectedUserDetail.id === selectedUserId) {
+      return selectedUserDetail;
+    }
+    if (!selectedUserId) return null;
+    const fromDir = usersDirectory?.users.find((u) => u.id === selectedUserId);
+    if (fromDir) return fromDir;
+    return dashboard?.users.find((u) => u.id === selectedUserId) || null;
+  }, [dashboard, selectedUserDetail, selectedUserId, usersDirectory]);
 
   useEffect(() => {
     if (selectedUser) {
@@ -399,36 +565,16 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   }, [selectedUser]);
 
   const detectedVersionsList = useMemo(() => {
+    if (usersDirectory?.summary?.availableVersions?.length) {
+      return usersDirectory.summary.availableVersions;
+    }
     if (!dashboard) return [];
     const set = new Set<string>();
     dashboard.users.forEach((u) => {
       if (u.installedVersion) set.add(u.installedVersion);
     });
     return Array.from(set).sort().reverse();
-  }, [dashboard]);
-
-  const filteredUsers = useMemo(() => {
-    if (!dashboard) return [];
-    const q = userSearch.trim().toLowerCase();
-    const now = Date.now();
-    return dashboard.users.filter((u) => {
-      if (statusFilter !== 'all' && u.status !== statusFilter) return false;
-      if (deviceFilter !== 'all' && u.deviceDetails?.deviceType !== deviceFilter) return false;
-      if (updateFilter !== 'all' && u.updateStatus !== updateFilter) return false;
-      if (versionFilter !== 'all' && u.installedVersion !== versionFilter) return false;
-      if (regWindowFilter !== 'all') {
-        const days = regWindowFilter === '7d' ? 7 : 30;
-        const createdMs = Date.parse(u.createdAt) || 0;
-        if (now - createdMs > days * 24 * 60 * 60 * 1000) return false;
-      }
-      if (!q) return true;
-      return (
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.id.toLowerCase().includes(q)
-      );
-    });
-  }, [dashboard, deviceFilter, regWindowFilter, statusFilter, updateFilter, userSearch, versionFilter]);
+  }, [dashboard, usersDirectory]);
 
   const usersNotUpdated = useMemo(() => {
     if (!dashboard) return [];
@@ -436,11 +582,12 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   }, [dashboard]);
 
   const selectedUserLoginHistory = useMemo(() => {
+    if (selectedUserLoginRows.length > 0) return selectedUserLoginRows;
     if (!dashboard || !selectedUser) return [];
     return dashboard.loginActivity.filter(
       (l) => l.userId === selectedUser.id || l.email === selectedUser.email
     );
-  }, [dashboard, selectedUser]);
+  }, [dashboard, selectedUser, selectedUserLoginRows]);
 
   const handleCreateUserSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -455,7 +602,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
       setNewUserName('');
       setNewUserEmail('');
       setNewUserPassword('');
-      await loadDashboardData();
+      await Promise.all([loadDashboardData(), loadUsersDirectory()]);
       notifyAction('New user account created.');
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Unable to create user.');
@@ -470,7 +617,11 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
         name: editUserName.trim(),
         email: editUserEmail.trim(),
       });
-      await loadDashboardData();
+      await Promise.all([
+        loadDashboardData(),
+        loadUsersDirectory(),
+        loadSelectedUserDetail(selectedUser.id),
+      ]);
       notifyAction(`Updated profile details for ${editUserName.trim()}.`);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Unable to update user.');
@@ -484,8 +635,15 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   ) => {
     try {
       await updateAdminUser(userId, { status, statusReason: reason });
-      await loadDashboardData();
-      notifyAction(`User status set to "${status}".`);
+      await Promise.all([
+        loadDashboardData(),
+        loadUsersDirectory(),
+        ...(selectedUserId === userId ? [loadSelectedUserDetail(userId)] : []),
+        ...(selectedUserId === userId && userProfileTab === 'activity'
+          ? [loadSelectedUserActivity(userId, activityTypeFilter, activityPage)]
+          : []),
+      ]);
+      notifyAction(`User status set to "${formatUserStatusLabel(status)}".`);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Failed to change user status.');
     }
@@ -495,7 +653,12 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
     try {
       const res = await adminInitiateUserPasswordReset(userId);
       setAdminGeneratedResetLink(res.resetLink);
-      await loadDashboardData();
+      await Promise.all([
+        loadDashboardData(),
+        ...(selectedUserId === userId && userProfileTab === 'activity'
+          ? [loadSelectedUserActivity(userId, activityTypeFilter, activityPage)]
+          : []),
+      ]);
       notifyAction(
         res.emailSent
           ? 'Password reset email dispatched to user.'
@@ -510,8 +673,9 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
     try {
       await deleteAdminUser(userId);
       setSelectedUserId(null);
+      setSelectedUserDetail(null);
       setConfirmDeleteUserId(null);
-      await loadDashboardData();
+      await Promise.all([loadDashboardData(), loadUsersDirectory()]);
       notifyAction('User account permanently deleted.');
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Unable to delete user.');
@@ -978,7 +1142,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   // =========================================================
   const navItems: Array<{ id: AdminSection; label: string; Icon: typeof LayoutDashboard }> = [
     { id: 'overview', label: 'Dashboard', Icon: LayoutDashboard },
-    { id: 'users', label: 'Users', Icon: Users },
+    { id: 'users', label: 'User Management', Icon: Users },
     { id: 'security', label: 'Security', Icon: ShieldAlert },
     { id: 'versions', label: 'App Updates', Icon: Rocket },
     { id: 'notifications', label: 'Notifications', Icon: Bell },
@@ -1290,465 +1454,926 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
         )}
 
         {/* ===================================================== */}
-        {/* 3. USER MANAGEMENT (FILTERS, CRUD, DETAIL, TIMELINE)  */}
+        {/* 3. USER MANAGEMENT (KPI, PAGINATED TABLE, 2-TAB VIEW) */}
         {/* ===================================================== */}
         {section === 'users' && (
           <div className="flex flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold">User Management</h2>
+                <h2 className="text-xl font-bold tracking-tight">User Management & Activity Monitoring</h2>
                 <p className="text-xs text-[#526658] dark:text-[#96ab9c]">
-                  Manage registered accounts, device metadata, version compliance, and access
-                  controls. Private grocery lists & passwords are never visible.
+                  Monitor registered accounts, device platforms, app versions, and immutable user
+                  activity timelines. Passwords and tokens are never accessible.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowCreateUserModal(true)}
-                className="min-h-[40px] px-4 rounded-xl bg-[#146c43] text-white text-xs font-bold inline-flex items-center gap-1.5"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>Create User</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void loadUsersDirectory()}
+                  className="min-h-[40px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-white dark:bg-[#111d16] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingUsersDir ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateUserModal(true)}
+                  className="min-h-[40px] px-4 rounded-xl bg-[#146c43] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>Create User</span>
+                </button>
+              </div>
             </div>
 
-            {/* Search & 5 Filter Controls */}
-            <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
-              <div className="relative lg:col-span-2">
-                <Search className="w-4 h-4 text-[#526658] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="Search Name, Email, or User ID..."
-                  className="w-full min-h-[38px] pl-9 pr-3 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
-                />
+            {/* Summary Metrics Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
+                <span className="text-[11px] font-medium text-[#526658] dark:text-[#96ab9c]">
+                  Total Registered Users
+                </span>
+                <p className="text-xl font-extrabold mt-0.5 tabular-nums">
+                  {usersDirectory?.summary?.totalUsers ?? ov.totalUsers}
+                </p>
               </div>
+              <div className="rounded-xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
+                <span className="text-[11px] font-medium text-[#526658] dark:text-[#96ab9c]">
+                  Active Users
+                </span>
+                <p className="text-xl font-extrabold mt-0.5 text-[#087849] dark:text-[#44c783] tabular-nums">
+                  {usersDirectory?.summary?.activeUsers ?? ov.activeUsers}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
+                <span className="text-[11px] font-medium text-[#526658] dark:text-[#96ab9c]">
+                  New Registrations (7d)
+                </span>
+                <p className="text-xl font-extrabold mt-0.5 tabular-nums">
+                  {usersDirectory?.summary?.newRegistrations7d ?? ov.newRegistrations7d}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4">
+                <span className="text-[11px] font-medium text-[#526658] dark:text-[#96ab9c]">
+                  Blocked Users
+                </span>
+                <p className="text-xl font-extrabold mt-0.5 text-[#b91c1c] dark:text-[#fca5a5] tabular-nums">
+                  {usersDirectory?.summary?.blockedUsers ?? ov.suspendedUsers}
+                </p>
+              </div>
+            </div>
 
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'all' | UserAccountStatus)}
-                aria-label="Filter by account status"
-                className="min-h-[38px] px-2.5 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
-              >
-                <option value="all">Status: All</option>
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="suspended">Suspended</option>
-              </select>
+            {/* Users Currently Using Each App Version */}
+            <div className="rounded-xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#526658] dark:text-[#96ab9c]">
+                Users by App Version:
+              </span>
+              <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                {Object.entries(usersDirectory?.summary?.versionCounts || {}).length === 0 ? (
+                  <span className="text-[#526658]">No user versions recorded yet.</span>
+                ) : (
+                  Object.entries(usersDirectory?.summary?.versionCounts || {})
+                    .sort(([a], [b]) => b.localeCompare(a))
+                    .map(([ver, count]) => (
+                      <button
+                        key={ver}
+                        type="button"
+                        onClick={() => {
+                          setVersionFilter(versionFilter === ver ? 'all' : ver);
+                          setUsersPage(1);
+                          setSelectedUserId(null);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors ${
+                          versionFilter === ver
+                            ? 'border-[#087849] bg-[#ecfdf3] dark:bg-[#193827] text-[#087849] dark:text-[#44c783] font-bold'
+                            : 'border-[#dce5dd] dark:border-[#24372c] hover:bg-[#f8faf8] dark:hover:bg-[#16241c]'
+                        }`}
+                      >
+                        <span className="font-mono font-bold">v{ver}</span>
+                        <span className="text-[#526658] dark:text-[#96ab9c]">· {count} user{count === 1 ? '' : 's'}</span>
+                      </button>
+                    ))
+                )}
+              </div>
+            </div>
 
-              <select
-                value={deviceFilter}
-                onChange={(e) =>
-                  setDeviceFilter(e.target.value as 'all' | 'Android' | 'iOS' | 'Desktop')
-                }
-                aria-label="Filter by device type"
-                className="min-h-[38px] px-2.5 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
-              >
-                <option value="all">Device: All</option>
-                <option value="Android">Android</option>
-                <option value="iOS">iOS</option>
-                <option value="Desktop">Desktop</option>
-              </select>
+            {/* Search & Filter Controls (shown on table view) */}
+            {!selectedUser && (
+              <div className="rounded-xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
+                <div className="relative lg:col-span-2">
+                  <Search className="w-4 h-4 text-[#526658] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={userSearch}
+                    onChange={(e) => {
+                      setUserSearch(e.target.value);
+                      setUsersPage(1);
+                    }}
+                    placeholder="Search Name, Email, or User ID..."
+                    className="w-full min-h-[38px] pl-9 pr-3 rounded-lg border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                  />
+                </div>
 
-              <select
-                value={updateFilter}
-                onChange={(e) =>
-                  setUpdateFilter(
-                    e.target.value as 'all' | 'up_to_date' | 'update_available' | 'update_required'
-                  )
-                }
-                aria-label="Filter by update status"
-                className="min-h-[38px] px-2.5 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
-              >
-                <option value="all">Updates: All</option>
-                <option value="up_to_date">Up to date</option>
-                <option value="update_available">Update Available</option>
-                <option value="update_required">Update Required</option>
-              </select>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value as 'all' | UserAccountStatus);
+                    setUsersPage(1);
+                  }}
+                  aria-label="Filter by account status"
+                  className="min-h-[38px] px-2.5 rounded-lg border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                >
+                  <option value="all">Status: All</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="suspended">Blocked</option>
+                </select>
 
-              <div className="flex gap-2">
+                <select
+                  value={regWindowFilter}
+                  onChange={(e) => {
+                    setRegWindowFilter(e.target.value as 'all' | '7d' | '30d');
+                    setUsersPage(1);
+                  }}
+                  aria-label="Filter by registration date"
+                  className="min-h-[38px] px-2.5 rounded-lg border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                >
+                  <option value="all">Registered: All</option>
+                  <option value="7d">Last 7 Days</option>
+                  <option value="30d">Last 30 Days</option>
+                </select>
+
                 <select
                   value={versionFilter}
-                  onChange={(e) => setVersionFilter(e.target.value)}
+                  onChange={(e) => {
+                    setVersionFilter(e.target.value);
+                    setUsersPage(1);
+                  }}
                   aria-label="Filter by app version"
-                  className="flex-1 min-h-[38px] px-2 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                  className="min-h-[38px] px-2.5 rounded-lg border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
                 >
-                  <option value="all">Ver: All</option>
+                  <option value="all">Version: All</option>
                   {detectedVersionsList.map((v) => (
                     <option key={v} value={v}>
                       v{v}
                     </option>
                   ))}
                 </select>
-                <select
-                  value={regWindowFilter}
-                  onChange={(e) => setRegWindowFilter(e.target.value as 'all' | '7d' | '30d')}
-                  aria-label="Filter by registration date"
-                  className="flex-1 min-h-[38px] px-2 rounded-xl border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
-                >
-                  <option value="all">Reg: All</option>
-                  <option value="7d">Last 7d</option>
-                  <option value="30d">Last 30d</option>
-                </select>
-              </div>
-            </div>
 
-            {/* User Detail View OR Users Table */}
+                <div className="flex gap-2">
+                  <select
+                    value={deviceFilter}
+                    onChange={(e) => {
+                      setDeviceFilter(e.target.value as 'all' | 'Android' | 'iOS' | 'Desktop');
+                      setUsersPage(1);
+                    }}
+                    aria-label="Filter by device type"
+                    className="flex-1 min-h-[38px] px-2 rounded-lg border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                  >
+                    <option value="all">Device: All</option>
+                    <option value="Android">Android</option>
+                    <option value="iOS">iOS</option>
+                    <option value="Desktop">Desktop</option>
+                  </select>
+                  <select
+                    value={updateFilter}
+                    onChange={(e) => {
+                      setUpdateFilter(
+                        e.target.value as 'all' | 'up_to_date' | 'update_available' | 'update_required'
+                      );
+                      setUsersPage(1);
+                    }}
+                    aria-label="Filter by update status"
+                    className="flex-1 min-h-[38px] px-2 rounded-lg border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                  >
+                    <option value="all">Updates: All</option>
+                    <option value="up_to_date">Up to date</option>
+                    <option value="update_available">Available</option>
+                    <option value="update_required">Required</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {/* User Detail Profile (2 Tabs: Account Details & Activity History) OR Paginated Table */}
             {selectedUser ? (
-              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2ee] dark:border-[#213328] pb-3">
-                  <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 flex flex-col gap-5">
+                {/* Profile Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2ee] dark:border-[#213328] pb-4">
+                  <div className="flex items-center gap-3 min-w-0">
                     <button
                       type="button"
                       onClick={() => setSelectedUserId(null)}
-                      className="min-h-[36px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold inline-flex items-center gap-1"
+                      className="min-h-[36px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       <span>All Users</span>
                     </button>
-                    <div>
-                      <h3 className="text-base font-bold">{selectedUser.name}</h3>
-                      <p className="text-xs text-[#526658]">
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold truncate">{selectedUser.name}</h3>
+                      <p className="text-xs text-[#526658] dark:text-[#96ab9c] truncate font-mono">
                         {selectedUser.email} · {selectedUser.id}
                       </p>
                     </div>
                   </div>
 
-                  <SecurityBadge
-                    status={
-                      selectedUser.status === 'active'
-                        ? 'secure'
-                        : selectedUser.status === 'inactive'
-                        ? 'warning'
-                        : 'critical'
-                    }
-                    label={selectedUser.status.toUpperCase()}
-                  />
-                </div>
-
-                {/* Section A, B, C Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                  {/* Account Details */}
-                  <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-4 space-y-2">
-                    <h4 className="font-bold text-sm text-[#146c43] dark:text-[#44c783]">
-                      Account Details
-                    </h4>
-                    <p>Name: <strong>{selectedUser.name}</strong></p>
-                    <p>Email: <strong>{selectedUser.email}</strong></p>
-                    <p>User ID: <strong className="font-mono">{selectedUser.id}</strong></p>
-                    <p>Registered: <strong>{formatDateTime(selectedUser.createdAt)}</strong></p>
-                    <p>Logins / Failed: <strong>{selectedUser.loginCount} / {selectedUser.failedLoginCount}</strong></p>
-                    <p>Active Sessions: <strong>{selectedUser.activeSessionsCount}</strong></p>
-                    <p>Saved Months: <strong>{selectedUser.savedMonthsCount}</strong> (items private)</p>
-                  </div>
-
-                  {/* Device Details */}
-                  <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-4 space-y-2">
-                    <h4 className="font-bold text-sm text-[#146c43] dark:text-[#44c783]">
-                      Device Details
-                    </h4>
-                    <p>Device Type: <strong>{selectedUser.deviceDetails?.deviceType}</strong></p>
-                    <p>OS / Platform: <strong>{selectedUser.deviceDetails?.osInfo}</strong></p>
-                    <p>Browser / App: <strong>{selectedUser.deviceDetails?.browserInfo}</strong></p>
-                    <p>Install Status: <strong>{selectedUser.deviceDetails?.installStatus}</strong></p>
-                    <p>Last Login: <strong>{formatDateTime(selectedUser.lastLoginAt)}</strong></p>
-                  </div>
-
-                  {/* Application Details */}
-                  <div className="rounded-xl bg-[#f8faf8] dark:bg-[#15241c] border border-[#dce5dd] dark:border-[#24372c] p-4 space-y-2">
-                    <h4 className="font-bold text-sm text-[#146c43] dark:text-[#44c783]">
-                      Application Details
-                    </h4>
-                    <p>
-                      Installed App Version:{' '}
-                      <strong className="font-mono">v{selectedUser.installedVersion}</strong>
-                    </p>
-                    <p>
-                      Update Status:{' '}
-                      <strong className="uppercase">{selectedUser.updateStatus.replace(/_/g, ' ')}</strong>
-                    </p>
-                    <p>
-                      Version Detected:{' '}
-                      <strong>{formatDateTime(selectedUser.lastVersionDetectedAt)}</strong>
-                    </p>
-                    <p>
-                      Last Activity:{' '}
-                      <strong>{formatDateTime(selectedUser.lastActivityAt)}</strong>
-                    </p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {loadingUserDetail && (
+                      <span className="text-[11px] text-[#526658]">Refreshing...</span>
+                    )}
+                    <SecurityBadge
+                      status={
+                        selectedUser.status === 'active'
+                          ? 'secure'
+                          : selectedUser.status === 'inactive'
+                          ? 'warning'
+                          : 'critical'
+                      }
+                      label={formatUserStatusLabel(selectedUser.status).toUpperCase()}
+                    />
                   </div>
                 </div>
 
-                {/* Per-User Version History Timeline */}
-                <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4">
-                  <h4 className="text-sm font-bold mb-3 inline-flex items-center gap-2">
-                    <History className="w-4 h-4 text-[#146c43]" />
-                    <span>App Version History Timeline</span>
-                  </h4>
-                  {selectedUser.versionHistory.length === 0 ? (
-                    <p className="text-xs text-[#526658]">No version history entries recorded yet.</p>
-                  ) : (
-                    <ul className="space-y-2 text-xs">
-                      {selectedUser.versionHistory.map((vh, idx) => (
-                        <li
-                          key={`${vh.version}-${idx}`}
-                          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0f4f1] dark:border-[#1c2b22] pb-2"
-                        >
-                          <div>
-                            <span className="font-mono font-bold text-[#146c43] dark:text-[#44c783]">
-                              v{vh.version}
-                            </span>
-                            <span className="ml-2 text-[#425749] dark:text-[#b2c7b9]">{vh.note}</span>
-                          </div>
-                          <span className="text-[#526658]">{formatDateTime(vh.detectedAt)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                {/* Edit User Profile & Access Actions */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <form
-                    onSubmit={(e) => void handleSaveUserEdit(e)}
-                    className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 flex flex-col gap-3"
+                {/* Two Profile Tabs: Account Details & Activity History */}
+                <div className="flex items-center gap-2 border-b border-[#eef2ee] dark:border-[#213328] pb-3">
+                  <button
+                    type="button"
+                    onClick={() => setUserProfileTab('account')}
+                    className={`min-h-[38px] px-4 rounded-lg text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
+                      userProfileTab === 'account'
+                        ? 'bg-[#087849] text-white'
+                        : 'border border-[#dce5dd] dark:border-[#253a2e] text-[#425749] dark:text-[#b2c7b9] hover:bg-[#f4f8f5] dark:hover:bg-[#17261e]'
+                    }`}
                   >
-                    <h4 className="text-sm font-bold inline-flex items-center gap-1.5">
-                      <Edit3 className="w-4 h-4 text-[#146c43]" />
-                      <span>Edit User Details</span>
-                    </h4>
-                    <input
-                      type="text"
-                      required
-                      value={editUserName}
-                      onChange={(e) => setEditUserName(e.target.value)}
-                      placeholder="Full Name"
-                      className="min-h-[38px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-xs"
-                    />
-                    <input
-                      type="email"
-                      required
-                      value={editUserEmail}
-                      onChange={(e) => setEditUserEmail(e.target.value)}
-                      placeholder="Email"
-                      className="min-h-[38px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-xs"
-                    />
-                    <button
-                      type="submit"
-                      className="min-h-[38px] px-4 rounded-xl bg-[#146c43] text-white text-xs font-bold self-start"
-                    >
-                      Save Changes
-                    </button>
-                  </form>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Account Details</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserProfileTab('activity');
+                      setActivityPage(1);
+                    }}
+                    className={`min-h-[38px] px-4 rounded-lg text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
+                      userProfileTab === 'activity'
+                        ? 'bg-[#087849] text-white'
+                        : 'border border-[#dce5dd] dark:border-[#253a2e] text-[#425749] dark:text-[#b2c7b9] hover:bg-[#f4f8f5] dark:hover:bg-[#17261e]'
+                    }`}
+                  >
+                    <Activity className="w-4 h-4" />
+                    <span>
+                      Activity History
+                      {typeof selectedUser.activityCount === 'number'
+                        ? ` (${selectedUser.activityCount})`
+                        : ''}
+                    </span>
+                  </button>
+                </div>
 
-                  <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 flex flex-col gap-3">
-                    <h4 className="text-sm font-bold">Account Controls & Security</h4>
-                    <input
-                      type="text"
-                      value={suspendReasonInput}
-                      onChange={(e) => setSuspendReasonInput(e.target.value)}
-                      placeholder="Optional status / suspension note"
-                      className="min-h-[36px] px-3 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-xs"
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      {selectedUser.status !== 'active' && (
-                        <button
-                          type="button"
-                          onClick={() => void handleSetUserStatus(selectedUser.id, 'active')}
-                          className="min-h-[36px] px-3 rounded-xl bg-[#146c43] text-white text-xs font-semibold inline-flex items-center gap-1"
-                        >
-                          <UserCheck className="w-3.5 h-3.5" />
-                          <span>Activate</span>
-                        </button>
-                      )}
-                      {selectedUser.status === 'active' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleSetUserStatus(
-                              selectedUser.id,
-                              'inactive',
-                              suspendReasonInput || 'Deactivated by admin'
-                            )
-                          }
-                          className="min-h-[36px] px-3 rounded-xl bg-[#fef3c7] text-[#92400e] text-xs font-semibold"
-                        >
-                          Deactivate
-                        </button>
-                      )}
-                      {selectedUser.status !== 'suspended' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleSetUserStatus(
-                              selectedUser.id,
-                              'suspended',
-                              suspendReasonInput || 'Suspended by admin'
-                            )
-                          }
-                          className="min-h-[36px] px-3 rounded-xl bg-[#fee2e2] text-[#b91c1c] text-xs font-semibold inline-flex items-center gap-1"
-                        >
-                          <UserX className="w-3.5 h-3.5" />
-                          <span>Suspend</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void handleInitiateReset(selectedUser.id)}
-                        className="min-h-[36px] px-3 rounded-xl border border-[#dce5dd] text-xs font-semibold"
-                      >
-                        Initiate Password Reset
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await revokeUserSessionsAdmin(selectedUser.id);
-                          await loadDashboardData();
-                          notifyAction('Revoked all active sessions for user.');
-                        }}
-                        className="min-h-[36px] px-3 rounded-xl border border-[#dce5dd] text-xs font-semibold"
-                      >
-                        Revoke Sessions
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteUserId(selectedUser.id)}
-                        className="min-h-[36px] px-3 rounded-xl border border-[#fecaca] text-[#b91c1c] text-xs font-semibold inline-flex items-center gap-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Delete User</span>
-                      </button>
+                {/* TAB 1: ACCOUNT DETAILS */}
+                {userProfileTab === 'account' && (
+                  <div className="flex flex-col gap-5">
+                    {/* Structured Registration, Session, Device & Version Metadata */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                      <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4">
+                        <h4 className="font-bold text-sm text-[#146c43] dark:text-[#44c783] mb-3">
+                          Registration & Session Identity
+                        </h4>
+                        <dl className="divide-y divide-[#eef2ee] dark:divide-[#1e2f24]">
+                          {[
+                            ['User Name', selectedUser.name],
+                            ['Registered Email', selectedUser.email],
+                            ['User ID', selectedUser.id, true],
+                            ['Account Created', formatDateTime(selectedUser.createdAt), true],
+                            [
+                              'Account Status',
+                              `${formatUserStatusLabel(selectedUser.status)}${
+                                selectedUser.statusReason ? ` — ${selectedUser.statusReason}` : ''
+                              }`,
+                            ],
+                            ['Login Method', selectedUser.loginMethod || 'Email'],
+                            ['Last Login', formatDateTime(selectedUser.lastLoginAt), true],
+                            ['Last Logout', formatDateTime(selectedUser.lastLogoutAt), true],
+                          ].map(([label, value, isMono]) => (
+                            <div
+                              key={String(label)}
+                              className="py-2 flex items-center justify-between gap-4"
+                            >
+                              <dt className="text-[#526658] dark:text-[#96ab9c] shrink-0">
+                                {label}
+                              </dt>
+                              <dd
+                                className={`font-semibold text-right truncate ${
+                                  isMono ? 'font-mono tabular-nums' : ''
+                                }`}
+                              >
+                                {value}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+
+                      <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 flex flex-col justify-between gap-4">
+                        <div>
+                          <h4 className="font-bold text-sm text-[#146c43] dark:text-[#44c783] mb-3">
+                            App Version, Device & Security Metrics
+                          </h4>
+                          <dl className="divide-y divide-[#eef2ee] dark:divide-[#1e2f24]">
+                            {[
+                              ['App Version Used', `v${selectedUser.installedVersion}`, true],
+                              [
+                                'Update Compliance',
+                                selectedUser.updateStatus.replace(/_/g, ' ').toUpperCase(),
+                              ],
+                              [
+                                'Device Type & OS',
+                                `${selectedUser.deviceDetails?.deviceType || 'Desktop'} · ${
+                                  selectedUser.deviceDetails?.osInfo || 'Unknown OS'
+                                }`,
+                              ],
+                              [
+                                'Browser / Channel',
+                                `${selectedUser.deviceDetails?.browserInfo || 'Web'} (${
+                                  selectedUser.deviceDetails?.installStatus || 'Browser Visit'
+                                })`,
+                              ],
+                              [
+                                'Logins / Failed Attempts',
+                                `${selectedUser.loginCount} / ${selectedUser.failedLoginCount}`,
+                                true,
+                              ],
+                              ['Active Sessions', String(selectedUser.activeSessionsCount), true],
+                              ['Saved Grocery Months', `${selectedUser.savedMonthsCount} (private)`],
+                            ].map(([label, value, isMono]) => (
+                              <div
+                                key={String(label)}
+                                className="py-2 flex items-center justify-between gap-4"
+                              >
+                                <dt className="text-[#526658] dark:text-[#96ab9c] shrink-0">
+                                  {label}
+                                </dt>
+                                <dd
+                                  className={`font-semibold text-right truncate ${
+                                    isMono ? 'font-mono tabular-nums' : ''
+                                  }`}
+                                >
+                                  {value}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </div>
+
+                        {/* Explicit Password Security Notice */}
+                        <div className="rounded-lg border border-[#bbf7d0] dark:border-[#2a593f] bg-[#f4fbf6] dark:bg-[#13261b] p-3 flex items-start gap-2.5">
+                          <Lock className="w-4 h-4 text-[#087849] dark:text-[#44c783] shrink-0 mt-0.5" />
+                          <div className="text-xs">
+                            <p className="font-bold text-[#087849] dark:text-[#44c783]">
+                              {passwordSecurityNotice}
+                            </p>
+                            <p className="text-[11px] text-[#526658] dark:text-[#96ab9c] mt-0.5">
+                              Readable passwords, password hashes, and session tokens are strictly
+                              inaccessible. Use secure tokenized password reset below if needed.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
                     </div>
 
-                    {adminGeneratedResetLink && (
-                      <div className="rounded-xl bg-[#ecfdf3] border border-[#bbf7d0] p-2.5 text-[11px] text-[#146c43] break-all">
-                        <strong>Generated Single-Use Reset Link:</strong> {adminGeneratedResetLink}
-                      </div>
-                    )}
+                    {/* Edit User Profile & Account Access Controls */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      <form
+                        onSubmit={(e) => void handleSaveUserEdit(e)}
+                        className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 flex flex-col gap-3"
+                      >
+                        <h4 className="text-sm font-bold inline-flex items-center gap-1.5">
+                          <Edit3 className="w-4 h-4 text-[#146c43]" />
+                          <span>Edit User Details</span>
+                        </h4>
+                        <input
+                          type="text"
+                          required
+                          value={editUserName}
+                          onChange={(e) => setEditUserName(e.target.value)}
+                          placeholder="Full Name"
+                          className="min-h-[38px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-xs"
+                        />
+                        <input
+                          type="email"
+                          required
+                          value={editUserEmail}
+                          onChange={(e) => setEditUserEmail(e.target.value)}
+                          placeholder="Email"
+                          className="min-h-[38px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-xs"
+                        />
+                        <button
+                          type="submit"
+                          className="min-h-[38px] px-4 rounded-lg bg-[#146c43] text-white text-xs font-bold self-start"
+                        >
+                          Save Changes
+                        </button>
+                      </form>
 
-                    {confirmDeleteUserId === selectedUser.id && (
-                      <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] p-3 flex items-center justify-between gap-2 text-xs">
-                        <span className="text-[#b91c1c] font-semibold">
-                          Permanently delete {selectedUser.email} and their data?
-                        </span>
-                        <div className="flex gap-2">
+                      <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 flex flex-col gap-3">
+                        <h4 className="text-sm font-bold">Account Controls & Recovery</h4>
+                        <input
+                          type="text"
+                          value={suspendReasonInput}
+                          onChange={(e) => setSuspendReasonInput(e.target.value)}
+                          placeholder="Optional status / block reason note"
+                          className="min-h-[36px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-xs"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          {selectedUser.status !== 'active' && (
+                            <button
+                              type="button"
+                              onClick={() => void handleSetUserStatus(selectedUser.id, 'active')}
+                              className="min-h-[36px] px-3 rounded-lg bg-[#146c43] text-white text-xs font-semibold inline-flex items-center gap-1"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>Activate</span>
+                            </button>
+                          )}
+                          {selectedUser.status === 'active' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleSetUserStatus(
+                                  selectedUser.id,
+                                  'inactive',
+                                  suspendReasonInput || 'Marked inactive by admin'
+                                )
+                              }
+                              className="min-h-[36px] px-3 rounded-lg bg-[#fef3c7] text-[#92400e] text-xs font-semibold"
+                            >
+                              Set Inactive
+                            </button>
+                          )}
+                          {selectedUser.status !== 'suspended' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleSetUserStatus(
+                                  selectedUser.id,
+                                  'suspended',
+                                  suspendReasonInput || 'Blocked by admin'
+                                )
+                              }
+                              className="min-h-[36px] px-3 rounded-lg bg-[#fee2e2] text-[#b91c1c] text-xs font-semibold inline-flex items-center gap-1"
+                            >
+                              <UserX className="w-3.5 h-3.5" />
+                              <span>Block User</span>
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => void handleDeleteUser(selectedUser.id)}
-                            className="px-3 py-1.5 rounded-lg bg-[#dc2626] text-white font-bold"
+                            onClick={() => void handleInitiateReset(selectedUser.id)}
+                            className="min-h-[36px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold"
                           >
-                            Confirm Delete
+                            Initiate Password Reset
                           </button>
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteUserId(null)}
-                            className="px-2.5 py-1.5 rounded-lg border text-[#526658]"
+                            onClick={async () => {
+                              await revokeUserSessionsAdmin(selectedUser.id);
+                              await Promise.all([
+                                loadDashboardData(),
+                                loadSelectedUserDetail(selectedUser.id),
+                              ]);
+                              notifyAction('Revoked all active sessions for user.');
+                            }}
+                            className="min-h-[36px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#253a2e] text-xs font-semibold"
                           >
-                            Cancel
+                            Revoke Sessions
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteUserId(selectedUser.id)}
+                            className="min-h-[36px] px-3 rounded-lg border border-[#fecaca] text-[#b91c1c] text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete User</span>
+                          </button>
+                        </div>
+
+                        {adminGeneratedResetLink && (
+                          <div className="rounded-lg bg-[#ecfdf3] dark:bg-[#13291d] border border-[#bbf7d0] dark:border-[#2a593f] p-2.5 text-[11px] text-[#146c43] dark:text-[#44c783] break-all">
+                            <strong>Generated Single-Use Reset Link:</strong> {adminGeneratedResetLink}
+                          </div>
+                        )}
+
+                        {confirmDeleteUserId === selectedUser.id && (
+                          <div className="rounded-lg bg-[#fef2f2] border border-[#fecaca] p-3 flex items-center justify-between gap-2 text-xs">
+                            <span className="text-[#b91c1c] font-semibold">
+                              Permanently delete {selectedUser.email} and their data?
+                            </span>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteUser(selectedUser.id)}
+                                className="px-3 py-1.5 rounded-lg bg-[#dc2626] text-white font-bold"
+                              >
+                                Confirm Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteUserId(null)}
+                                className="px-2.5 py-1.5 rounded-lg border text-[#526658]"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* App Version History & Recent Authentication Summary */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4">
+                        <h4 className="text-sm font-bold mb-3 inline-flex items-center gap-2">
+                          <History className="w-4 h-4 text-[#146c43]" />
+                          <span>App Version History</span>
+                        </h4>
+                        {selectedUser.versionHistory.length === 0 ? (
+                          <p className="text-xs text-[#526658]">No version history entries yet.</p>
+                        ) : (
+                          <ul className="space-y-2 text-xs">
+                            {selectedUser.versionHistory.map((vh, idx) => (
+                              <li
+                                key={`${vh.version}-${idx}`}
+                                className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0f4f1] dark:border-[#1c2b22] pb-2"
+                              >
+                                <div>
+                                  <span className="font-mono font-bold text-[#146c43] dark:text-[#44c783]">
+                                    v{vh.version}
+                                  </span>
+                                  <span className="ml-2 text-[#425749] dark:text-[#b2c7b9]">
+                                    {vh.note}
+                                  </span>
+                                </div>
+                                <span className="font-mono tabular-nums text-[11px] text-[#526658]">
+                                  {formatDateTime(vh.detectedAt)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 overflow-x-auto">
+                        <h4 className="text-sm font-bold mb-2">Recent Authentication Events</h4>
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-[#eef2ee] dark:border-[#1e2f24] text-[#526658]">
+                              <th className="py-1.5 pr-3">Timestamp</th>
+                              <th className="py-1.5 pr-3">Outcome</th>
+                              <th className="py-1.5 pr-3">Device / IP</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedUserLoginHistory.length === 0 ? (
+                              <tr>
+                                <td colSpan={3} className="py-3 text-[#526658]">
+                                  No login history recorded for this user.
+                                </td>
+                              </tr>
+                            ) : (
+                              selectedUserLoginHistory.slice(0, 10).map((entry) => (
+                                <tr
+                                  key={entry.id}
+                                  className="border-b border-[#f5f8f6] dark:border-[#1a2920]"
+                                >
+                                  <td className="py-1.5 pr-3 font-mono tabular-nums text-[11px]">
+                                    {formatDateTime(entry.timestamp)}
+                                  </td>
+                                  <td className="py-1.5 pr-3 font-semibold uppercase">
+                                    {entry.outcome === 'suspended' ? 'Blocked' : entry.outcome}
+                                  </td>
+                                  <td className="py-1.5 pr-3">
+                                    {entry.deviceType} · <span className="font-mono">{entry.ipMasked}</span>
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 2: IMMUTABLE USER ACTIVITY HISTORY */}
+                {userProfileTab === 'activity' && (
+                  <div className="flex flex-col gap-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-xs text-[#526658] dark:text-[#96ab9c] inline-flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-[#087849] dark:text-[#44c783] shrink-0" />
+                        <span>
+                          Immutable Audit Trail — Activity records are append-only and protected
+                          against unauthorized editing or deletion.
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs">
+                        <select
+                          value={activityTypeFilter}
+                          onChange={(e) => {
+                            setActivityTypeFilter(e.target.value as 'all' | UserActivityType);
+                            setActivityPage(1);
+                          }}
+                          aria-label="Filter user activity by event type"
+                          className="min-h-[36px] px-2.5 rounded-lg border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                        >
+                          <option value="all">All Activity Types</option>
+                          {(Object.keys(ACTIVITY_TYPE_LABELS) as UserActivityType[]).map((t) => (
+                            <option key={t} value={t}>
+                              {ACTIVITY_TYPE_LABELS[t]}
+                              {activityData?.typeCounts?.[t]
+                                ? ` (${activityData.typeCounts[t]})`
+                                : ''}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void loadSelectedUserActivity(
+                              selectedUser.id,
+                              activityTypeFilter,
+                              activityPage
+                            )
+                          }
+                          className="min-h-[36px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#24372c] font-semibold inline-flex items-center gap-1"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${loadingActivity ? 'animate-spin' : ''}`}
+                          />
+                          <span>Refresh</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="border-b border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#15241c] text-[#526658] dark:text-[#96ab9c]">
+                            <th className="py-2.5 px-3">Timestamp</th>
+                            <th className="py-2.5 px-3">Activity</th>
+                            <th className="py-2.5 px-3">Details</th>
+                            <th className="py-2.5 px-3">Version / Device</th>
+                            <th className="py-2.5 px-3">IP (Masked)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {loadingActivity && !activityData ? (
+                            <tr>
+                              <td colSpan={5} className="py-6 text-center text-[#526658]">
+                                Loading user activity history...
+                              </td>
+                            </tr>
+                          ) : !activityData || activityData.activities.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-6 text-center text-[#526658]">
+                                No activity events match the selected filter.
+                              </td>
+                            </tr>
+                          ) : (
+                            activityData.activities.map((ev) => (
+                              <tr
+                                key={ev.id}
+                                className="border-b border-[#f0f4f1] dark:border-[#1c2b22] hover:bg-[#fafcfa] dark:hover:bg-[#14221a]"
+                              >
+                                <td className="py-2.5 px-3 font-mono tabular-nums whitespace-nowrap text-[11px]">
+                                  {formatDateTime(ev.timestamp)}
+                                </td>
+                                <td className="py-2.5 px-3 whitespace-nowrap">
+                                  <SecurityBadge
+                                    status={getActivityTypeTone(ev.type)}
+                                    label={ACTIVITY_TYPE_LABELS[ev.type] || ev.action}
+                                  />
+                                </td>
+                                <td className="py-2.5 px-3 max-w-md">{ev.details}</td>
+                                <td className="py-2.5 px-3 whitespace-nowrap">
+                                  <span className="font-mono font-semibold">
+                                    v{ev.appVersion || selectedUser.installedVersion}
+                                  </span>{' '}
+                                  · {ev.deviceType || 'Desktop'}
+                                  {ev.osInfo ? ` (${ev.osInfo})` : ''}
+                                </td>
+                                <td className="py-2.5 px-3 font-mono text-[11px]">
+                                  {ev.ipMasked || '—'}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Activity History Pagination Controls */}
+                    {activityData && activityData.total > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#526658] dark:text-[#96ab9c]">
+                        <span className="tabular-nums">
+                          Showing {(activityData.page - 1) * activityData.pageSize + 1}–
+                          {Math.min(
+                            activityData.page * activityData.pageSize,
+                            activityData.total
+                          )}{' '}
+                          of {activityData.total} activity records
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={activityPage <= 1 || loadingActivity}
+                            onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
+                            className="min-h-[32px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#24372c] font-semibold disabled:opacity-45"
+                          >
+                            Previous
+                          </button>
+                          <span className="px-2 font-mono tabular-nums">
+                            Page {activityData.page} / {activityData.totalPages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={
+                              activityPage >= activityData.totalPages || loadingActivity
+                            }
+                            onClick={() =>
+                              setActivityPage((p) => Math.min(activityData.totalPages, p + 1))
+                            }
+                            className="min-h-[32px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#24372c] font-semibold disabled:opacity-45"
+                          >
+                            Next
                           </button>
                         </div>
                       </div>
                     )}
                   </div>
-                </div>
-
-                {/* User's Personal Login History */}
-                <div className="rounded-xl border border-[#dce5dd] dark:border-[#24372c] p-4 overflow-x-auto">
-                  <h4 className="text-sm font-bold mb-2">User Login History</h4>
-                  <table className="w-full text-left text-xs">
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-4 flex flex-col gap-4">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-[#eef2ee] text-[#526658]">
-                        <th className="py-1.5 pr-3">Timestamp</th>
-                        <th className="py-1.5 pr-3">Outcome</th>
-                        <th className="py-1.5 pr-3">Device / Browser</th>
-                        <th className="py-1.5 pr-3">IP (Masked)</th>
+                      <tr className="border-b border-[#dce5dd] dark:border-[#24372c] text-[#526658] dark:text-[#96ab9c]">
+                        <th className="py-2.5 pr-3">User ID</th>
+                        <th className="py-2.5 pr-3">Name</th>
+                        <th className="py-2.5 pr-3">Email Address</th>
+                        <th className="py-2.5 pr-3">Created</th>
+                        <th className="py-2.5 pr-3">Last Login / Logout</th>
+                        <th className="py-2.5 pr-3">Method</th>
+                        <th className="py-2.5 pr-3">Status</th>
+                        <th className="py-2.5 pr-3">App Version & Device</th>
+                        <th className="py-2.5 pr-3 text-right">Profile</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {selectedUserLoginHistory.length === 0 ? (
+                      {loadingUsersDir && !usersDirectory ? (
                         <tr>
-                          <td colSpan={4} className="py-3 text-[#526658]">
-                            No login history recorded for this user.
+                          <td colSpan={9} className="py-8 text-center text-[#526658]">
+                            Loading registered users...
+                          </td>
+                        </tr>
+                      ) : (usersDirectory?.users || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="py-8 text-center text-[#526658]">
+                            <p>No users match your search or filter criteria.</p>
+                            {(userSearch ||
+                              statusFilter !== 'all' ||
+                              regWindowFilter !== 'all' ||
+                              versionFilter !== 'all' ||
+                              deviceFilter !== 'all' ||
+                              updateFilter !== 'all') && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setUserSearch('');
+                                  setStatusFilter('all');
+                                  setRegWindowFilter('all');
+                                  setVersionFilter('all');
+                                  setDeviceFilter('all');
+                                  setUpdateFilter('all');
+                                  setUsersPage(1);
+                                }}
+                                className="mt-2 px-3 py-1.5 rounded-lg border border-[#dce5dd] text-xs font-semibold text-[#087849]"
+                              >
+                                Reset Filters
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ) : (
-                        selectedUserLoginHistory.slice(0, 20).map((entry) => (
-                          <tr key={entry.id} className="border-b border-[#f5f8f6]">
-                            <td className="py-1.5 pr-3">{formatDateTime(entry.timestamp)}</td>
-                            <td className="py-1.5 pr-3 font-semibold uppercase">{entry.outcome}</td>
-                            <td className="py-1.5 pr-3">{entry.deviceLabel}</td>
-                            <td className="py-1.5 pr-3 font-mono">{entry.ipMasked}</td>
+                        (usersDirectory?.users || []).map((u) => (
+                          <tr
+                            key={u.id}
+                            className="border-b border-[#f0f4f1] dark:border-[#1c2b22] hover:bg-[#fafcfa] dark:hover:bg-[#14221a]"
+                          >
+                            <td className="py-2.5 pr-3 font-mono text-[11px] whitespace-nowrap">
+                              {u.id}
+                            </td>
+                            <td className="py-2.5 pr-3 font-bold whitespace-nowrap">{u.name}</td>
+                            <td className="py-2.5 pr-3">{u.email}</td>
+                            <td className="py-2.5 pr-3 font-mono tabular-nums text-[11px] whitespace-nowrap">
+                              {formatDateTime(u.createdAt)}
+                            </td>
+                            <td className="py-2.5 pr-3 font-mono tabular-nums text-[11px] whitespace-nowrap">
+                              <div>In: {formatDateTime(u.lastLoginAt)}</div>
+                              <div className="text-[#526658] dark:text-[#96ab9c]">
+                                Out: {formatDateTime(u.lastLogoutAt)}
+                              </div>
+                            </td>
+                            <td className="py-2.5 pr-3 whitespace-nowrap">
+                              {u.loginMethod || 'Email'}
+                            </td>
+                            <td className="py-2.5 pr-3 whitespace-nowrap">
+                              <SecurityBadge
+                                status={
+                                  u.status === 'active'
+                                    ? 'secure'
+                                    : u.status === 'inactive'
+                                    ? 'warning'
+                                    : 'critical'
+                                }
+                                label={formatUserStatusLabel(u.status)}
+                              />
+                            </td>
+                            <td className="py-2.5 pr-3 whitespace-nowrap">
+                              <span className="font-mono font-bold">v{u.installedVersion}</span>
+                              <p className="text-[11px] text-[#526658] dark:text-[#96ab9c]">
+                                {u.deviceDetails?.deviceType || 'Desktop'} ·{' '}
+                                {u.deviceDetails?.osInfo || 'Unknown'}
+                              </p>
+                            </td>
+                            <td className="py-2.5 pr-3 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedUserId(u.id)}
+                                className="min-h-[32px] px-3 rounded-lg bg-[#ecfdf3] dark:bg-[#193827] text-[#087849] dark:text-[#44c783] font-semibold"
+                              >
+                                View Profile
+                              </button>
+                            </td>
                           </tr>
                         ))
                       )}
                     </tbody>
                   </table>
                 </div>
-              </div>
-            ) : (
-              <div className="rounded-2xl bg-white dark:bg-[#111d16] border border-[#dce5dd] dark:border-[#223429] p-5 overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-[#dce5dd] dark:border-[#24372c] text-[#526658]">
-                      <th className="py-2 pr-3">User ID</th>
-                      <th className="py-2 pr-3">Full Name</th>
-                      <th className="py-2 pr-3">Email Address</th>
-                      <th className="py-2 pr-3">Registration Date</th>
-                      <th className="py-2 pr-3">Last Login</th>
-                      <th className="py-2 pr-3">Account Status</th>
-                      <th className="py-2 pr-3">Installed App Version</th>
-                      <th className="py-2 pr-3">Last Activity</th>
-                      <th className="py-2 pr-3">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredUsers.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} className="py-6 text-center text-[#526658]">
-                          No users match your search or filter criteria.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredUsers.map((u) => (
-                        <tr key={u.id} className="border-b border-[#f0f4f1] dark:border-[#1c2b22]">
-                          <td className="py-2.5 pr-3 font-mono text-[11px]">{u.id}</td>
-                          <td className="py-2.5 pr-3 font-bold">{u.name}</td>
-                          <td className="py-2.5 pr-3">{u.email}</td>
-                          <td className="py-2.5 pr-3">{formatDateTime(u.createdAt)}</td>
-                          <td className="py-2.5 pr-3">{formatDateTime(u.lastLoginAt)}</td>
-                          <td className="py-2.5 pr-3">
-                            <SecurityBadge
-                              status={
-                                u.status === 'active'
-                                  ? 'secure'
-                                  : u.status === 'inactive'
-                                  ? 'warning'
-                                  : 'critical'
-                              }
-                              label={u.status}
-                            />
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            <span className="font-mono font-bold">v{u.installedVersion}</span>
-                            <p className="text-[11px] text-[#526658]">
-                              {u.deviceDetails?.installStatus || 'Browser Visit'}
-                            </p>
-                          </td>
-                          <td className="py-2.5 pr-3">{formatDateTime(u.lastActivityAt)}</td>
-                          <td className="py-2.5 pr-3">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedUserId(u.id)}
-                              className="min-h-[32px] px-3 rounded-lg bg-[#ecfdf3] dark:bg-[#193827] text-[#087849] dark:text-[#44c783] font-semibold"
-                            >
-                              Manage
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+
+                {/* Server-Backed Pagination Footer */}
+                {usersDirectory && usersDirectory.total > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#eef2ee] dark:border-[#1e2f24] text-xs text-[#526658] dark:text-[#96ab9c]">
+                    <div className="flex items-center gap-3">
+                      <span className="tabular-nums">
+                        Showing {(usersDirectory.page - 1) * usersDirectory.pageSize + 1}–
+                        {Math.min(
+                          usersDirectory.page * usersDirectory.pageSize,
+                          usersDirectory.total
+                        )}{' '}
+                        of {usersDirectory.total} users
+                      </span>
+                      <select
+                        value={usersPageSize}
+                        onChange={(e) => {
+                          setUsersPageSize(Number(e.target.value));
+                          setUsersPage(1);
+                        }}
+                        aria-label="Users per page"
+                        className="min-h-[30px] px-2 rounded-lg border border-[#dce5dd] dark:border-[#24372c] bg-[#f8faf8] dark:bg-[#16241c]"
+                      >
+                        <option value={12}>12 / page</option>
+                        <option value={25}>25 / page</option>
+                        <option value={50}>50 / page</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={usersPage <= 1 || loadingUsersDir}
+                        onClick={() => setUsersPage((p) => Math.max(1, p - 1))}
+                        className="min-h-[32px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#24372c] font-semibold disabled:opacity-45"
+                      >
+                        Previous
+                      </button>
+                      <span className="px-2 font-mono tabular-nums">
+                        Page {usersDirectory.page} / {usersDirectory.totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={usersPage >= usersDirectory.totalPages || loadingUsersDir}
+                        onClick={() =>
+                          setUsersPage((p) => Math.min(usersDirectory.totalPages, p + 1))
+                        }
+                        className="min-h-[32px] px-3 rounded-lg border border-[#dce5dd] dark:border-[#24372c] font-semibold disabled:opacity-45"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1802,6 +2427,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
               >
                 <option value="active">Status: Active</option>
                 <option value="inactive">Status: Inactive</option>
+                <option value="suspended">Status: Blocked</option>
               </select>
               <button
                 type="submit"

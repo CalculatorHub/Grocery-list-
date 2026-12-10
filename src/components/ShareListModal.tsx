@@ -29,6 +29,7 @@ import {
   buildWhatsAppShareUrl,
   formatShareableGroceryText,
 } from '../utils/shareFormatters';
+import { recordUserActivity } from '../services/apiClient';
 import { formatMonthLabel, parseImportedGroceryText } from '../utils/storage';
 
 interface ShareListModalProps {
@@ -113,6 +114,12 @@ export function ShareListModal({
         listTitle: activeSharedList?.title,
       });
       triggerBlobDownload(result.blob, result.fileName);
+      void recordUserActivity({
+        type: 'pdf_exported',
+        action: 'PDF exported',
+        details: `Exported ${mode === 'status' ? 'Purchase Status' : 'Shopping Checklist'} PDF (${result.fileName})`,
+        monthKey,
+      }).catch(() => {});
       onNotify(
         lang === 'te'
           ? `PDF డౌన్‌లోడ్ అయింది: ${result.fileName}`
@@ -162,12 +169,24 @@ export function ShareListModal({
           text: shareText,
           files: [pdfResult.file],
         });
+        void recordUserActivity({
+          type: 'list_shared',
+          action: 'List shared',
+          details: `Shared ${monthKey} list with PDF via mobile share sheet`,
+          monthKey,
+        }).catch(() => {});
       } else {
         await navigator.share({
           title: `Mana Grocery — ${formatMonthLabel(monthKey, shareLang)}`,
           text: shareText,
           url: shareUrl,
         });
+        void recordUserActivity({
+          type: 'list_shared',
+          action: 'List shared',
+          details: `Shared ${monthKey} grocery list via mobile share sheet`,
+          monthKey,
+        }).catch(() => {});
       }
     } catch (error) {
       // User cancelled share sheet or share failed
@@ -184,6 +203,12 @@ export function ShareListModal({
   const handleCopyText = async () => {
     try {
       await navigator.clipboard.writeText(shareText);
+      void recordUserActivity({
+        type: 'list_shared',
+        action: 'List copied to share',
+        details: `Copied ${monthKey} grocery list text (${items.length} item(s))`,
+        monthKey,
+      }).catch(() => {});
       onNotify(
         lang === 'te'
           ? 'జాబితా క్లిప్‌బోర్డ్‌కు కాపీ చేయబడింది!'
@@ -377,6 +402,12 @@ export function ShareListModal({
                 rel="noopener noreferrer"
                 onClick={() => {
                   void navigator.clipboard?.writeText(shareText).catch(() => {});
+                  void recordUserActivity({
+                    type: 'list_shared',
+                    action: 'List shared',
+                    details: `Shared ${monthKey} grocery list via WhatsApp`,
+                    monthKey,
+                  }).catch(() => {});
                 }}
                 className="min-h-[46px] px-4 rounded-xl bg-[#1f8b4d] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 hover:opacity-95"
               >

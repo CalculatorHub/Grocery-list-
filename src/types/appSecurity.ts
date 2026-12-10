@@ -38,6 +38,39 @@ export interface UserVersionHistoryEntry {
   note: string;
 }
 
+export type UserActivityType =
+  | 'account_created'
+  | 'login_success'
+  | 'login_failed'
+  | 'logout'
+  | 'item_added'
+  | 'item_edited'
+  | 'item_deleted'
+  | 'item_purchased'
+  | 'list_created'
+  | 'list_deleted'
+  | 'list_shared'
+  | 'pdf_exported'
+  | 'language_changed'
+  | 'version_updated'
+  | 'status_changed'
+  | 'password_changed'
+  | 'password_reset';
+
+export interface UserActivityEntry {
+  id: string;
+  userId: string;
+  type: UserActivityType;
+  action: string;
+  details: string;
+  monthKey?: string;
+  appVersion?: string;
+  deviceType?: DeviceTypeLabel;
+  osInfo?: string;
+  ipMasked?: string;
+  timestamp: string;
+}
+
 export interface UserAccountProfile {
   id: string;
   name: string;
@@ -48,8 +81,10 @@ export interface UserAccountProfile {
   notificationPrefs: NotificationPrefs;
   createdAt: string;
   lastLoginAt: string;
+  lastLogoutAt?: string;
   lastActiveAt: string;
   lastSyncedAt: string;
+  loginMethod?: string;
   installedVersion: string;
   deviceDetails: UserDeviceDetails;
 }
@@ -139,8 +174,10 @@ export interface AdminManagedUser {
   emailVerified: boolean;
   createdAt: string;
   lastLoginAt: string;
+  lastLogoutAt?: string;
   lastActiveAt: string;
   lastSyncedAt: string;
+  loginMethod?: string;
   loginCount: number;
   failedLoginCount: number;
   activeSessionsCount: number;
@@ -153,6 +190,41 @@ export interface AdminManagedUser {
   updateStatus: UserUpdateStatus;
   versionHistory: UserVersionHistoryEntry[];
   savedMonthsCount: number;
+  activityCount?: number;
+  passwordSecurityNotice?: string;
+}
+
+export interface AdminUsersListResponse {
+  users: AdminManagedUser[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  summary: {
+    totalUsers: number;
+    activeUsers: number;
+    inactiveUsers: number;
+    blockedUsers: number;
+    newRegistrations7d: number;
+    versionCounts: Record<string, number>;
+    availableVersions: string[];
+  };
+}
+
+export interface AdminUserDetailResponse {
+  user: AdminManagedUser;
+  loginHistory: AdminLoginActivity[];
+  passwordSecurityNotice: string;
+}
+
+export interface AdminUserActivityResponse {
+  userId: string;
+  activities: UserActivityEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  typeCounts: Record<string, number>;
 }
 
 export interface AdminLoginActivity {
