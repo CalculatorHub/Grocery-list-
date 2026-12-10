@@ -1,7 +1,12 @@
-import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import dotenv from 'dotenv';
+if (fs.existsSync('.env')) {
+  dotenv.config({ override: true });
+} else {
+  dotenv.config();
+}
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   checkRateLimit,
@@ -13,6 +18,8 @@ import {
   getConfiguredAdminPassword,
   getConfiguredAdminPasswordHash,
   getConfiguredAdminPin,
+  getConfiguredAdminPinHash,
+  getConfiguredAdminPinSalt,
   hashPasswordBcrypt,
   hashSecret,
   hashToken,
@@ -1696,10 +1703,12 @@ export function createApiApp(): express.Express {
     const envPw = getConfiguredAdminPassword();
     const envPwHash = getConfiguredAdminPasswordHash();
     const envPin = getConfiguredAdminPin();
+    const envPinHash = getConfiguredAdminPinHash();
+    const envPinSalt = getConfiguredAdminPinSalt();
     const expectedEmail = db.adminAccount?.email || getAdminEmail();
 
     const hasPasswordConfigured = Boolean(envPw || envPwHash || db.adminAccount?.passwordHash);
-    const hasPinConfigured = Boolean(envPin || db.adminAccount?.passkeyHash);
+    const hasPinConfigured = Boolean(envPin || (envPinHash && envPinSalt) || db.adminAccount?.passkeyHash);
 
     if (!hasPasswordConfigured || !hasPinConfigured) {
       appendSecurityEvent(db, {
@@ -1712,7 +1721,7 @@ export function createApiApp(): express.Express {
         timestamp: new Date().toISOString(),
       });
       saveDb(db);
-      res.status(403).json({
+      res.status(503).json({
         error: 'Administrator authentication is not configured on this server. Configure ADMIN_EMAIL, ADMIN_PASSWORD, and ADMIN_PIN in server environment secrets.',
       });
       return;
@@ -1751,7 +1760,7 @@ export function createApiApp(): express.Express {
         });
         return;
       }
-      res.status(403).json({ error: 'Invalid administrator email or password.' });
+      res.status(401).json({ error: 'Invalid administrator email or password.' });
       return;
     }
 
@@ -1838,18 +1847,23 @@ export function createApiApp(): express.Express {
     }
 
     const envPin = getConfiguredAdminPin();
+    const envPinHash = getConfiguredAdminPinHash();
+    const envPinSalt = getConfiguredAdminPinSalt();
     let pinValid = false;
 
     if (challenge.backupPinHash && challenge.backupPinSalt) {
       pinValid = verifySecret(pin, challenge.backupPinHash, challenge.backupPinSalt);
     }
-    if (!pinValid && db.adminAccount?.passkeyHash && db.adminAccount?.passkeySalt) {
-      pinValid = verifySecret(pin, db.adminAccount.passkeyHash, db.adminAccount.passkeySalt);
+    if (!pinValid && envPinHash && envPinSalt) {
+      pinValid = verifySecret(pin, envPinHash, envPinSalt);
     }
     if (!pinValid && envPin) {
       const a = Buffer.from(pin);
       const b = Buffer.from(envPin);
       pinValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+    if (!pinValid && !envPin && !(envPinHash && envPinSalt) && db.adminAccount?.passkeyHash && db.adminAccount?.passkeySalt) {
+      pinValid = verifySecret(pin, db.adminAccount.passkeyHash, db.adminAccount.passkeySalt);
     }
 
     if (!pinValid) {
@@ -1874,7 +1888,7 @@ export function createApiApp(): express.Express {
         return;
       }
       saveDb(db);
-      res.status(403).json({
+      res.status(401).json({
         error: `Incorrect Authentication PIN. ${remaining} attempt(s) remaining.`,
         attemptsRemaining: remaining,
       });
@@ -1905,6 +1919,11 @@ export function createApiApp(): express.Express {
         lastLoginAt: nowIso,
       };
     } else {
+      const envPwHash = getConfiguredAdminPasswordHash();
+      db.adminAccount.email = expectedEmail;
+      if (envPwHash) {
+        db.adminAccount.passwordHash = envPwHash;
+      }
       db.adminAccount.lastLoginAt = nowIso;
       db.adminAccount.mfaEnabled = true;
     }
@@ -2336,10 +2355,12 @@ export function createApiApp(): express.Express {
     const sessionSecretEnv = isSessionSecretFromEnv();
     const firebaseStatus = readFirebaseConfigStatus();
     const storageMode = getDbStorageMode();
-    const vapidConfigured = Boolean(process.env.VITE_FIREBASE_VAPID_KEY?.trim());
     const smtpConfigured = Boolean(validateHttpsUrl(process.env.SMTP_WEBHOOK_URL));
     const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
-    const adminMfaEnabled = Boolean(getConfiguredAdminMfaKey()) || Boolean(db.adminAccount?.mfaEnabled);
+    const adminMfaEnabled =
+      Boolean(getConfiguredAdminMfaKey()) ||
+      Boolean(getConfiguredAdminPinHash() && getConfiguredAdminPinSalt()) ||
+      Boolean(db.adminAccount?.mfaEnabled);
     const criticalEventsCount = db.securityEvents.filter((ev) => ev.severity === 'critical').length;
     const failedLoginsCount = db.loginActivity.filter((l) => l.outcome !== 'success').length;
 
@@ -2403,15 +2424,6 @@ export function createApiApp(): express.Express {
           ? 'Automated password reset emails enabled via configured HTTPS relay.'
           : 'SMTP_WEBHOOK_URL is Not Configured; reset tokens use admin-assisted or preview link fallback.',
       },
-      {
-        id: 'push-vapid',
-        label: 'Background Web Push Relay (VAPID)',
-        status: vapidConfigured ? 'secure' : 'not_configured',
-        statusText: vapidConfigured ? 'Configured' : 'Not Configured',
-        detail: vapidConfigured
-          ? 'VITE_FIREBASE_VAPID_KEY active for background push delivery.'
-          : 'In-app update banners active; external VAPID push relay is Not Configured.',
-      },
     ];
 
     const overallSecurityStatus = !httpsActive || criticalEventsCount > 5
@@ -2462,9 +2474,13 @@ export function createApiApp(): express.Express {
         name: 'ADMIN_PIN / ADMIN_MFA_KEY',
         description: 'Two-factor 6-digit authentication PIN for Admin login',
         scope: 'env',
-        configured: Boolean(getConfiguredAdminPin()),
+        configured: Boolean(
+          getConfiguredAdminPin() || (getConfiguredAdminPinHash() && getConfiguredAdminPinSalt())
+        ),
         maskedPreview: getConfiguredAdminPin()
           ? maskSecretValue(getConfiguredAdminPin())
+          : getConfiguredAdminPinHash() && getConfiguredAdminPinSalt()
+          ? '•••••• (Hashed Env PIN)'
           : db.adminAccount?.passkeyHash
           ? '•••••• (Stored PIN)'
           : 'Not Configured',
@@ -2491,19 +2507,6 @@ export function createApiApp(): express.Express {
         configured: smtpConfigured,
         maskedPreview: smtpConfigured
           ? maskSecretValue(process.env.SMTP_WEBHOOK_URL)
-          : 'Not Configured',
-        lastRotatedAt: '',
-        lastAccessedAt: '',
-        rotationCount: 0,
-      },
-      {
-        id: 'env-vapid-key',
-        name: 'VITE_FIREBASE_VAPID_KEY',
-        description: 'Web Push VAPID public key for background push notifications',
-        scope: 'env',
-        configured: vapidConfigured,
-        maskedPreview: vapidConfigured
-          ? maskSecretValue(process.env.VITE_FIREBASE_VAPID_KEY)
           : 'Not Configured',
         lastRotatedAt: '',
         lastAccessedAt: '',
@@ -2595,7 +2598,6 @@ export function createApiApp(): express.Express {
       notificationsFeed: db.notificationsFeed,
       notificationChannelStatus: {
         inAppBanner: true,
-        browserPush: vapidConfigured,
         smtpEmailRelay: smtpConfigured,
       },
       adminAuditLogs: db.adminAuditLogs.slice(0, 150),

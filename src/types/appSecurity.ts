@@ -298,7 +298,6 @@ export interface AdminDashboardData {
   notificationsFeed: ReleaseNotificationEvent[];
   notificationChannelStatus: {
     inAppBanner: boolean;
-    browserPush: boolean;
     smtpEmailRelay: boolean;
   };
   adminAuditLogs: AdminAuditLog[];

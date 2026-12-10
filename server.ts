@@ -1,4 +1,10 @@
-import 'dotenv/config';
+import fs from 'node:fs';
+import dotenv from 'dotenv';
+if (fs.existsSync('.env')) {
+  dotenv.config({ override: true });
+} else {
+  dotenv.config();
+}
 import http from 'node:http';
 import path from 'node:path';
 import express from 'express';

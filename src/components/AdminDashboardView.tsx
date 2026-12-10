@@ -133,6 +133,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   });
   const [adminEmailInput, setAdminEmailInput] = useState('');
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
+  const [pwFieldUnlocked, setPwFieldUnlocked] = useState(false);
   const [adminPinInput, setAdminPinInput] = useState('');
   const [pinChallengeToken, setPinChallengeToken] = useState('');
   const [showAdminPw, setShowAdminPw] = useState(false);
@@ -376,6 +377,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
     setDashboard(null);
     setAdminPinInput('');
     setAdminPasswordInput('');
+    setPwFieldUnlocked(false);
     setPinChallengeToken('');
     setAdminGateStep('login');
     await refreshStatus();
@@ -601,7 +603,11 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
 
             {/* STEP 1: ADMIN EMAIL & PASSWORD LOGIN */}
             {adminGateStep === 'login' && (
-              <form onSubmit={(e) => void handleAdminStep1Login(e)} className="flex flex-col gap-4">
+              <form
+                onSubmit={(e) => void handleAdminStep1Login(e)}
+                autoComplete="off"
+                className="flex flex-col gap-4"
+              >
                 <p className="text-xs text-[#526658] dark:text-[#96ab9c] leading-relaxed">
                   Authorized administrators only. Enter your admin credentials to proceed to 6-digit
                   PIN verification.
@@ -615,10 +621,16 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     <Mail className="w-4 h-4 text-[#087849] dark:text-[#44c783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="email"
+                      name="mg_admin_email"
                       required
-                      autoComplete="username"
+                      autoComplete="off"
+                      data-lpignore="true"
+                      data-1p-ignore="true"
                       value={adminEmailInput}
-                      onChange={(e) => setAdminEmailInput(e.target.value)}
+                      onChange={(e) => {
+                        setAuthError(null);
+                        setAdminEmailInput(e.target.value);
+                      }}
                       placeholder="admin@example.com"
                       className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
                     />
@@ -633,10 +645,20 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     <Lock className="w-4 h-4 text-[#087849] dark:text-[#44c783] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showAdminPw ? 'text' : 'password'}
+                      name="mg_admin_secret"
                       required
-                      autoComplete="current-password"
+                      readOnly={!pwFieldUnlocked}
+                      autoComplete="new-password"
+                      data-lpignore="true"
+                      data-1p-ignore="true"
+                      onFocus={() => setPwFieldUnlocked(true)}
+                      onPointerDown={() => setPwFieldUnlocked(true)}
                       value={adminPasswordInput}
-                      onChange={(e) => setAdminPasswordInput(e.target.value)}
+                      onChange={(e) => {
+                        setAuthError(null);
+                        setPwFieldUnlocked(true);
+                        setAdminPasswordInput(e.target.value);
+                      }}
                       placeholder="Enter administrator password"
                       className="w-full min-h-[46px] pl-10 pr-11 rounded-xl border border-[#dce5dd] dark:border-[#253a2e] bg-[#f8faf8] dark:bg-[#16241c] text-sm focus:outline-none focus:border-[#087849] focus:ring-2 focus:ring-[#087849]/15"
                     />
@@ -649,6 +671,19 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                       {showAdminPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
+                  {adminPasswordInput.length > 0 &&
+                    adminPasswordInput !== adminPasswordInput.trim() && (
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#b45309] dark:text-[#fbbf24] mt-0.5">
+                        <span>Extra leading/trailing space detected in password.</span>
+                        <button
+                          type="button"
+                          onClick={() => setAdminPasswordInput((v) => v.trim())}
+                          className="font-bold underline shrink-0"
+                        >
+                          Remove spaces
+                        </button>
+                      </div>
+                    )}
                 </label>
 
                 <div className="flex items-center justify-end">
@@ -2275,14 +2310,6 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
               <h2 className="text-xl font-bold">Notifications & Broadcast Center</h2>
               <div className="flex flex-wrap gap-2 text-xs">
                 <SecurityBadge status="secure" label="In-App Banner: Active" />
-                <SecurityBadge
-                  status={dashboard.notificationChannelStatus.browserPush ? 'secure' : 'not_configured'}
-                  label={
-                    dashboard.notificationChannelStatus.browserPush
-                      ? 'Web Push: Configured'
-                      : 'Web Push: Not Configured'
-                  }
-                />
                 <SecurityBadge
                   status={
                     dashboard.notificationChannelStatus.smtpEmailRelay ? 'secure' : 'not_configured'

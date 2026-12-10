@@ -458,16 +458,6 @@ function createDefaultState(): DatabaseState {
     adminAuditLogs: [],
     vaultSecrets: [
       {
-        id: 'push-webhook-key',
-        name: 'PUSH_GATEWAY_SECRET',
-        description: 'Backend signing key for external push relay webhooks.',
-        maskedPreview: 'Not Configured',
-        configured: false,
-        lastRotatedAt: '',
-        lastAccessedAt: '',
-        rotationCount: 0,
-      },
-      {
         id: 'backup-export-key',
         name: 'ARCHIVE_EXPORT_SIGNING_KEY',
         description: 'HMAC key for verifying exported admin compliance bundles.',
@@ -543,7 +533,7 @@ export function loadDb(): DatabaseState {
         adminAuditLogs: Array.isArray(parsed.adminAuditLogs) ? parsed.adminAuditLogs : [],
         vaultSecrets:
           Array.isArray(parsed.vaultSecrets) && parsed.vaultSecrets.length > 0
-            ? parsed.vaultSecrets
+            ? parsed.vaultSecrets.filter((s) => !(s.id === 'push-webhook-key' && !s.configured))
             : defaults.vaultSecrets,
         systemSettings: parsed.systemSettings
           ? { ...defaults.systemSettings, ...parsed.systemSettings }

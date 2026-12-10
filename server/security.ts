@@ -40,6 +40,14 @@ export function getConfiguredAdminPin(): string {
   );
 }
 
+export function getConfiguredAdminPinHash(): string {
+  return process.env.ADMIN_PIN_HASH?.trim() || '';
+}
+
+export function getConfiguredAdminPinSalt(): string {
+  return process.env.ADMIN_PIN_SALT?.trim() || '';
+}
+
 export function getConfiguredAdminMfaKey(): string {
   return getConfiguredAdminPin();
 }
