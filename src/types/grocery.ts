@@ -40,7 +40,7 @@ export interface GroceryItem {
   updatedByName?: string;
 }
 
-export type ActiveTab = 'home' | 'list' | 'profile';
+export type ActiveTab = 'home' | 'list' | 'history' | 'profile';
 
 export type ListFilter = 'all' | 'pending' | 'purchased';
 

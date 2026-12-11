@@ -1,44 +1,112 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { UNIT_OPTIONS } from '../data/catalog';
-import { LanguageCode } from '../types/grocery';
+import { CATALOG } from '../data/catalog';
+import { GroceryItem, LanguageCode } from '../types/grocery';
+
+export type MeasurementUnit = 'kg' | 'g' | 'litre' | 'ml' | 'pieces' | 'packets';
+
+const UNITS: Array<{ id: MeasurementUnit; en: string; te: string }> = [
+  { id: 'kg', en: 'kg', te: 'కిలో (kg)' },
+  { id: 'g', en: 'g', te: 'గ్రా. (g)' },
+  { id: 'litre', en: 'litre', te: 'లీటర్ (litre)' },
+  { id: 'ml', en: 'ml', te: 'మి.లీ (ml)' },
+  { id: 'pieces', en: 'pieces', te: 'పీసులు (pieces)' },
+  { id: 'packets', en: 'packets', te: 'ప్యాకెట్లు (packets)' },
+];
+
+const QUICK_PRESETS = ['250 g', '500 g', '1 kg', '2 kg', '500 ml', '1 litre', '1 packet', '6 pieces'];
+
+function parseQtyString(raw: string): { amount: string; unit: MeasurementUnit } {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^([\d.]+)\s*(.+)$/);
+  if (!match) {
+    return { amount: '1', unit: 'kg' };
+  }
+  const amount = match[1];
+  const unitRaw = match[2].toLowerCase();
+  if (unitRaw.includes('kg')) return { amount, unit: 'kg' };
+  if (unitRaw.includes('gm') || unitRaw === 'g' || unitRaw.startsWith('gram')) {
+    return { amount, unit: 'g' };
+  }
+  if (unitRaw.includes('litre') || unitRaw === 'l' || unitRaw.includes('liter')) {
+    return { amount, unit: 'litre' };
+  }
+  if (unitRaw.includes('ml')) return { amount, unit: 'ml' };
+  if (unitRaw.includes('packet') || unitRaw.includes('box')) return { amount, unit: 'packets' };
+  if (unitRaw.includes('piece') || unitRaw.includes('pc')) return { amount, unit: 'pieces' };
+  return { amount, unit: 'kg' };
+}
+
+function formatQty(amount: string, unit: MeasurementUnit): string {
+  const num = Number(amount);
+  if (unit === 'pieces' && num === 1) return '1 piece';
+  if (unit === 'packets' && num === 1) return '1 packet';
+  return `${amount} ${unit}`;
+}
 
 interface CustomItemModalProps {
   isOpen: boolean;
   lang: LanguageCode;
+  editingItem?: GroceryItem | null;
   onClose: () => void;
-  onSave: (te: string, en: string, qty: string, price: number) => boolean;
+  onSave: (
+    te: string,
+    en: string,
+    qty: string,
+    price: number,
+    category: string,
+    editingId?: string
+  ) => boolean;
   onValidationError: (message: string) => void;
 }
 
 export function CustomItemModal({
   isOpen,
   lang,
+  editingItem,
   onClose,
   onSave,
   onValidationError,
 }: CustomItemModalProps) {
   const [te, setTe] = useState('');
   const [en, setEn] = useState('');
-  const [selectedQty, setSelectedQty] = useState('');
+  const [amount, setAmount] = useState('1');
+  const [unit, setUnit] = useState<MeasurementUnit>('kg');
   const [priceInput, setPriceInput] = useState('');
+  const [category, setCategory] = useState('Custom');
 
-  const teInputRef = useRef<HTMLInputElement | null>(null);
-  const qtySelectRef = useRef<HTMLSelectElement | null>(null);
+  const firstInputRef = useRef<HTMLInputElement | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
+      if (editingItem) {
+        setTe(editingItem.te || '');
+        setEn(editingItem.en || '');
+        const parsed = parseQtyString(editingItem.qty || '1 kg');
+        setAmount(parsed.amount);
+        setUnit(parsed.unit);
+        setPriceInput(editingItem.price > 0 ? String(editingItem.price) : '');
+        setCategory(editingItem.cat || 'Custom');
+      } else {
+        setTe('');
+        setEn('');
+        setAmount('1');
+        setUnit('kg');
+        setPriceInput('');
+        setCategory('Custom');
+      }
       previousFocusRef.current = document.activeElement as HTMLElement | null;
       const timer = setTimeout(() => {
-        teInputRef.current?.focus();
+        firstInputRef.current?.focus();
       }, 50);
       return () => clearTimeout(timer);
     } else if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
       previousFocusRef.current.focus();
       previousFocusRef.current = null;
     }
-  }, [isOpen]);
+  }, [isOpen, editingItem]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -53,57 +121,55 @@ export function CustomItemModal({
 
   if (!isOpen) return null;
 
+  const isEditing = Boolean(editingItem);
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
 
-    const trimmedTe = te.trim();
-    const trimmedEn = en.trim();
-    const qty = selectedQty.trim();
+    const rawTe = te.trim();
+    const rawEn = en.trim();
+    const finalTe = rawTe || rawEn;
+    const finalEn = rawEn || rawTe;
 
-    if (!trimmedTe || !trimmedEn) {
+    if (!finalTe && !finalEn) {
       onValidationError(
         lang === 'te'
-          ? 'దయచేసి పేరు వివరాలు నమోదు చేయండి / Enter item name.'
-          : 'Enter item name. / దయచేసి పేరు వివరాలు నమోదు చేయండి.'
+          ? 'దయచేసి వస్తువు పేరు నమోదు చేయండి.'
+          : 'Please enter the item name.'
+      );
+      firstInputRef.current?.focus();
+      return;
+    }
+
+    if (finalTe.length > 100 || finalEn.length > 100) {
+      onValidationError(
+        lang === 'te' ? 'వస్తువు పేరు చాలా పొడవుగా ఉంది.' : 'Item name is too long.'
       );
       return;
     }
 
-    if (!qty) {
+    const parsedAmt = Number(amount);
+    if (!amount.trim() || !Number.isFinite(parsedAmt) || parsedAmt <= 0 || parsedAmt > 10000) {
       onValidationError(
         lang === 'te'
-          ? 'దయచేసి పరిమాణం ఎంచుకోండి / Please select quantity.'
-          : 'Please select a quantity. / దయచేసి పరిమాణం ఎంచుకోండి.'
+          ? 'దయచేసి సరైన పరిమాణం నమోదు చేయండి.'
+          : 'Please enter a valid quantity amount.'
       );
-      qtySelectRef.current?.focus();
-      return;
-    }
-
-    if (trimmedTe.length > 100 || trimmedEn.length > 100) {
-      onValidationError(
-        lang === 'te'
-          ? 'పేరు చాలా పెద్దది / Item name is too long.'
-          : 'Item name is too long. / పేరు చాలా పెద్దది.'
-      );
+      amountInputRef.current?.focus();
       return;
     }
 
     const price = priceInput.trim() === '' ? 0 : Number(priceInput);
     if (!Number.isFinite(price) || price < 0 || price > 10000000) {
       onValidationError(
-        lang === 'te'
-          ? 'ధర సరిగ్గా నమోదు చేయండి / Enter a valid price.'
-          : 'Enter a valid price. / ధర సరిగ్గా నమోదు చేయండి.'
+        lang === 'te' ? 'సరైన ధర నమోదు చేయండి.' : 'Please enter a valid price.'
       );
       return;
     }
 
-    const saved = onSave(trimmedTe, trimmedEn, qty, price);
+    const qtyString = formatQty(String(parsedAmt), unit);
+    const saved = onSave(finalTe, finalEn, qtyString, price, category || 'Custom', editingItem?.id);
     if (saved) {
-      setTe('');
-      setEn('');
-      setSelectedQty('');
-      setPriceInput('');
       onClose();
     }
   };
@@ -123,121 +189,167 @@ export function CustomItemModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="custom-modal-title"
-        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#131f18] border border-[#dce5dd] dark:border-[#23352a] shadow-2xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto"
+        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto"
       >
-        <div className="w-10 h-1 rounded-full bg-[#cdd8cf] dark:bg-[#2d4436] mx-auto mb-3 sm:hidden" />
+        <div className="w-10 h-1 rounded-full bg-[#E5EAE6] dark:bg-[#344239] mx-auto mb-3 sm:hidden" />
 
         <div className="flex items-center justify-between gap-3 mb-5">
           <h2
             id="custom-modal-title"
-            className="text-lg font-bold text-[#142018] dark:text-[#e7efe9]"
+            className="text-lg font-bold text-[#202B24] dark:text-[#F4F7F4]"
           >
-            {lang === 'te'
-              ? 'కొత్త ఐటమ్ చేర్చండి (Add Custom Item)'
-              : 'Add Custom Item (కొత్త ఐటమ్ చేర్చండి)'}
+            {isEditing
+              ? lang === 'te'
+                ? 'వస్తువు వివరాలు మార్చండి'
+                : 'Edit Grocery Item'
+              : lang === 'te'
+              ? 'వస్తువు జోడించండి'
+              : 'Add Item'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close dialog'}
-            className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#526658] dark:text-[#96ab9c] hover:bg-[#edf3ee] dark:hover:bg-[#1b2c22]"
+            className="min-w-[42px] min-h-[42px] -mr-2 flex items-center justify-center rounded-xl text-[#5E6B63] dark:text-[#AAB7AE] hover:bg-[#E8F5EC] dark:hover:bg-[#121A16]"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#142018] dark:text-[#e7efe9]">
-            <span>తెలుగు పేరు (Telugu Name)</span>
-            <input
-              ref={teInputRef}
-              id="c-te"
-              type="text"
-              required
-              maxLength={100}
-              value={te}
-              onChange={(e) => setTe(e.target.value)}
-              placeholder="ఉదా: పల్లీలు"
-              className="w-full min-h-[46px] rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] px-3.5 text-[15px] font-normal text-[#142018] dark:text-[#e7efe9] placeholder:text-[#687d6e] dark:placeholder:text-[#7f9687] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43]"
-            />
-          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+              <span>{lang === 'te' ? 'తెలుగు పేరు' : 'Telugu Name'}</span>
+              <input
+                ref={lang === 'te' ? firstInputRef : undefined}
+                id="c-te"
+                type="text"
+                maxLength={100}
+                value={te}
+                onChange={(e) => setTe(e.target.value)}
+                placeholder="ఉదా: పల్లీలు"
+                className="w-full min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3.5 text-sm font-normal text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] dark:placeholder:text-[#AAB7AE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+              />
+            </label>
 
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#142018] dark:text-[#e7efe9]">
-            <span>ఇంగ్లీష్ పేరు (English Name)</span>
-            <input
-              id="c-en"
-              type="text"
-              required
-              maxLength={100}
-              value={en}
-              onChange={(e) => setEn(e.target.value)}
-              placeholder="e.g. Groundnuts"
-              className="w-full min-h-[46px] rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] px-3.5 text-[15px] font-normal text-[#142018] dark:text-[#e7efe9] placeholder:text-[#687d6e] dark:placeholder:text-[#7f9687] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43]"
-            />
-          </label>
+            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+              <span>{lang === 'te' ? 'ఇంగ్లీష్ పేరు' : 'English Name'}</span>
+              <input
+                ref={lang === 'en' ? firstInputRef : undefined}
+                id="c-en"
+                type="text"
+                maxLength={100}
+                value={en}
+                onChange={(e) => setEn(e.target.value)}
+                placeholder="e.g. Groundnuts"
+                className="w-full min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3.5 text-sm font-normal text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] dark:placeholder:text-[#AAB7AE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+              />
+            </label>
+          </div>
 
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#142018] dark:text-[#e7efe9]">
-            <span>పరిమాణం ఎంచుకోండి (Select Quantity)</span>
-            <select
-              ref={qtySelectRef}
-              id="c-selected-qty"
-              required
-              value={selectedQty}
-              onChange={(e) => setSelectedQty(e.target.value)}
-              className={`w-full min-h-[46px] rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] px-3.5 font-mono text-[15px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43] ${
-                selectedQty
-                  ? 'text-[#142018] dark:text-[#e7efe9]'
-                  : 'text-[#526658] dark:text-[#96ab9c]'
-              }`}
-            >
-              <option value="">
-                {lang === 'te' ? 'పరిమాణం ఎంచుకోండి (Select)' : 'Select Quantity (ఎంచుకోండి)'}
-              </option>
-              <optgroup label={lang === 'te' ? 'బరువు (Weight: gm / kg)' : 'Weight (gm / kg)'}>
-                {UNIT_OPTIONS.weight.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
+          {/* Quantity & Measurement Unit Picker */}
+          <div className="flex flex-col gap-2">
+            <span className="text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+              {lang === 'te' ? 'పరిమాణం మరియు యూనిట్' : 'Quantity & Measurement Unit'}
+            </span>
+            <div className="grid grid-cols-5 gap-2.5">
+              <input
+                ref={amountInputRef}
+                id="c-qty-amount"
+                type="number"
+                step="any"
+                min="0.01"
+                max="10000"
+                aria-label={lang === 'te' ? 'పరిమాణం సంఖ్య' : 'Quantity amount'}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="1"
+                className="col-span-2 min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3.5 font-mono text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+              />
+              <select
+                id="c-qty-unit"
+                aria-label={lang === 'te' ? 'కొలత యూనిట్' : 'Measurement unit'}
+                value={unit}
+                onChange={(e) => setUnit(e.target.value as MeasurementUnit)}
+                className="col-span-3 min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3 text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+              >
+                {UNITS.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {lang === 'te' ? u.te : u.en}
                   </option>
                 ))}
-              </optgroup>
-              <optgroup label={lang === 'te' ? 'ద్రవం (Liquid: ml / litre)' : 'Liquid (ml / litre)'}>
-                {UNIT_OPTIONS.liquid.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label={lang === 'te' ? 'ప్యాకెట్లు / సంఖ్య (Packs & Pieces)' : 'Packs & Pieces'}>
-                {UNIT_OPTIONS.piece.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </label>
+              </select>
+            </div>
 
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#142018] dark:text-[#e7efe9]">
-            <span>అంచనా ధర ₹ (Optional Price)</span>
-            <input
-              id="c-price"
-              type="number"
-              min={0}
-              max={10000000}
-              value={priceInput}
-              onChange={(e) => setPriceInput(e.target.value)}
-              placeholder="₹ 100"
-              className="w-full min-h-[46px] rounded-xl bg-[#f4f7f4] dark:bg-[#1a2a21] border border-[#d6e0d8] dark:border-[#2a4033] px-3.5 font-mono text-[15px] font-normal text-[#142018] dark:text-[#e7efe9] placeholder:text-[#687d6e] dark:placeholder:text-[#7f9687] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43]"
-            />
-          </label>
+            {/* Quick Unit Presets */}
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {QUICK_PRESETS.map((preset) => {
+                const parsed = parseQtyString(preset);
+                const isSelected = amount === parsed.amount && unit === parsed.unit;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setAmount(parsed.amount);
+                      setUnit(parsed.unit);
+                    }}
+                    className={`min-h-[30px] px-2.5 rounded-lg font-mono text-[11px] font-semibold border transition-colors ${
+                      isSelected
+                        ? 'bg-[#E8F5EC] border-[#16834A] text-[#105C37] dark:bg-[#121A16] dark:border-[#42B875] dark:text-[#42B875]'
+                        : 'bg-[#F7F9F7] dark:bg-[#121A16] border-[#E5EAE6] dark:border-[#344239] text-[#5E6B63] dark:text-[#AAB7AE] hover:border-[#16834A]'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+              <span>{lang === 'te' ? 'కేటగిరీ' : 'Category'}</span>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3 text-sm font-normal text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+              >
+                <option value="Custom">{lang === 'te' ? 'ఇతర సరుకులు (Custom)' : 'Custom'}</option>
+                {CATALOG.map((cat) => (
+                  <option key={cat.id} value={cat.en}>
+                    {lang === 'te' ? cat.te : cat.en}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+              <span>{lang === 'te' ? 'అంచనా ధర ₹ (ఐచ్ఛికం)' : 'Estimated Price ₹ (Optional)'}</span>
+              <input
+                id="c-price"
+                type="number"
+                min={0}
+                max={10000000}
+                value={priceInput}
+                onChange={(e) => setPriceInput(e.target.value)}
+                placeholder="₹ 100"
+                className="w-full min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3.5 font-mono text-sm font-normal text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] dark:placeholder:text-[#AAB7AE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+              />
+            </label>
+          </div>
 
           <button
             type="submit"
-            className="mt-2 w-full min-h-[50px] rounded-full bg-[#146c43] text-white dark:bg-[#2ea066] dark:text-[#07160e] font-semibold text-[15px] hover:opacity-95 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146c43]"
+            className="mt-1 w-full min-h-[48px] rounded-2xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] font-bold text-[15px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
           >
-            {lang === 'te'
-              ? 'లిస్ట్‌కు జోడించు (Add Item)'
-              : 'Add Item to List (లిస్ట్‌కు జోడించు)'}
+            {isEditing
+              ? lang === 'te'
+                ? 'మార్పులు సేవ్ చేయండి'
+                : 'Save Changes'
+              : lang === 'te'
+              ? 'వస్తువు జోడించండి'
+              : 'Add Item'}
           </button>
         </form>
       </div>

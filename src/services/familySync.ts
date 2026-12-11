@@ -330,7 +330,7 @@ export function subscribeToSharedMembers(
 export async function updateSharedItemFields(
   listId: string,
   itemId: string,
-  fields: Partial<Pick<GroceryItem, 'qty' | 'price' | 'purchased'>>
+  fields: Partial<Pick<GroceryItem, 'te' | 'en' | 'qty' | 'price' | 'purchased' | 'cat'>>
 ): Promise<void> {
   const user = auth.currentUser;
   if (!user) throw new Error('Authentication required');

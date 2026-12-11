@@ -31,8 +31,8 @@ export function formatShareableGroceryText(
   const monthLabel = formatMonthLabel(monthKey, lang);
   const titleLine =
     lang === 'te'
-      ? '🛒 మన నెలవారీ సరుకుల జాబితా (Mana Grocery)'
-      : '🛒 Mana Grocery – Monthly Shopping List';
+      ? '🛒 మన కిరాణా – నా సరుకుల జాబితా'
+      : '🛒 Mana Grocery – My Grocery List';
 
   const grouped = new Map<string, GroceryItem[]>();
   for (const item of items) {
@@ -53,14 +53,22 @@ export function formatShareableGroceryText(
             ? `${item.te} (${item.en})`
             : item.te || item.en
           : item.en || item.te;
+      const statusLabel = item.purchased
+        ? lang === 'te'
+          ? 'కొనుగోలు చేసినవి'
+          : 'Purchased'
+        : lang === 'te'
+        ? 'కొనవలసినవి'
+        : 'Pending';
       const priceSuffix = item.price > 0 ? ` — ₹${item.price}` : '';
-      return `${box} ${name} – ${item.qty}${priceSuffix}`;
+      return `${box} ${name} – ${item.qty}${priceSuffix} [${statusLabel}]`;
     });
     sections.push(`${emoji} ${category}:\n${lines.join('\n')}`);
   }
 
   const totalItems = items.length;
   const purchasedCount = items.filter((i) => i.purchased).length;
+  const pendingCount = totalItems - purchasedCount;
   const totalSpend = items.reduce((sum, i) => sum + (Number(i.price) || 0), 0);
   const remainingBudget = monthlyBudget - totalSpend;
 
@@ -68,28 +76,28 @@ export function formatShareableGroceryText(
   if (totalSpend > 0) {
     footerLines.push(
       lang === 'te'
-        ? `💰 అంచనా మొత్తం (Est. Total): ₹${totalSpend.toLocaleString('en-IN')}`
+        ? `💰 అంచనా మొత్తం: ₹${totalSpend.toLocaleString('en-IN')}`
         : `💰 Estimated Total: ₹${totalSpend.toLocaleString('en-IN')}`
     );
   }
   if (monthlyBudget > 0) {
     footerLines.push(
       lang === 'te'
-        ? `📊 బడ్జెట్: ₹${monthlyBudget.toLocaleString('en-IN')} | మిగిలినది: ₹${remainingBudget.toLocaleString('en-IN')}`
+        ? `📊 నెలవారీ బడ్జెట్: ₹${monthlyBudget.toLocaleString('en-IN')} | మిగిలినది: ₹${remainingBudget.toLocaleString('en-IN')}`
         : `📊 Monthly Budget: ₹${monthlyBudget.toLocaleString('en-IN')} | Remaining: ₹${remainingBudget.toLocaleString('en-IN')}`
     );
   }
   footerLines.push(
     lang === 'te'
-      ? `ప్రగతి (Progress): ${purchasedCount} / ${totalItems} సరుకులు కొన్నారు.`
-      : `Progress: ${purchasedCount} of ${totalItems} items purchased.`
+      ? `✅ కొనుగోలు చేసినవి: ${purchasedCount} | ⏳ కొనవలసినవి: ${pendingCount} (మొత్తం: ${totalItems})`
+      : `✅ Purchased: ${purchasedCount} | ⏳ Pending: ${pendingCount} (Total: ${totalItems})`
   );
 
   if (shareUrl) {
     footerLines.push(
       lang === 'te'
         ? `🔗 లైవ్ ఫ్యామిలీ లింక్: ${shareUrl}`
-        : `🔗 Live Family Checklist: ${shareUrl}`
+        : `🔗 Live Family List: ${shareUrl}`
     );
   }
 

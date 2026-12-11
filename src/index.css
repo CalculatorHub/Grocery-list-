@@ -31,6 +31,31 @@
   scrollbar-width: none;
 }
 
+@keyframes checkPop {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.7;
+  }
+  65% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-check-pop {
+  animation: checkPop 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-check-pop {
+    animation: none;
+  }
+}
+
 @page {
   size: A4 portrait;
   margin: 14mm;
@@ -39,7 +64,7 @@
 @media print {
   body {
     background: #ffffff !important;
-    color: #142018 !important;
+    color: #202B24 !important;
   }
 
   .no-print {

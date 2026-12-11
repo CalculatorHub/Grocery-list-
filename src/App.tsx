@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import {
+  History as HistoryIcon,
   Home,
   Languages,
   ListChecks,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { CustomItemModal } from './components/CustomItemModal';
+import { HistoryView } from './components/HistoryView';
 import { HomeView } from './components/HomeView';
 import { MyListView } from './components/MyListView';
 import { PrintableSheet } from './components/PrintableSheet';
@@ -101,7 +103,12 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       if (params.get('resetToken')) return 'profile';
       const savedTab = sessionStorage.getItem('manaGrocery_activeTab');
-      if (savedTab === 'home' || savedTab === 'list' || savedTab === 'profile') {
+      if (
+        savedTab === 'home' ||
+        savedTab === 'list' ||
+        savedTab === 'history' ||
+        savedTab === 'profile'
+      ) {
         return savedTab;
       }
     } catch {
@@ -127,6 +134,7 @@ export default function App() {
   const [isDark, setIsDark] = useState<boolean>(() => getDarkModePreference());
   const [localItems, setLocalItems] = useState<GroceryItem[]>([]);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState<boolean>(false);
+  const [editingItem, setEditingItem] = useState<GroceryItem | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
     const p = window.location.pathname;
@@ -177,6 +185,7 @@ export default function App() {
         setIsShoppingMode(false);
         setIsShareModalOpen(false);
         setIsCustomModalOpen(false);
+        setEditingItem(null);
         setActiveTab('profile');
         window.history.pushState({ mgAuth: 'logged_out', tab: 'profile' }, '', '/');
       }
@@ -570,6 +579,7 @@ export default function App() {
     setIsShoppingMode(false);
     setIsShareModalOpen(false);
     setIsCustomModalOpen(false);
+    setEditingItem(null);
     setDismissedUpdateVersion(null);
     const guestResult = getStoredItems(monthKey, null);
     setLocalItems(guestResult.items);
@@ -813,7 +823,68 @@ export default function App() {
       }
       return false;
     },
-    [accountScopeId, activeSharedList, lang, liveItems, monthKey, persistLocalItems, showToast, user]
+    [accountScopeId, activeSharedList, effectiveMonthKey, lang, liveItems, monthKey, persistLocalItems, showToast, user]
+  );
+
+  const handleSaveModalItem = useCallback(
+    (
+      te: string,
+      en: string,
+      qty: string,
+      price: number,
+      category: string,
+      editingId?: string
+    ): boolean => {
+      if (!editingId) {
+        return handleAddOrUpdateItem(te, en, qty, price, category);
+      }
+
+      if (activeSharedList && user) {
+        void updateSharedItemFields(activeSharedList.id, editingId, {
+          te,
+          en,
+          qty,
+          price: Number(price) || 0,
+          cat: category,
+        });
+        void recordUserActivity({
+          type: 'item_edited',
+          action: 'Shared grocery item edited',
+          details: `Updated "${en || te}" (${qty}) in shared list`,
+          monthKey: effectiveMonthKey,
+        }).catch(() => {});
+        showToast(lang === 'te' ? `${te || en} నవీకరించబడింది!` : `${en || te} updated!`);
+        return true;
+      }
+
+      const nextItems = localItems.map((item) =>
+        item.id === editingId
+          ? {
+              ...item,
+              te,
+              en,
+              qty,
+              price: Number(price) || 0,
+              cat: category,
+            }
+          : item
+      );
+      if (persistLocalItems(nextItems)) {
+        showToast(lang === 'te' ? `${te || en} నవీకరించబడింది!` : `${en || te} updated!`);
+        return true;
+      }
+      return false;
+    },
+    [
+      activeSharedList,
+      effectiveMonthKey,
+      handleAddOrUpdateItem,
+      lang,
+      localItems,
+      persistLocalItems,
+      showToast,
+      user,
+    ]
   );
 
   const handleTogglePurchased = useCallback(
@@ -1129,11 +1200,13 @@ export default function App() {
   const pageHeading = useMemo(() => {
     switch (activeTab) {
       case 'home':
-        return lang === 'te' ? 'హోమ్ · మన సరుకుల జాబితా' : 'Home · Mana Grocery';
+        return lang === 'te' ? 'హోమ్' : 'Home';
       case 'list':
-        return lang === 'te' ? 'నా జాబితా (My List)' : 'My List';
+        return lang === 'te' ? 'నా సరుకుల జాబితా' : 'My Grocery List';
+      case 'history':
+        return lang === 'te' ? 'చరిత్ర' : 'History';
       case 'profile':
-        return lang === 'te' ? 'నా ప్రొఫైల్ (Profile)' : 'Profile';
+        return lang === 'te' ? 'ప్రొఫైల్' : 'Profile';
     }
   }, [activeTab, lang]);
 
@@ -1172,9 +1245,9 @@ export default function App() {
       <div
         role="status"
         aria-live="polite"
-        className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#F7FAF8] dark:bg-[#0B1410] text-[#17251E] dark:text-[#E7EFE9] p-6"
+        className="min-h-screen flex flex-col items-center justify-center gap-5 bg-[#F7F9F7] dark:bg-[#121A16] text-[#202B24] dark:text-[#F4F7F4] p-6"
       >
-        <div className="w-14 h-14 rounded-2xl bg-[#087849] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-md flex items-center justify-center">
+        <div className="w-14 h-14 rounded-2xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] flex items-center justify-center">
           <svg
             viewBox="0 0 24 24"
             className="w-7 h-7"
@@ -1190,14 +1263,22 @@ export default function App() {
             <path d="M2.5 4h3l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.4-1.1L21 8H7" />
           </svg>
         </div>
-        <div className="flex items-center gap-2.5 text-sm font-semibold text-[#17251E] dark:text-[#E7EFE9]">
+        <div className="flex items-center gap-2.5 text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
           <span
-            className="w-4 h-4 rounded-full border-2 border-[#087849] dark:border-[#44C783] border-t-transparent animate-spin"
+            className="w-4 h-4 rounded-full border-2 border-[#16834A] dark:border-[#42B875] border-t-transparent animate-spin"
             aria-hidden="true"
           />
           <span>
             {lang === 'te' ? 'మీ ఖాతా సెషన్‌ను పరిశీలిస్తున్నాము...' : 'Checking your session...'}
           </span>
+        </div>
+        <div className="w-full max-w-sm space-y-2.5 mt-2" aria-hidden="true">
+          <div className="h-14 rounded-2xl bg-[#E8F5EC] dark:bg-[#1D2922] animate-pulse" />
+          <div className="grid grid-cols-3 gap-2">
+            <div className="h-16 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] animate-pulse" />
+            <div className="h-16 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] animate-pulse" />
+            <div className="h-16 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] animate-pulse" />
+          </div>
         </div>
       </div>
     );
@@ -1217,7 +1298,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-xl bg-[#142018] text-white dark:bg-[#e7efe9] dark:text-[#0c1410] text-sm font-medium shadow-lg text-center"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-xl bg-[#202B24] text-white dark:bg-[#F4F7F4] dark:text-[#121A16] text-sm font-medium shadow-md text-center"
           >
             {toastMessage}
           </div>
@@ -1228,9 +1309,9 @@ export default function App() {
 
   return (
     <>
-      <div className="no-print min-h-screen flex flex-col bg-[#F7FAF8] dark:bg-[#0B1410] text-[#17251E] dark:text-[#E7EFE9]">
+      <div className="no-print min-h-screen flex flex-col bg-[#F7F9F7] dark:bg-[#121A16] text-[#202B24] dark:text-[#F4F7F4]">
         {/* Slim Sticky Top Header */}
-        <header className="sticky top-0 z-30 h-14 bg-white/95 dark:bg-[#0F1914]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-[#203027]">
+        <header className="sticky top-0 z-30 h-14 bg-white/95 dark:bg-[#1D2922]/95 backdrop-blur-md border-b border-[#E5EAE6] dark:border-[#344239]">
           <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
             {/* Brand Logo + Name */}
             <button
@@ -1240,9 +1321,9 @@ export default function App() {
                 setSelectedCategoryId(null);
                 setSearchQuery('');
               }}
-              className="inline-flex items-center gap-2.5 text-base sm:text-lg font-extrabold tracking-tight text-[#0F764A] dark:text-[#44C783] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F764A] rounded-xl"
+              className="inline-flex items-center gap-2.5 text-base sm:text-lg font-extrabold tracking-tight text-[#16834A] dark:text-[#42B875] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] rounded-xl"
             >
-              <span className="w-8 h-8 rounded-xl bg-[#0F764A] text-white dark:bg-[#2EA066] dark:text-[#07160E] shadow-xs inline-flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] inline-flex items-center justify-center shrink-0">
                 <svg
                   viewBox="0 0 24 24"
                   className="w-4 h-4"
@@ -1261,17 +1342,17 @@ export default function App() {
               <span>{lang === 'te' ? 'మన కిరాణా' : 'Mana Grocery'}</span>
             </button>
 
-            {/* Right Slot: Language Toggle + Theme Toggle */}
+            {/* Right Slot: Language Toggle + Dark Mode Toggle */}
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleToggleLanguage}
                 aria-label="Toggle language between Telugu and English"
-                className="min-h-[38px] px-3 rounded-xl bg-[#F7FAF8] dark:bg-[#15231B] border border-slate-200/80 dark:border-[#24372C] text-xs font-semibold text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center gap-1.5 hover:bg-[#E8F6EE] dark:hover:bg-[#1B2C22] transition-colors whitespace-nowrap shrink-0 active:scale-[0.98]"
+                className="min-h-[38px] px-3 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-xs font-semibold text-[#202B24] dark:text-[#F4F7F4] inline-flex items-center gap-1.5 hover:bg-[#E8F5EC] dark:hover:bg-[#192D22] transition-colors whitespace-nowrap shrink-0 active:scale-[0.98]"
               >
-                <Languages className="w-3.5 h-3.5 text-[#0F764A] dark:text-[#44C783]" aria-hidden="true" />
+                <Languages className="w-3.5 h-3.5 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
                 <span id="lang-toggle-label">
-                  {lang === 'te' ? 'తెలుగు / EN' : 'EN / తెలుగు'}
+                  {lang === 'te' ? 'తెలుగు / EN' : 'English / తెలుగు'}
                 </span>
               </button>
 
@@ -1279,12 +1360,12 @@ export default function App() {
                 type="button"
                 onClick={() => setIsDark((prev) => !prev)}
                 aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-                className="min-w-[38px] min-h-[38px] rounded-xl bg-[#F7FAF8] dark:bg-[#15231B] border border-slate-200/80 dark:border-[#24372C] text-[#17251E] dark:text-[#E7EFE9] inline-flex items-center justify-center hover:bg-[#E8F6EE] dark:hover:bg-[#1B2C22] transition-colors shrink-0 active:scale-[0.98]"
+                className="min-w-[38px] min-h-[38px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-[#202B24] dark:text-[#F4F7F4] inline-flex items-center justify-center hover:bg-[#E8F5EC] dark:hover:bg-[#192D22] transition-colors shrink-0 active:scale-[0.98]"
               >
                 {isDark ? (
-                  <Sun className="w-4 h-4 text-[#F0C24D]" aria-hidden="true" />
+                  <Sun className="w-4 h-4 text-[#FF9F43]" aria-hidden="true" />
                 ) : (
-                  <Moon className="w-4 h-4 text-[#4B5E51]" aria-hidden="true" />
+                  <Moon className="w-4 h-4 text-[#5E6B63]" aria-hidden="true" />
                 )}
               </button>
             </div>
@@ -1293,23 +1374,25 @@ export default function App() {
 
         {/* Main Workspace */}
         <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-3.5 pb-[calc(6.75rem+env(safe-area-inset-bottom))] flex flex-col gap-4">
-          {/* Contextual Screen Title */}
-          <section className="flex items-center justify-between gap-3 border-b border-slate-200/75 dark:border-[#1F3026] pb-3">
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#142018] dark:text-[#E7EFE9] truncate">
-                {pageHeading}
-              </h1>
-              <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5 tabular-nums truncate">
-                {activeSharedList
-                  ? activeSharedList.title
-                  : formatMonthLabel(monthKey, lang)}{' '}
-                ·{' '}
-                {lang === 'te'
-                  ? `${items.length} సరుకులు (${pendingCount} కొనాల్సినవి)`
-                  : `${items.length} items (${pendingCount} pending)`}
-              </p>
-            </div>
-          </section>
+          {/* Contextual Screen Title (skipped on Home since HomeView includes Welcome card) */}
+          {activeTab !== 'home' && (
+            <section className="flex items-center justify-between gap-3 border-b border-[#E5EAE6] dark:border-[#344239] pb-3">
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#202B24] dark:text-[#F4F7F4] truncate">
+                  {pageHeading}
+                </h1>
+                <p className="text-xs text-[#5E6B63] dark:text-[#AAB7AE] mt-0.5 tabular-nums truncate">
+                  {activeSharedList
+                    ? activeSharedList.title
+                    : formatMonthLabel(monthKey, lang)}{' '}
+                  ·{' '}
+                  {lang === 'te'
+                    ? `${items.length} వస్తువులు (${pendingCount} కొనవలసినవి)`
+                    : `${items.length} items (${pendingCount} pending)`}
+                </p>
+              </div>
+            </section>
+          )}
 
           {/* Offline Mode / Pending Session Revalidation Banner */}
           {(!isOnline || (sessionPendingOffline && !accountUser)) && (
@@ -1351,8 +1434,8 @@ export default function App() {
 
           {/* Pending Invite Banner if signed out */}
           {pendingInvite && !user && (
-            <div className="rounded-2xl bg-[#e8f6ee] dark:bg-[#142b1e] border border-[#b9d9c6] dark:border-[#2a593f] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-sm font-semibold text-[#146c43] dark:text-[#44c783]">
+            <div className="rounded-2xl bg-[#E8F5EC] dark:bg-[#192D22] border border-[#C6E5D1] dark:border-[#344239] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-[#105C37] dark:text-[#42B875]">
                 {lang === 'te'
                   ? 'కుటుంబ సభ్యుల లైవ్ కిరాణా జాబితాలో చేరడానికి Google తో సైన్ ఇన్ చేయండి.'
                   : 'Sign in with Google to open and sync the shared family grocery checklist.'}
@@ -1360,7 +1443,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void handleSignInGoogle()}
-                className="min-h-[42px] px-4 rounded-xl bg-[#146c43] text-white text-xs font-bold shrink-0"
+                className="min-h-[42px] px-4 rounded-xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-bold shrink-0"
               >
                 Sign in with Google
               </button>
@@ -1373,6 +1456,7 @@ export default function App() {
               lang={lang}
               monthKey={effectiveMonthKey}
               items={items}
+              userName={accountUser?.name}
               selectedCategoryId={selectedCategoryId}
               searchQuery={searchQuery}
               apkDownloadUrl={versionInfo?.apkDownloadUrl}
@@ -1383,7 +1467,10 @@ export default function App() {
               onAddItem={(te, en, qty, price, category) =>
                 handleAddOrUpdateItem(te, en, qty, price, category)
               }
-              onOpenCustomModal={() => setIsCustomModalOpen(true)}
+              onOpenCustomModal={() => {
+                setEditingItem(null);
+                setIsCustomModalOpen(true);
+              }}
               onValidationError={showToast}
             />
           )}
@@ -1404,6 +1491,10 @@ export default function App() {
               onTogglePurchased={handleTogglePurchased}
               onUpdateQty={handleUpdateQty}
               onUpdatePrice={handleUpdatePrice}
+              onEditItem={(item) => {
+                setEditingItem(item);
+                setIsCustomModalOpen(true);
+              }}
               onDeleteItem={handleDeleteItem}
               onMarkAllPurchased={handleMarkAllPurchased}
               onUnmarkAll={handleUnmarkAll}
@@ -1417,9 +1508,34 @@ export default function App() {
                 setSearchQuery('');
                 setActiveTab('home');
               }}
-              onOpenCustomModal={() => setIsCustomModalOpen(true)}
+              onOpenCustomModal={() => {
+                setEditingItem(null);
+                setIsCustomModalOpen(true);
+              }}
             />
           )}
+
+          {activeTab === 'history' && (
+            <HistoryView
+              lang={lang}
+              user={accountUser}
+              accountScopeId={accountScopeId}
+              onOpenMonthInList={(mk) => {
+                setMonthKey(mk);
+                setActiveSharedListId(null);
+                setActiveTab('list');
+              }}
+              onReAddItem={(te, en, qty, price, category) =>
+                handleAddOrUpdateItem(te, en, qty, price, category)
+              }
+              onGoToHome={() => {
+                setSelectedCategoryId(null);
+                setSearchQuery('');
+                setActiveTab('home');
+              }}
+            />
+          )}
+
           {activeTab === 'profile' && (
             <ProfileView
               lang={lang}
@@ -1451,11 +1567,6 @@ export default function App() {
                 setNotificationPrefs(prefs);
                 saveLocalNotificationPrefs(prefs);
               }}
-              onOpenMonthInList={(mk) => {
-                setMonthKey(mk);
-                setActiveSharedListId(null);
-                setActiveTab('list');
-              }}
               onToggleLang={handleToggleLanguage}
               onToggleDark={() => setIsDark((prev) => !prev)}
               onOpenAdminAccess={handleOpenAdminAccess}
@@ -1466,17 +1577,22 @@ export default function App() {
           )}
         </main>
 
-        {/* Fixed 3-Option Bottom Navigation (Home - హోమ్, My List - నా జాబితా, Profile - ప్రొఫైల్) */}
+        {/* Fixed 4-Tab Bottom Navigation */}
         <nav
           aria-label={lang === 'te' ? 'బాటమ్ నావిగేషన్' : 'Bottom navigation'}
-          className="fixed bottom-0 left-0 right-0 z-40 w-full bg-white/95 dark:bg-[#0F1914]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-[#203027] shadow-[0_-4px_20px_rgba(15,118,74,0.06)] pb-[max(0.45rem,env(safe-area-inset-bottom))]"
+          className="fixed bottom-0 left-0 right-0 z-40 w-full bg-white/95 dark:bg-[#1D2922]/95 backdrop-blur-md border-t border-[#E5EAE6] dark:border-[#344239] pb-[max(0.45rem,env(safe-area-inset-bottom))]"
         >
-          <div className="max-w-5xl mx-auto w-full grid grid-cols-3 items-stretch gap-1.5 px-2.5 pt-1.5">
+          <div className="max-w-5xl mx-auto w-full grid grid-cols-4 items-stretch gap-1 px-2 pt-1.5">
             {(
               [
-                { id: 'home', label: 'Home - హోమ్', Icon: Home },
-                { id: 'list', label: 'My List - నా జాబితా', Icon: ListChecks },
-                { id: 'profile', label: 'Profile - ప్రొఫైల్', Icon: UserIcon },
+                { id: 'home', label: lang === 'te' ? 'హోమ్' : 'Home', Icon: Home },
+                {
+                  id: 'list',
+                  label: lang === 'te' ? 'నా సరుకుల జాబితా' : 'My Grocery List',
+                  Icon: ListChecks,
+                },
+                { id: 'history', label: lang === 'te' ? 'చరిత్ర' : 'History', Icon: HistoryIcon },
+                { id: 'profile', label: lang === 'te' ? 'ప్రొఫైల్' : 'Profile', Icon: UserIcon },
               ] as const
             ).map(({ id, label, Icon }) => {
               const active = activeTab === id;
@@ -1492,40 +1608,46 @@ export default function App() {
                       setSearchQuery('');
                     }
                   }}
-                  className={`min-h-[46px] w-full rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1.5 py-1.5 text-[10px] sm:text-xs font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F764A] ${
+                  className={`min-h-[48px] w-full rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2 py-1.5 text-[10px] sm:text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] ${
                     active
-                      ? 'bg-[#E8F6EE] text-[#0F764A] ring-1 ring-[#BFE4CE] dark:bg-[#193827] dark:text-[#44C783] dark:ring-[#2A593F] shadow-2xs'
-                      : 'text-[#526658] dark:text-[#96AB9C] hover:bg-[#F3F8F5] dark:hover:bg-[#16251D]'
+                      ? 'bg-[#E8F5EC] text-[#16834A] ring-1 ring-[#C6E5D1] dark:bg-[#121A16] dark:text-[#42B875] dark:ring-[#344239]'
+                      : 'text-[#5E6B63] dark:text-[#AAB7AE] hover:bg-[#F7F9F7] dark:hover:bg-[#121A16]/70'
                   }`}
                 >
                   <span className="relative inline-flex shrink-0">
                     <Icon className="w-4 h-4 sm:w-4.5 sm:h-4.5 shrink-0" aria-hidden="true" />
+                    {id === 'list' && items.length > 0 && (
+                      <span
+                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-[9px] font-bold inline-flex items-center justify-center tabular-nums"
+                        aria-hidden="true"
+                      >
+                        {items.length > 99 ? '99+' : items.length}
+                      </span>
+                    )}
                     {id === 'profile' && (versionInfo?.updateAvailable || swNeedRefresh) && (
                       <span
-                        className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#e11d48]"
+                        className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#E54848]"
                         aria-hidden="true"
                       />
                     )}
                   </span>
-                  <span className="truncate max-w-full leading-tight">
-                    {id === 'list' && items.length > 0
-                      ? `${label} (${items.length})`
-                      : label}
-                  </span>
+                  <span className="truncate max-w-full leading-tight text-center">{label}</span>
                 </button>
               );
             })}
           </div>
         </nav>
 
-        {/* Custom Grocery Modal */}
+        {/* Add / Edit Grocery Item Modal */}
         <CustomItemModal
           isOpen={isCustomModalOpen}
           lang={lang}
-          onClose={() => setIsCustomModalOpen(false)}
-          onSave={(te, en, qty, price) =>
-            handleAddOrUpdateItem(te, en, qty, price, 'Custom')
-          }
+          editingItem={editingItem}
+          onClose={() => {
+            setIsCustomModalOpen(false);
+            setEditingItem(null);
+          }}
+          onSave={handleSaveModalItem}
           onValidationError={showToast}
         />
 
@@ -1577,7 +1699,7 @@ export default function App() {
             id="toast"
             role="status"
             aria-live="polite"
-            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-xl bg-[#142018] text-white dark:bg-[#e7efe9] dark:text-[#0c1410] text-sm font-medium shadow-lg text-center"
+            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-xl bg-[#202B24] text-white dark:bg-[#F4F7F4] dark:text-[#121A16] text-sm font-medium shadow-md text-center"
           >
             {toastMessage}
           </div>

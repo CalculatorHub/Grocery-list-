@@ -28,7 +28,7 @@ export function CategoryVisual({
 
   return (
     <div
-      className={`relative aspect-square w-full rounded-2xl bg-[#F8FBF9] dark:bg-[#15241C] border border-slate-200/80 dark:border-[#24382D] shadow-[0_2px_10px_rgba(15,118,74,0.04)] group-hover:shadow-[0_6px_18px_rgba(15,118,74,0.10)] group-hover:border-[#9AD7B4] dark:group-hover:border-[#34694D] overflow-hidden flex items-center justify-center transition-all duration-150 ${className}`}
+      className={`relative aspect-square w-full rounded-2xl bg-[#E8F5EC] dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] group-hover:border-[#16834A]/50 dark:group-hover:border-[#42B875]/60 overflow-hidden flex items-center justify-center transition-colors duration-150 ${className}`}
     >
       {itemVisualId ? (
         <PopularItemVectorArtwork itemVisualId={itemVisualId} />

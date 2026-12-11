@@ -1,4 +1,4 @@
-import { ArrowRight, Calendar, ChevronRight } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Plus, ShoppingBasket } from 'lucide-react';
 import { GroceryItem, LanguageCode } from '../types/grocery';
 import { formatMonthLabel } from '../utils/storage';
 import { CategoriesView } from './CategoriesView';
@@ -8,6 +8,7 @@ interface HomeViewProps {
   lang: LanguageCode;
   monthKey: string;
   items: GroceryItem[];
+  userName?: string | null;
   selectedCategoryId: string | null;
   searchQuery: string;
   apkDownloadUrl?: string;
@@ -24,6 +25,7 @@ export function HomeView({
   lang,
   monthKey,
   items,
+  userName,
   selectedCategoryId,
   searchQuery,
   apkDownloadUrl,
@@ -35,62 +37,136 @@ export function HomeView({
   onOpenCustomModal,
   onValidationError,
 }: HomeViewProps) {
-  const isDrilledIn = Boolean(selectedCategoryId || searchQuery.trim());
-  const totalSpend = items.reduce((s, i) => s + (Number(i.price) || 0), 0);
-  const pendingCount = items.filter((i) => !i.purchased).length;
+  const totalCount = items.length;
+  const purchasedCount = items.filter((i) => i.purchased).length;
+  const pendingCount = totalCount - purchasedCount;
+  const firstName = userName?.trim().split(/\s+/)[0] || '';
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Compact Fresh Grocery Hero Card */}
-      {!isDrilledIn && (
-        <section className="rounded-2xl bg-gradient-to-br from-[#ECF9F1] via-[#E2F5EA] to-[#D1EEDF] dark:from-[#13261B] dark:via-[#162C20] dark:to-[#1B3728] border border-[#BFE4CE] dark:border-[#284C37] p-4 sm:p-5 shadow-[0_4px_18px_rgba(15,118,74,0.06)] overflow-hidden">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5 sm:gap-5">
-            <div className="min-w-0 flex-1 flex flex-col gap-2">
-              <div>
-                <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#112219] dark:text-[#EBF3EE] leading-snug text-balance">
-                  {lang === 'te'
-                    ? 'తాజా & ఆరోగ్యకరమైన సరుకులు'
-                    : 'Fresh & Healthy Groceries'}
-                </h2>
-                <p className="text-xs sm:text-sm font-medium text-[#2F4F3D] dark:text-[#A4C6B1] mt-0.5 leading-relaxed">
-                  {lang === 'te'
-                    ? 'మీ నెలవారీ కిరాణా జాబితాను సులభంగా సిద్ధం చేసుకోండి'
-                    : 'Planned with care for your kitchen & family'}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => onSelectCategory('fruits-veggies')}
-                  className="min-h-[40px] px-4 rounded-xl bg-[#0F764A] hover:bg-[#0B5D3A] text-white dark:bg-[#2EA066] dark:text-[#07160E] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-all duration-150 active:scale-[0.98] whitespace-nowrap"
-                >
-                  <span>{lang === 'te' ? 'ఇప్పుడే చూడండి' : 'Shop Now'}</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-
-                <PWAInstallButton
-                  lang={lang}
-                  apkDownloadUrl={apkDownloadUrl}
-                  apkSha256={apkSha256}
-                  onNotify={onValidationError}
-                />
-              </div>
+      {/* Friendly Welcome Section */}
+      <section className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-4 sm:p-5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 flex flex-col gap-2">
+            <div>
+              <p className="text-xs font-semibold text-[#16834A] dark:text-[#42B875]">
+                {formatMonthLabel(monthKey, lang)}
+              </p>
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#202B24] dark:text-[#F4F7F4] mt-0.5 leading-snug">
+                {lang === 'te'
+                  ? firstName
+                    ? `నమస్కారం, ${firstName}!`
+                    : 'నమస్కారం! మన కిరాణా'
+                  : firstName
+                  ? `Hello, ${firstName}!`
+                  : 'Welcome to Mana Grocery'}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#AAB7AE] mt-1 leading-relaxed">
+                {lang === 'te'
+                  ? 'మీ రోజువారీ సరుకుల జాబితా, ఎంతో సులభం.'
+                  : 'Your daily grocery list, made easy.'}
+              </p>
             </div>
 
-            <div className="w-full sm:w-40 md:w-44 h-28 sm:h-30 shrink-0 rounded-xl overflow-hidden border border-white/85 dark:border-[#2D553F] shadow-xs bg-white/70 dark:bg-[#13241B]">
-              <img
-                src="/src/assets/images/hero_fresh_basket_1796622972654.jpg"
-                alt="Fresh vegetables woven basket"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={onOpenCustomModal}
+                className="min-h-[40px] px-4 rounded-xl bg-[#FF9F43] hover:bg-[#f29132] text-[#202B24] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                <span>{lang === 'te' ? 'వస్తువు జోడించండి' : 'Add Item'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onGoToList}
+                className="min-h-[40px] px-3.5 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] dark:bg-[#121A16] dark:hover:bg-[#24342B] text-[#105C37] dark:text-[#42B875] border border-[#16834A]/20 dark:border-[#344239] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <span>{lang === 'te' ? 'నా సరుకుల జాబితా' : 'My Grocery List'}</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+
+              <PWAInstallButton
+                lang={lang}
+                apkDownloadUrl={apkDownloadUrl}
+                apkSha256={apkSha256}
+                onNotify={onValidationError}
               />
             </div>
           </div>
-        </section>
-      )}
 
-      {/* Full Search + Unified Categories + Popular + Recently Purchased */}
+          <div className="w-full sm:w-40 md:w-44 h-28 sm:h-30 shrink-0 rounded-2xl overflow-hidden border border-[#E5EAE6] dark:border-[#344239] bg-[#E8F5EC] dark:bg-[#121A16]">
+            <img
+              src="/src/assets/images/hero_fresh_basket_1796622972654.jpg"
+              alt={lang === 'te' ? 'తాజా కూరగాయల బుట్ట' : 'Fresh groceries in a woven basket'}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Three Compact Shopping Summary Cards */}
+      <section aria-label={lang === 'te' ? 'షాపింగ్ సారాంశం' : 'Shopping Summary'}>
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
+          <button
+            type="button"
+            onClick={onGoToList}
+            className="text-left rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] hover:border-[#16834A] dark:hover:border-[#42B875] p-3.5 sm:p-4 flex flex-col gap-2 transition-colors"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="w-8 h-8 rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] text-[#16834A] dark:text-[#42B875] inline-flex items-center justify-center shrink-0">
+                <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#202B24] dark:text-[#F4F7F4]">
+                {totalCount}
+              </span>
+            </div>
+            <p className="text-[11px] sm:text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] leading-tight">
+              {lang === 'te' ? 'మొత్తం వస్తువులు' : 'Total Items'}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={onGoToList}
+            className="text-left rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] hover:border-[#219653] dark:hover:border-[#42B875] p-3.5 sm:p-4 flex flex-col gap-2 transition-colors"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="w-8 h-8 rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] text-[#219653] dark:text-[#42B875] inline-flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#219653] dark:text-[#42B875]">
+                {purchasedCount}
+              </span>
+            </div>
+            <p className="text-[11px] sm:text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] leading-tight">
+              {lang === 'te' ? 'కొనుగోలు చేసినవి' : 'Purchased'}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={onGoToList}
+            className="text-left rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] hover:border-[#FF9F43] p-3.5 sm:p-4 flex flex-col gap-2 transition-colors"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="w-8 h-8 rounded-xl bg-[#FF9F43]/20 text-[#202B24] dark:text-[#FF9F43] inline-flex items-center justify-center shrink-0">
+                <Clock className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#202B24] dark:text-[#F4F7F4]">
+                {pendingCount}
+              </span>
+            </div>
+            <p className="text-[11px] sm:text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] leading-tight">
+              {lang === 'te' ? 'కొనవలసినవి' : 'Pending'}
+            </p>
+          </button>
+        </div>
+      </section>
+
+      {/* Search, Inline Grocery Categories, Popular Items & Quick Re-Add */}
       <CategoriesView
         lang={lang}
         items={items}
@@ -102,47 +178,6 @@ export function HomeView({
         onOpenCustomModal={onOpenCustomModal}
         onValidationError={onValidationError}
       />
-
-      {/* My Recent List Summary Card */}
-      {!isDrilledIn && (
-        <section className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#142018] dark:text-[#E7EFE9]">
-              {lang === 'te' ? 'నా తాజా జాబితా (My Recent List)' : 'My Recent List'}
-            </h2>
-            <button
-              type="button"
-              onClick={onGoToList}
-              className="min-h-[34px] px-2.5 rounded-xl text-xs sm:text-sm font-semibold text-[#0F764A] dark:text-[#44C783] hover:bg-[#E8F6EE] dark:hover:bg-[#183022] transition-colors"
-            >
-              {lang === 'te' ? 'అన్నీ చూడండి →' : 'View All →'}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={onGoToList}
-            className="w-full text-left rounded-2xl bg-white dark:bg-[#131F18] border border-slate-200/80 dark:border-[#23352A] hover:border-[#9AD7B4] dark:hover:border-[#34694D] p-4 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(15,118,74,0.04)] hover:shadow-[0_6px_18px_rgba(15,118,74,0.08)] hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-150"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <span className="w-11 h-11 rounded-xl bg-[#E8F6EE] dark:bg-[#193827] text-[#0F764A] dark:text-[#44C783] inline-flex items-center justify-center shrink-0">
-                <Calendar className="w-5 h-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm sm:text-base font-bold text-[#142018] dark:text-[#E7EFE9] truncate">
-                  {formatMonthLabel(monthKey, lang)}
-                </p>
-                <p className="text-xs text-[#526658] dark:text-[#96AB9C] mt-0.5 tabular-nums truncate">
-                  {lang === 'te'
-                    ? `₹${totalSpend.toLocaleString('en-IN')} అంచనా · ${items.length} సరుకులు (${pendingCount} కొనాల్సినవి)`
-                    : `₹${totalSpend.toLocaleString('en-IN')} Est. · ${items.length} Items (${pendingCount} Pending)`}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-[#526658] dark:text-[#96AB9C] shrink-0" aria-hidden="true" />
-          </button>
-        </section>
-      )}
     </div>
   );
 }

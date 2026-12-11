@@ -24,11 +24,12 @@ const PAGE_W = 1240;
 const PAGE_H = 1754;
 const MARGIN_X = 72;
 const CONTENT_W = PAGE_W - MARGIN_X * 2;
-const HEADER_GREEN = '#146c43';
-const LIGHT_GREEN_BG = '#ecfdf3';
-const BORDER_COLOR = '#d8e3da';
-const TEXT_DARK = '#142018';
-const TEXT_MUTED = '#4f6356';
+const HEADER_GREEN = '#16834A';
+const DARK_GREEN = '#105C37';
+const LIGHT_GREEN_BG = '#E8F5EC';
+const BORDER_COLOR = '#E5EAE6';
+const TEXT_DARK = '#202B24';
+const TEXT_MUTED = '#5E6B63';
 
 function createPageCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
@@ -167,7 +168,7 @@ export async function generateGroceryPdf({
   // --- Page 1 Header ---
   drawBrandLogo(ctx, MARGIN_X, 56);
 
-  ctx.fillStyle = HEADER_GREEN;
+  ctx.fillStyle = DARK_GREEN;
   ctx.font = '700 32px "Plus Jakarta Sans", "Noto Sans Telugu", sans-serif';
   ctx.textBaseline = 'top';
   ctx.fillText('Mana Grocery — మన సరుకుల జాబితా', MARGIN_X + 72, 54);
@@ -198,7 +199,7 @@ export async function generateGroceryPdf({
   // --- Budget & Summary Strip ---
   const summaryY = 142;
   drawRoundedRect(ctx, MARGIN_X, summaryY, CONTENT_W, 108, 12);
-  ctx.fillStyle = '#f5faf6';
+  ctx.fillStyle = '#F7F9F7';
   ctx.fill();
   ctx.strokeStyle = BORDER_COLOR;
   ctx.lineWidth = 1.5;
@@ -346,11 +347,11 @@ export async function generateGroceryPdf({
 
       // Status column
       if (mode === 'status') {
-        ctx.fillStyle = item.purchased ? HEADER_GREEN : '#8a5a00';
+        ctx.fillStyle = item.purchased ? '#219653' : '#9A5B13';
         ctx.font = '700 17px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(item.purchased ? 'Done' : 'Pending', MARGIN_X + 1015, y + 34);
+        ctx.fillText(item.purchased ? 'Purchased' : 'Pending', MARGIN_X + 1008, y + 34);
       } else {
-        ctx.strokeStyle = '#b9c9be';
+        ctx.strokeStyle = '#78847C';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(MARGIN_X + 1022, y + 24, 20, 20);
       }
