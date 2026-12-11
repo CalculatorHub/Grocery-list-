@@ -37,6 +37,7 @@ export function CategoryVisual({
           src={imageUrl}
           alt={alt}
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"

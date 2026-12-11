@@ -20,6 +20,7 @@ import {
   SharedListDoc,
   SharedListMemberDoc,
 } from '../types/grocery';
+import { appLogger } from '../utils/logger';
 
 function generateToken(length = 16): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
@@ -36,6 +37,19 @@ function generateToken(length = 16): string {
 
 function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120) || generateToken(12);
+}
+
+function sortSharedItems(list: GroceryItem[]): GroceryItem[] {
+  return [...list].sort((a, b) => {
+    const timeA = a.createdAt || '';
+    const timeB = b.createdAt || '';
+    if (timeA !== timeB) {
+      return timeB.localeCompare(timeA);
+    }
+    const nameCompare = (a.en || a.te || '').localeCompare(b.en || b.te || '');
+    if (nameCompare !== 0) return nameCompare;
+    return a.id.localeCompare(b.id);
+  });
 }
 
 export async function createLiveSharedList(params: {
@@ -90,7 +104,7 @@ export async function createLiveSharedList(params: {
     handleFirestoreError(error, OperationType.CREATE, memberPath);
   }
 
-  // Write existing items in chunks <= 400
+  // Write existing items in chunks <= 200
   const itemsToSync = params.items.slice(0, 200);
   if (itemsToSync.length > 0) {
     const batch = writeBatch(db);
@@ -129,6 +143,9 @@ export async function joinSharedListByInvite(
 
   const cleanListId = sanitizeId(listId);
   const cleanCode = inviteCode.trim().slice(0, 64);
+  if (!cleanCode) {
+    throw new Error('Invalid invite code');
+  }
   const displayName = (user.displayName || user.email || 'Family Member').slice(0, 80);
 
   // Check if user already has a member record (e.g. owner or existing editor)
@@ -172,14 +189,15 @@ export async function joinSharedListByInvite(
   const bookmarkPath = `users/${user.uid}/joinedLists/${cleanListId}`;
   try {
     const bookmarkRef = doc(db, 'users', user.uid, 'joinedLists', cleanListId);
-    const existingBookmark = await getDoc(bookmarkRef);
-    if (!existingBookmark.exists()) {
-      await setDoc(bookmarkRef, {
+    await setDoc(
+      bookmarkRef,
+      {
         listId: cleanListId,
         title: title.slice(0, 120),
         joinedAt: serverTimestamp(),
-      });
-    }
+      },
+      { merge: true }
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, bookmarkPath);
   }
@@ -281,10 +299,12 @@ export function subscribeToSharedList(
           price: Number(data.price) || 0,
           purchased: Boolean(data.purchased),
           cat: String(data.cat || 'General'),
+          createdAt:
+            data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : undefined,
           updatedByName: typeof data.updatedByName === 'string' ? data.updatedByName : undefined,
         });
       });
-      onItems(next);
+      onItems(sortSharedItems(next));
     },
     (error) => {
       try {
@@ -322,7 +342,7 @@ export function subscribeToSharedMembers(
       onMembers(list);
     },
     (error) => {
-      console.warn('Members listener error:', error);
+      appLogger.warn('SharedList', 'Unable to listen to shared list members', { error });
     }
   );
 }
@@ -336,13 +356,22 @@ export async function updateSharedItemFields(
   if (!user) throw new Error('Authentication required');
   const displayName = (user.displayName || user.email || 'Member').slice(0, 80);
   const path = `sharedLists/${listId}/items/${itemId}`;
+  const sanitizedPayload: Record<string, unknown> = {
+    updatedByUid: user.uid,
+    updatedByName: displayName,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof fields.te === 'string') sanitizedPayload.te = fields.te.slice(0, 120);
+  if (typeof fields.en === 'string') sanitizedPayload.en = fields.en.slice(0, 120);
+  if (typeof fields.qty === 'string') sanitizedPayload.qty = fields.qty.slice(0, 40) || '1 kg';
+  if (typeof fields.price === 'number') {
+    sanitizedPayload.price = Math.max(0, Math.min(10000000, Number(fields.price) || 0));
+  }
+  if (typeof fields.purchased === 'boolean') sanitizedPayload.purchased = fields.purchased;
+  if (typeof fields.cat === 'string') sanitizedPayload.cat = fields.cat.slice(0, 80) || 'General';
+
   try {
-    await updateDoc(doc(db, 'sharedLists', listId, 'items', itemId), {
-      ...fields,
-      updatedByUid: user.uid,
-      updatedByName: displayName,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'sharedLists', listId, 'items', itemId), sanitizedPayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -376,6 +405,7 @@ export async function addSharedItem(
 }
 
 export async function deleteSharedItem(listId: string, itemId: string): Promise<void> {
+  if (!auth.currentUser) throw new Error('Authentication required');
   const path = `sharedLists/${listId}/items/${itemId}`;
   try {
     await deleteDoc(doc(db, 'sharedLists', listId, 'items', itemId));
@@ -393,6 +423,7 @@ export async function updateSharedListSettings(
     expiresInDays?: number | null;
   }
 ): Promise<void> {
+  if (!auth.currentUser) throw new Error('Authentication required');
   const path = `sharedLists/${listId}`;
   const payload: Record<string, unknown> = {
     updatedAt: serverTimestamp(),
@@ -419,6 +450,7 @@ export async function updateSharedListSettings(
 }
 
 export async function removeSharedMember(listId: string, memberUid: string): Promise<void> {
+  if (!auth.currentUser) throw new Error('Authentication required');
   const path = `sharedLists/${listId}/members/${memberUid}`;
   try {
     await deleteDoc(doc(db, 'sharedLists', listId, 'members', memberUid));

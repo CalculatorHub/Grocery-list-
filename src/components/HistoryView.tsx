@@ -3,6 +3,7 @@ import { ArrowRight, Calendar, CheckCircle2, History as HistoryIcon, Plus, Shopp
 import { fetchAllUserCloudLists } from '../services/apiClient';
 import { UserAccountProfile } from '../types/appSecurity';
 import { GroceryItem, LanguageCode } from '../types/grocery';
+import { appLogger } from '../utils/logger';
 import {
   formatMonthLabel,
   listLocalMonthSummaries,
@@ -54,8 +55,10 @@ export function HistoryView({
           });
         }
       })
-      .catch(() => {
-        // Offline fallback uses local month summaries
+      .catch((err) => {
+        appLogger.warn('History', 'Cloud history fetch failed, using local summaries', {
+          error: err,
+        });
       })
       .finally(() => {
         if (!cancelled) setLoadingCloud(false);
@@ -141,7 +144,7 @@ export function HistoryView({
             role="tab"
             aria-selected={section === 'lists'}
             onClick={() => setSection('lists')}
-            className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+            className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors ${
               section === 'lists'
                 ? 'bg-white dark:bg-[#1D2922] text-[#16834A] dark:text-[#42B875] border border-[#E5EAE6] dark:border-[#344239]'
                 : 'text-[#5E6B63] dark:text-[#AAB7AE]'
@@ -154,7 +157,7 @@ export function HistoryView({
             role="tab"
             aria-selected={section === 'purchased'}
             onClick={() => setSection('purchased')}
-            className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+            className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors ${
               section === 'purchased'
                 ? 'bg-white dark:bg-[#1D2922] text-[#16834A] dark:text-[#42B875] border border-[#E5EAE6] dark:border-[#344239]'
                 : 'text-[#5E6B63] dark:text-[#AAB7AE]'
@@ -241,7 +244,7 @@ export function HistoryView({
                 <button
                   type="button"
                   onClick={() => onOpenMonthInList(m.monthKey)}
-                  className="min-h-[40px] px-4 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] dark:bg-[#121A16] dark:hover:bg-[#24342B] text-[#105C37] dark:text-[#42B875] text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] dark:bg-[#121A16] dark:hover:bg-[#24342B] text-[#105C37] dark:text-[#42B875] text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start"
                 >
                   <span>{lang === 'te' ? 'నా సరుకుల జాబితాలో తెరువు' : 'Open in My List'}</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -294,10 +297,10 @@ export function HistoryView({
                     className="py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-[#202B24] dark:text-[#F4F7F4] truncate">
+                      <p className="font-semibold text-[#202B24] dark:text-[#F4F7F4] break-words leading-snug">
                         {lang === 'te' ? item.te || item.en : item.en || item.te}
                       </p>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#AAB7AE] tabular-nums">
+                      <p className="text-xs text-[#5E6B63] dark:text-[#AAB7AE] tabular-nums break-words mt-0.5">
                         {item.qty}
                         {item.price > 0 ? ` · ₹${item.price.toLocaleString('en-IN')}` : ''}
                       </p>
@@ -308,7 +311,7 @@ export function HistoryView({
                       onClick={() =>
                         onReAddItem(item.te, item.en, item.qty, item.price || 0, item.cat)
                       }
-                      className="min-h-[34px] px-3 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] dark:bg-[#121A16] dark:hover:bg-[#24342B] text-[#105C37] dark:text-[#42B875] text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] dark:bg-[#121A16] dark:hover:bg-[#24342B] text-[#105C37] dark:text-[#42B875] text-xs font-semibold inline-flex items-center gap-1 shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{lang === 'te' ? 'మళ్లీ జోడించు' : 'Re-add'}</span>

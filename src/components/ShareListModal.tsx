@@ -30,6 +30,7 @@ import {
   formatShareableGroceryText,
 } from '../utils/shareFormatters';
 import { recordUserActivity } from '../services/apiClient';
+import { appLogger } from '../utils/logger';
 import { formatMonthLabel, parseImportedGroceryText } from '../utils/storage';
 
 interface ShareListModalProps {
@@ -126,7 +127,7 @@ export function ShareListModal({
           : `Downloaded ${result.fileName}`
       );
     } catch (error) {
-      console.error('PDF generation failed:', error);
+      appLogger.error('ShareListModal', 'PDF generation failed', { error });
       onNotify(lang === 'te' ? 'PDF రూపొందించలేకపోయాము' : 'Failed to generate PDF');
     } finally {
       setIsGeneratingPdf(null);
@@ -449,10 +450,21 @@ export function ShareListModal({
 
         {tab === 'live' && (
           <div className="flex flex-col gap-4">
-            <div className="rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-3.5 text-xs text-[#5E6B63] dark:text-[#AAB7AE] leading-relaxed">
-              {lang === 'te'
-                ? 'ఇతర కుటుంబ సభ్యుల ఫోన్లతో రియల్-టైమ్‌లో జాబితాను సింక్ చేయడానికి లైవ్ ఫ్యామిలీ లిస్ట్ ఉపయోగించండి.'
-                : 'Share a real-time family checklist link so family members can collaborate live on updates.'}
+            <div className="rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-3.5 text-xs text-[#5E6B63] dark:text-[#AAB7AE] leading-relaxed space-y-1">
+              <p>
+                {lang === 'te'
+                  ? 'ఇతర కుటుంబ సభ్యుల ఫోన్లతో రియల్-టైమ్‌లో జాబితాను సింక్ చేయడానికి లైవ్ ఫ్యామిలీ లిస్ట్ ఉపయోగించండి.'
+                  : 'Share a real-time family checklist link so family members can collaborate live on updates.'}
+              </p>
+              <p className="font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+                {lang === 'te'
+                  ? `ప్రస్తుత జాబితా: ${items.length} వస్తువులు · అంచనా మొత్తం ₹${items
+                      .reduce((s, i) => s + (Number(i.price) || 0), 0)
+                      .toLocaleString('en-IN')}`
+                  : `Current snapshot: ${items.length} item(s) · Est. ₹${items
+                      .reduce((s, i) => s + (Number(i.price) || 0), 0)
+                      .toLocaleString('en-IN')}`}
+              </p>
             </div>
 
             {!user ? (
@@ -535,7 +547,7 @@ export function ShareListModal({
                         <p className="text-xs font-semibold text-[#16834A] dark:text-[#42B875]">
                           {isOwner ? 'Owner Access' : 'Family Editor Access'}
                         </p>
-                        <p className="text-sm font-bold text-[#202B24] dark:text-[#F4F7F4] truncate">
+                        <p className="text-sm font-bold text-[#202B24] dark:text-[#F4F7F4] break-words">
                           {activeSharedList.title}
                         </p>
                       </div>

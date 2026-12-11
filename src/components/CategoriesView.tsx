@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { Check, Plus, Search, X } from 'lucide-react';
 import { CATALOG, getQuantityOptions } from '../data/catalog';
 import { CatalogCategory, GroceryItem, LanguageCode } from '../types/grocery';
@@ -42,6 +42,13 @@ const ITEM_SPECIFIC_VISUALS: Record<
   },
 };
 
+const CATALOG_BY_ID_MAP = new Map<string, CatalogCategory>(
+  CATALOG.map((cat) => [cat.id, cat])
+);
+const CATALOG_BY_EN_MAP = new Map<string, CatalogCategory>(
+  CATALOG.map((cat) => [cat.en.toLocaleLowerCase(), cat])
+);
+
 function getItemVisual(category: CatalogCategory, itemEn: string) {
   const custom = ITEM_SPECIFIC_VISUALS[itemEn];
   if (custom) {
@@ -57,6 +64,132 @@ function getItemVisual(category: CatalogCategory, itemEn: string) {
     alt: category.imageAlt,
   };
 }
+
+interface CatalogProductRowProps {
+  category: CatalogCategory;
+  item: CatalogCategory['items'][number];
+  prefix: string;
+  lang: LanguageCode;
+  existingQty?: string;
+  selectedQty?: string;
+  onQtyChange: (itemKey: string, value: string) => void;
+  onAddItem: (te: string, en: string, qty: string, price: number, category: string) => boolean;
+  onClearQty: (itemKey: string) => void;
+  onValidationError: (message: string) => void;
+}
+
+const CatalogProductRow = memo(function CatalogProductRow({
+  category,
+  item,
+  prefix,
+  lang,
+  existingQty,
+  selectedQty,
+  onQtyChange,
+  onAddItem,
+  onClearQty,
+  onValidationError,
+}: CatalogProductRowProps) {
+  const itemKey = `${category.id}::${item.en}`;
+  const currentQty = selectedQty ?? item.defaultQty;
+  const options = getQuantityOptions(category.unitType, item.defaultQty);
+  const selectId = `${prefix}-qty-${category.id}-${item.en.replace(/[^a-zA-Z0-9]/g, '-')}`;
+  const visual = getItemVisual(category, item.en);
+
+  return (
+    <div className="group rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 hover:border-[#16834A]/50 dark:hover:border-[#42B875]/60 transition-colors">
+      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+        <div className="w-12 h-12 shrink-0">
+          <CategoryVisual
+            categoryId={category.id}
+            imageUrl={visual.imageUrl}
+            itemVisualId={visual.itemVisualId}
+            alt={visual.alt}
+            lang={lang}
+            className="rounded-xl"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm sm:text-[15px] font-semibold text-[#202B24] dark:text-[#F4F7F4] leading-snug break-words">
+            {lang === 'te' ? item.te : item.en}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5E6B63] dark:text-[#AAB7AE] mt-0.5">
+            <span className="break-words">{lang === 'te' ? item.en : item.te}</span>
+            {item.estPrice ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono font-semibold text-[#16834A] dark:text-[#42B875] tabular-nums shrink-0">
+                  ₹{item.estPrice}
+                </span>
+              </>
+            ) : null}
+            {existingQty && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-[#219653] dark:text-[#42B875] font-semibold shrink-0 inline-flex items-center gap-0.5">
+                  <Check className="w-3 h-3" aria-hidden="true" />
+                  {existingQty}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-end sm:justify-start gap-2 shrink-0 pl-[60px] sm:pl-0">
+        <select
+          id={selectId}
+          aria-label={lang === 'te' ? `${item.te} పరిమాణం` : `Quantity for ${item.en}`}
+          value={currentQty}
+          onChange={(e) => onQtyChange(itemKey, e.target.value)}
+          className="min-h-[44px] flex-1 sm:flex-initial sm:max-w-[110px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] font-mono text-xs font-medium px-2.5 text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+        >
+          {options.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (!currentQty) {
+              onValidationError(
+                lang === 'te' ? 'పరిమాణం ఎంచుకోండి' : 'Please select a quantity.'
+              );
+              document.getElementById(selectId)?.focus();
+              return;
+            }
+            const ok = onAddItem(
+              item.te,
+              item.en,
+              currentQty,
+              item.estPrice || 0,
+              category.en
+            );
+            if (ok) {
+              onClearQty(itemKey);
+            }
+          }}
+          className={`min-h-[44px] px-3.5 rounded-xl font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] ${
+            existingQty
+              ? 'bg-[#E8F5EC] text-[#105C37] border border-[#16834A]/25 hover:bg-[#d8eedf] dark:bg-[#121A16] dark:text-[#42B875] dark:border-[#344239]'
+              : 'bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12]'
+          }`}
+        >
+          {existingQty
+            ? lang === 'te'
+              ? 'మార్చు'
+              : 'Update'
+            : lang === 'te'
+            ? '+ జోడించు'
+            : '+ Add'}
+        </button>
+      </div>
+    </div>
+  );
+});
 
 interface CategoriesViewProps {
   lang: LanguageCode;
@@ -95,7 +228,7 @@ export function CategoriesView({
   }, [items]);
 
   const activeCategory: CatalogCategory | undefined = useMemo(
-    () => CATALOG.find((c) => c.id === selectedCategoryId),
+    () => (selectedCategoryId ? CATALOG_BY_ID_MAP.get(selectedCategoryId) : undefined),
     [selectedCategoryId]
   );
 
@@ -132,7 +265,7 @@ export function CategoriesView({
     ];
     const resolved: Array<{ category: CatalogCategory; item: CatalogCategory['items'][number] }> = [];
     for (const pick of picks) {
-      const cat = CATALOG.find((c) => c.id === pick.catId);
+      const cat = CATALOG_BY_ID_MAP.get(pick.catId);
       const found = cat?.items.find((i) => i.en === pick.en);
       if (cat && found) {
         resolved.push({ category: cat, item: found });
@@ -156,131 +289,23 @@ export function CategoriesView({
       'beverages',
       'kitchen-must-haves',
     ];
-    const priorityCats = priorityIds
-      .map((id) => CATALOG.find((c) => c.id === id))
+    return priorityIds
+      .map((id) => CATALOG_BY_ID_MAP.get(id))
       .filter((c): c is CatalogCategory => Boolean(c));
-    return priorityCats;
   }, [showAllCategories]);
 
-  const handleQtyChange = (itemKey: string, value: string) => {
+  const handleQtyChange = useCallback((itemKey: string, value: string) => {
     setSelectedQuantities((prev) => ({ ...prev, [itemKey]: value }));
-  };
+  }, []);
 
-  const renderProductRow = (
-    category: CatalogCategory,
-    item: CatalogCategory['items'][number],
-    prefix: string
-  ) => {
-    const itemKey = `${category.id}::${item.en}`;
-    const existingItem = activeListMap.get(`${category.en}::${item.en.toLocaleLowerCase()}`);
-    const currentQty = selectedQuantities[itemKey] ?? item.defaultQty;
-    const options = getQuantityOptions(category.unitType, item.defaultQty);
-    const selectId = `${prefix}-qty-${category.id}-${item.en.replace(/[^a-zA-Z0-9]/g, '-')}`;
-    const visual = getItemVisual(category, item.en);
-
-    return (
-      <div
-        key={`${prefix}-${itemKey}`}
-        className="group rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-3.5 flex items-center justify-between gap-3 hover:border-[#16834A]/50 dark:hover:border-[#42B875]/60 transition-colors"
-      >
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <div className="w-12 h-12 shrink-0">
-            <CategoryVisual
-              categoryId={category.id}
-              imageUrl={visual.imageUrl}
-              itemVisualId={visual.itemVisualId}
-              alt={visual.alt}
-              lang={lang}
-              className="rounded-xl"
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm sm:text-[15px] font-semibold text-[#202B24] dark:text-[#F4F7F4] leading-snug truncate">
-              {lang === 'te' ? item.te : item.en}
-            </p>
-            <div className="flex items-center gap-1.5 text-xs text-[#5E6B63] dark:text-[#AAB7AE] mt-0.5 truncate">
-              <span className="truncate">{lang === 'te' ? item.en : item.te}</span>
-              {item.estPrice ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono font-semibold text-[#16834A] dark:text-[#42B875] tabular-nums shrink-0">
-                    ₹{item.estPrice}
-                  </span>
-                </>
-              ) : null}
-              {existingItem && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono text-[#219653] dark:text-[#42B875] font-semibold shrink-0 inline-flex items-center gap-0.5">
-                    <Check className="w-3 h-3" aria-hidden="true" />
-                    {existingItem.qty}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <select
-            id={selectId}
-            aria-label={
-              lang === 'te' ? `${item.te} పరిమాణం` : `Quantity for ${item.en}`
-            }
-            value={currentQty}
-            onChange={(e) => handleQtyChange(itemKey, e.target.value)}
-            className="min-h-[40px] max-w-[106px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] font-mono text-xs font-medium px-2.5 text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
-          >
-            {options.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (!currentQty) {
-                onValidationError(
-                  lang === 'te' ? 'పరిమాణం ఎంచుకోండి' : 'Please select a quantity.'
-                );
-                document.getElementById(selectId)?.focus();
-                return;
-              }
-              const ok = onAddItem(
-                item.te,
-                item.en,
-                currentQty,
-                item.estPrice || 0,
-                category.en
-              );
-              if (ok) {
-                setSelectedQuantities((prev) => {
-                  const next = { ...prev };
-                  delete next[itemKey];
-                  return next;
-                });
-              }
-            }}
-            className={`min-h-[40px] px-3.5 rounded-xl font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] ${
-              existingItem
-                ? 'bg-[#E8F5EC] text-[#105C37] border border-[#16834A]/25 hover:bg-[#d8eedf] dark:bg-[#121A16] dark:text-[#42B875] dark:border-[#344239]'
-                : 'bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12]'
-            }`}
-          >
-            {existingItem
-              ? lang === 'te'
-                ? 'మార్చు'
-                : 'Update'
-              : lang === 'te'
-              ? '+ జోడించు'
-              : '+ Add'}
-          </button>
-        </div>
-      </div>
-    );
-  };
+  const handleClearQty = useCallback((itemKey: string) => {
+    setSelectedQuantities((prev) => {
+      if (!(itemKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[itemKey];
+      return next;
+    });
+  }, []);
 
   return (
     <div className="flex flex-col gap-5">
@@ -341,7 +366,27 @@ export function CategoriesView({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {searchResults.map(({ category, item }) => renderProductRow(category, item, 'search'))}
+              {searchResults.map(({ category, item }) => {
+                const itemKey = `${category.id}::${item.en}`;
+                const existingItem = activeListMap.get(
+                  `${category.en}::${item.en.toLocaleLowerCase()}`
+                );
+                return (
+                  <CatalogProductRow
+                    key={`search-${itemKey}`}
+                    category={category}
+                    item={item}
+                    prefix="search"
+                    lang={lang}
+                    existingQty={existingItem?.qty}
+                    selectedQty={selectedQuantities[itemKey]}
+                    onQtyChange={handleQtyChange}
+                    onAddItem={onAddItem}
+                    onClearQty={handleClearQty}
+                    onValidationError={onValidationError}
+                  />
+                );
+              })}
             </div>
           )}
         </section>
@@ -451,7 +496,7 @@ export function CategoriesView({
                     />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-base sm:text-lg font-bold text-[#202B24] dark:text-[#F4F7F4] truncate">
+                    <h3 className="text-base sm:text-lg font-bold text-[#202B24] dark:text-[#F4F7F4] break-words leading-snug">
                       {lang === 'te' ? activeCategory.te : activeCategory.en}
                     </h3>
                     <p className="text-xs text-[#5E6B63] dark:text-[#AAB7AE] tabular-nums">
@@ -465,7 +510,7 @@ export function CategoriesView({
                   <button
                     type="button"
                     onClick={onOpenCustomModal}
-                    className="min-h-[38px] px-3 rounded-xl bg-[#FF9F43] hover:bg-[#f29132] text-[#202B24] text-xs font-bold inline-flex items-center gap-1"
+                    className="min-h-[42px] px-3 rounded-xl bg-[#FF9F43] hover:bg-[#f29132] text-[#202B24] text-xs font-bold inline-flex items-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{lang === 'te' ? 'జోడించు' : 'Custom'}</span>
@@ -474,7 +519,7 @@ export function CategoriesView({
                     type="button"
                     onClick={() => onSelectCategory(null)}
                     aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close category'}
-                    className="min-w-[38px] min-h-[38px] rounded-xl bg-white dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-[#5E6B63] dark:text-[#AAB7AE] inline-flex items-center justify-center hover:text-[#202B24]"
+                    className="min-w-[42px] min-h-[42px] rounded-xl bg-white dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-[#5E6B63] dark:text-[#AAB7AE] inline-flex items-center justify-center hover:text-[#202B24]"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -482,9 +527,27 @@ export function CategoriesView({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {activeCategory.items.map((item) =>
-                  renderProductRow(activeCategory, item, 'inline-cat')
-                )}
+                {activeCategory.items.map((item) => {
+                  const itemKey = `${activeCategory.id}::${item.en}`;
+                  const existingItem = activeListMap.get(
+                    `${activeCategory.en}::${item.en.toLocaleLowerCase()}`
+                  );
+                  return (
+                    <CatalogProductRow
+                      key={`inline-cat-${itemKey}`}
+                      category={activeCategory}
+                      item={item}
+                      prefix="inline-cat"
+                      lang={lang}
+                      existingQty={existingItem?.qty}
+                      selectedQty={selectedQuantities[itemKey]}
+                      onQtyChange={handleQtyChange}
+                      onAddItem={onAddItem}
+                      onClearQty={handleClearQty}
+                      onValidationError={onValidationError}
+                    />
+                  );
+                })}
               </div>
             </section>
           )}
@@ -515,7 +578,7 @@ export function CategoriesView({
                 return (
                   <div
                     key={`pop-${category.id}-${item.en}`}
-                    className="group snap-start w-[148px] sm:w-[164px] shrink-0 rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-2.5 flex flex-col gap-2 hover:border-[#16834A]/50 dark:hover:border-[#42B875]/60 transition-colors"
+                    className="group snap-start w-[162px] sm:w-[172px] shrink-0 rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-2.5 flex flex-col gap-2 hover:border-[#16834A]/50 dark:hover:border-[#42B875]/60 transition-colors"
                   >
                     <button
                       type="button"
@@ -533,10 +596,10 @@ export function CategoriesView({
                     </button>
                     <div className="min-w-0 flex-1 flex flex-col justify-between gap-1.5 px-0.5">
                       <div>
-                        <p className="text-xs sm:text-[13px] font-semibold text-[#202B24] dark:text-[#F4F7F4] truncate">
+                        <p className="text-xs sm:text-[13px] font-semibold text-[#202B24] dark:text-[#F4F7F4] leading-snug line-clamp-2 break-words min-h-[2.25rem]">
                           {lang === 'te' ? item.te : item.en}
                         </p>
-                        <p className="text-[11px] text-[#5E6B63] dark:text-[#AAB7AE] truncate mt-0.5">
+                        <p className="text-[11px] text-[#5E6B63] dark:text-[#AAB7AE] break-words mt-0.5">
                           {item.defaultQty}
                         </p>
                       </div>
@@ -560,7 +623,7 @@ export function CategoriesView({
                               category.en
                             )
                           }
-                          className={`w-9 h-9 rounded-xl inline-flex items-center justify-center transition-colors active:scale-95 ${
+                          className={`min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center transition-colors active:scale-95 ${
                             existing
                               ? 'bg-[#E8F5EC] text-[#105C37] border border-[#16834A]/25 dark:bg-[#121A16] dark:text-[#42B875]'
                               : 'bg-[#16834A] text-white hover:bg-[#105C37] dark:bg-[#42B875] dark:text-[#0C1B12]'
@@ -595,9 +658,7 @@ export function CategoriesView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                 {recentlyPurchasedItems.map((item) => {
-                  const matchedCat = CATALOG.find(
-                    (c) => c.en.toLocaleLowerCase() === item.cat.toLocaleLowerCase()
-                  );
+                  const matchedCat = CATALOG_BY_EN_MAP.get(item.cat.toLocaleLowerCase());
                   const visual = matchedCat
                     ? getItemVisual(matchedCat, item.en)
                     : { imageUrl: undefined, itemVisualId: undefined, alt: item.en || item.te };
@@ -606,7 +667,7 @@ export function CategoriesView({
                       key={`recent-${item.id}`}
                       className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-3 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div className="w-10 h-10 shrink-0">
                           <CategoryVisual
                             categoryId={matchedCat?.id || 'fruits-veggies'}
@@ -617,11 +678,11 @@ export function CategoriesView({
                             className="rounded-xl"
                           />
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4] truncate">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4] break-words leading-snug">
                             {lang === 'te' ? item.te || item.en : item.en || item.te}
                           </p>
-                          <p className="text-[11px] text-[#5E6B63] dark:text-[#AAB7AE] tabular-nums truncate">
+                          <p className="text-[11px] text-[#5E6B63] dark:text-[#AAB7AE] tabular-nums break-words mt-0.5">
                             {item.qty}
                             {item.price > 0 ? ` · ₹${item.price}` : ''}
                           </p>
@@ -632,7 +693,7 @@ export function CategoriesView({
                         onClick={() =>
                           onAddItem(item.te, item.en, item.qty, item.price || 0, item.cat)
                         }
-                        className="min-h-[36px] px-3 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] text-[#105C37] dark:bg-[#121A16] dark:text-[#42B875] text-xs font-semibold shrink-0 transition-colors active:scale-95"
+                        className="min-h-[44px] px-3.5 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] text-[#105C37] dark:bg-[#121A16] dark:text-[#42B875] text-xs font-semibold shrink-0 transition-colors active:scale-95"
                       >
                         {lang === 'te' ? '+ మళ్లీ' : '+ Re-add'}
                       </button>

@@ -12,6 +12,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { AppFooter } from './components/AppFooter';
 import { CustomItemModal } from './components/CustomItemModal';
 import { HistoryView } from './components/HistoryView';
 import { HomeView } from './components/HomeView';
@@ -72,6 +73,7 @@ import {
   SharedListMemberDoc,
 } from './types/grocery';
 import { generateGroceryPdf, triggerBlobDownload } from './utils/pdfExport';
+import { appLogger } from './utils/logger';
 import { buildWhatsAppShareUrl, formatShareableGroceryText } from './utils/shareFormatters';
 import {
   clearTemporaryUserCaches,
@@ -162,6 +164,7 @@ export default function App() {
   const loggedOutLockRef = useRef<boolean>(false);
   const lastHeartbeatRef = useRef<number>(0);
   const sessionValidationInFlightRef = useRef<Promise<void> | null>(null);
+  const versionCheckInFlightRef = useRef<Promise<void> | null>(null);
   const upgradedFromVersionRef = useRef<string | null>(null);
   const didCheckStartupUpgradeRef = useRef<boolean>(false);
 
@@ -236,6 +239,11 @@ export default function App() {
     }
   );
   const [isBusySync, setIsBusySync] = useState<boolean>(false);
+  const [isSyncingSharedList, setIsSyncingSharedList] = useState<boolean>(false);
+  const [sharedListNotice, setSharedListNotice] = useState<{
+    type: 'error' | 'info';
+    message: string;
+  } | null>(null);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -283,54 +291,66 @@ export default function App() {
   }, []);
 
   const handleCheckUpdatesNow = useCallback(async () => {
-    setVersionCheckStatus('checking');
-    setVersionCheckError(null);
-    try {
-      if ('serviceWorker' in navigator) {
-        const reg = swRegistrationRef.current || (await navigator.serviceWorker.getRegistration());
-        void reg?.update().catch(() => {});
-      }
-
-      const info = await checkApplicationVersion(CLIENT_APP_VERSION);
-      setVersionInfo(info);
-      setVersionCheckStatus(info.updateAvailable ? 'update_available' : 'up_to_date');
-
-      // Dispatch push notifications for new version / mandatory / announcements
-      if (info.isMandatory) {
-        const key = `mandatory:${info.latestVersion}`;
-        if (!hasAlreadyNotified(key)) {
-          markEventNotified(key);
-          void dispatchAppNotification(
-            `Security Update Required (v${info.latestVersion})`,
-            info.mandatoryReason || 'Please update Mana Grocery immediately.'
-          );
-        }
-      } else if (info.updateAvailable && notificationPrefs.updates) {
-        const key = `optional:${info.latestVersion}`;
-        if (!hasAlreadyNotified(key)) {
-          markEventNotified(key);
-          void dispatchAppNotification(
-            `New Mana Grocery Update (v${info.latestVersion})`,
-            info.releaseNotesEn || 'Tap to update for new features and security fixes.'
-          );
-        }
-      }
-
-      if (info.announcementTitle && info.announcementBody && notificationPrefs.announcements) {
-        const key = `announce:${info.announcementTitle}:${info.publishedAt}`;
-        if (!hasAlreadyNotified(key)) {
-          markEventNotified(key);
-          void dispatchAppNotification(info.announcementTitle, info.announcementBody);
-        }
-      }
-    } catch (err) {
-      setVersionCheckStatus('error');
-      setVersionCheckError(
-        err instanceof Error && err.message
-          ? err.message
-          : 'Update check failed. Please try again.'
-      );
+    if (versionCheckInFlightRef.current) {
+      return versionCheckInFlightRef.current;
     }
+
+    const run = (async () => {
+      setVersionCheckStatus('checking');
+      setVersionCheckError(null);
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = swRegistrationRef.current || (await navigator.serviceWorker.getRegistration());
+          void reg?.update().catch(() => {});
+        }
+
+        const info = await checkApplicationVersion(CLIENT_APP_VERSION);
+        setVersionInfo(info);
+        setVersionCheckStatus(info.updateAvailable ? 'update_available' : 'up_to_date');
+
+        // Dispatch push notifications for new version / mandatory / announcements
+        if (info.isMandatory) {
+          const key = `mandatory:${info.latestVersion}`;
+          if (!hasAlreadyNotified(key)) {
+            markEventNotified(key);
+            void dispatchAppNotification(
+              `Security Update Required (v${info.latestVersion})`,
+              info.mandatoryReason || 'Please update Mana Grocery immediately.'
+            );
+          }
+        } else if (info.updateAvailable && notificationPrefs.updates) {
+          const key = `optional:${info.latestVersion}`;
+          if (!hasAlreadyNotified(key)) {
+            markEventNotified(key);
+            void dispatchAppNotification(
+              `New Mana Grocery Update (v${info.latestVersion})`,
+              info.releaseNotesEn || 'Tap to update for new features and security fixes.'
+            );
+          }
+        }
+
+        if (info.announcementTitle && info.announcementBody && notificationPrefs.announcements) {
+          const key = `announce:${info.announcementTitle}:${info.publishedAt}`;
+          if (!hasAlreadyNotified(key)) {
+            markEventNotified(key);
+            void dispatchAppNotification(info.announcementTitle, info.announcementBody);
+          }
+        }
+      } catch (err) {
+        setVersionCheckStatus('error');
+        setVersionCheckError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Update check failed. Please try again.'
+        );
+        appLogger.warn('Updates', 'Version check request failed', { error: err });
+      } finally {
+        versionCheckInFlightRef.current = null;
+      }
+    })();
+
+    versionCheckInFlightRef.current = run;
+    return run;
   }, [notificationPrefs.announcements, notificationPrefs.updates]);
 
   const validateUserSession = useCallback(
@@ -616,6 +636,8 @@ export default function App() {
       try {
         if (pendingInvite) {
           setIsBusySync(true);
+          setIsSyncingSharedList(true);
+          setSharedListNotice(null);
           const joined = await joinSharedListByInvite(
             pendingInvite.listId,
             pendingInvite.code
@@ -633,13 +655,21 @@ export default function App() {
           setSavedLiveLists(lists);
         }
       } catch (error) {
-        console.error('Live sync init error:', error);
+        appLogger.warn('SharedList', 'Failed joining or loading shared lists', { error });
         if (!cancelled) {
-          showToast('Invite link invalid, expired, or access denied.');
+          const msg =
+            lang === 'te'
+              ? 'ఈ షేర్ చేసిన జాబితా లింక్ గడువు ముగిసింది, ఆపివేయబడింది లేదా అందుబాటులో లేదు.'
+              : 'This shared list invite link is invalid, expired, paused, or access was removed.';
+          setSharedListNotice({ type: 'error', message: msg });
+          showToast(msg);
           setPendingInvite(null);
         }
       } finally {
-        if (!cancelled) setIsBusySync(false);
+        if (!cancelled) {
+          setIsBusySync(false);
+          setIsSyncingSharedList(false);
+        }
       }
     };
 
@@ -647,7 +677,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, user, pendingInvite, showToast]);
+  }, [authReady, lang, user, pendingInvite, showToast]);
 
   // Subscribe to active live shared list
   useEffect(() => {
@@ -655,29 +685,47 @@ export default function App() {
       setActiveSharedList(null);
       setLiveItems([]);
       setSharedMembers([]);
+      setIsSyncingSharedList(false);
       return;
     }
 
+    setIsSyncingSharedList(true);
     const unsubListAndItems = subscribeToSharedList(
       activeSharedListId,
       (listDoc) => {
+        setIsSyncingSharedList(false);
         setActiveSharedList(listDoc);
         if (!listDoc) {
-          showToast('Shared list is unavailable or deleted.');
+          const msg =
+            lang === 'te'
+              ? 'ఈ షేర్ చేసిన జాబితా తొలగించబడింది లేదా ప్రస్తుతం అందుబాటులో లేదు.'
+              : 'This shared grocery list was deleted or is no longer available.';
+          setSharedListNotice({ type: 'error', message: msg });
+          showToast(msg);
           setActiveSharedListId(null);
         }
       },
-      (items) => {
-        setLiveItems(items);
+      (syncedItems) => {
+        setIsSyncingSharedList(false);
+        setLiveItems(syncedItems);
       },
-      () => {
-        showToast('Access revoked or invite link expired.');
+      (err) => {
+        setIsSyncingSharedList(false);
+        appLogger.warn('SharedList', 'Shared list subscription access denied or expired', {
+          error: err,
+        });
+        const msg =
+          lang === 'te'
+            ? 'షేర్ చేసిన జాబితా యాక్సెస్ రద్దు చేయబడింది లేదా లింక్ గడువు ముగిసింది.'
+            : 'Access to this shared list was revoked, paused, or expired.';
+        setSharedListNotice({ type: 'error', message: msg });
+        showToast(msg);
         setActiveSharedListId(null);
       }
     );
 
     return unsubListAndItems;
-  }, [authReady, user, activeSharedListId, showToast]);
+  }, [authReady, lang, user, activeSharedListId, showToast]);
 
   // Subscribe to members list only if current user is owner
   useEffect(() => {
@@ -713,7 +761,14 @@ export default function App() {
     (nextBudget: number) => {
       if (activeSharedList) {
         if (user && activeSharedList.ownerId === user.uid) {
-          void updateSharedListSettings(activeSharedList.id, { monthlyBudget: nextBudget });
+          void updateSharedListSettings(activeSharedList.id, { monthlyBudget: nextBudget }).catch(
+            (err) => {
+              appLogger.warn('SharedList', 'Failed updating shared budget', { error: err });
+              showToast(
+                lang === 'te' ? 'షేర్ బడ్జెట్ అప్‌డేట్ కాలేదు' : 'Unable to update shared budget.'
+              );
+            }
+          );
         }
         return;
       }
@@ -723,7 +778,7 @@ export default function App() {
         void saveUserCloudList(monthKey, localItems, nextBudget).catch(() => {});
       }
     },
-    [accountScopeId, accountUser, activeSharedList, localItems, monthKey, user]
+    [accountScopeId, accountUser, activeSharedList, lang, localItems, monthKey, showToast, user]
   );
 
   const handleAddOrUpdateItem = useCallback(
@@ -740,6 +795,11 @@ export default function App() {
           void updateSharedItemFields(activeSharedList.id, existing.id, {
             qty,
             price: Number(price) || existing.price || 0,
+          }).catch((err) => {
+            appLogger.warn('SharedList', 'Failed updating shared item quantity', { error: err });
+            showToast(
+              lang === 'te' ? 'షేర్ ఐటమ్ అప్‌డేట్ కాలేదు' : 'Unable to sync item update.'
+            );
           });
           void recordUserActivity({
             type: 'item_edited',
@@ -759,6 +819,9 @@ export default function App() {
           price: Number(price) || 0,
           purchased: false,
           cat: category,
+        }).catch((err) => {
+          appLogger.warn('SharedList', 'Failed adding item to shared list', { error: err });
+          showToast(lang === 'te' ? 'షేర్ జాబితాకు చేర్చలేకపోయాము' : 'Unable to add shared item.');
         });
         void recordUserActivity({
           type: 'item_added',
@@ -846,6 +909,9 @@ export default function App() {
           qty,
           price: Number(price) || 0,
           cat: category,
+        }).catch((err) => {
+          appLogger.warn('SharedList', 'Failed updating shared item details', { error: err });
+          showToast(lang === 'te' ? 'ఐటమ్ అప్‌డేట్ కాలేదు' : 'Unable to save shared item.');
         });
         void recordUserActivity({
           type: 'item_edited',
@@ -895,6 +961,9 @@ export default function App() {
           const nextPurchased = !target.purchased;
           void updateSharedItemFields(activeSharedList.id, id, {
             purchased: nextPurchased,
+          }).catch((err) => {
+            appLogger.warn('SharedList', 'Failed toggling purchased flag', { error: err });
+            showToast(lang === 'te' ? 'స్థితి మార్చలేకపోయాము' : 'Unable to sync status.');
           });
           void recordUserActivity({
             type: 'item_purchased',
@@ -910,14 +979,17 @@ export default function App() {
       );
       persistLocalItems(nextItems);
     },
-    [activeSharedList, effectiveMonthKey, liveItems, localItems, persistLocalItems]
+    [activeSharedList, effectiveMonthKey, lang, liveItems, localItems, persistLocalItems, showToast]
   );
 
   const handleUpdateQty = useCallback(
     (id: string, qty: string) => {
       if (activeSharedList) {
         const target = liveItems.find((i) => i.id === id);
-        void updateSharedItemFields(activeSharedList.id, id, { qty });
+        void updateSharedItemFields(activeSharedList.id, id, { qty }).catch((err) => {
+          appLogger.warn('SharedList', 'Failed updating shared quantity', { error: err });
+          showToast(lang === 'te' ? 'పరిమాణం సింక్ కాలేదు' : 'Unable to sync quantity.');
+        });
         void recordUserActivity({
           type: 'item_edited',
           action: 'Grocery item edited',
@@ -941,7 +1013,10 @@ export default function App() {
     (id: string, price: number) => {
       if (activeSharedList) {
         const target = liveItems.find((i) => i.id === id);
-        void updateSharedItemFields(activeSharedList.id, id, { price });
+        void updateSharedItemFields(activeSharedList.id, id, { price }).catch((err) => {
+          appLogger.warn('SharedList', 'Failed updating shared item price', { error: err });
+          showToast(lang === 'te' ? 'ధర సింక్ కాలేదు' : 'Unable to sync price.');
+        });
         void recordUserActivity({
           type: 'item_edited',
           action: 'Grocery item edited',
@@ -955,21 +1030,31 @@ export default function App() {
       );
       persistLocalItems(nextItems);
     },
-    [activeSharedList, effectiveMonthKey, liveItems, localItems, persistLocalItems]
+    [activeSharedList, effectiveMonthKey, lang, liveItems, localItems, persistLocalItems, showToast]
   );
 
   const handleDeleteItem = useCallback(
     (id: string) => {
       if (activeSharedList) {
         const target = liveItems.find((i) => i.id === id);
-        void deleteSharedItem(activeSharedList.id, id);
+        void deleteSharedItem(activeSharedList.id, id)
+          .then(() => {
+            showToast(lang === 'te' ? 'ఐటమ్ తొలగించబడింది' : 'Item removed');
+          })
+          .catch((err) => {
+            appLogger.warn('SharedList', 'Failed deleting shared item', { error: err });
+            showToast(
+              lang === 'te'
+                ? 'యజమాని మాత్రమే వస్తువులను తొలగించగలరు'
+                : 'Unable to delete item. Only the list owner can delete items.'
+            );
+          });
         void recordUserActivity({
           type: 'item_deleted',
           action: 'Grocery item deleted',
           details: `Deleted "${target?.en || target?.te || 'item'}" from shared list`,
           monthKey: effectiveMonthKey,
         }).catch(() => {});
-        showToast(lang === 'te' ? 'ఐటమ్ తొలగించబడింది' : 'Item removed');
         return;
       }
       const target = localItems.find((item) => item.id === id);
@@ -987,12 +1072,18 @@ export default function App() {
 
   const handleMarkAllPurchased = useCallback(() => {
     if (activeSharedList) {
-      liveItems
-        .filter((i) => !i.purchased)
-        .forEach((i) => {
-          void updateSharedItemFields(activeSharedList.id, i.id, { purchased: true });
+      void Promise.all(
+        liveItems
+          .filter((i) => !i.purchased)
+          .map((i) => updateSharedItemFields(activeSharedList.id, i.id, { purchased: true }))
+      )
+        .then(() => {
+          showToast(lang === 'te' ? 'అన్నీ కొన్నట్లు గుర్తించబడ్డాయి' : 'All items marked purchased');
+        })
+        .catch((err) => {
+          appLogger.warn('SharedList', 'Batch mark purchased failed', { error: err });
+          showToast(lang === 'te' ? 'సింక్ లోపం' : 'Some items could not be updated.');
         });
-      showToast(lang === 'te' ? 'అన్నీ కొన్నట్లు గుర్తించబడ్డాయి' : 'All items marked purchased');
       return;
     }
     const nextItems = localItems.map((i) => ({ ...i, purchased: true }));
@@ -1003,12 +1094,18 @@ export default function App() {
 
   const handleUnmarkAll = useCallback(() => {
     if (activeSharedList) {
-      liveItems
-        .filter((i) => i.purchased)
-        .forEach((i) => {
-          void updateSharedItemFields(activeSharedList.id, i.id, { purchased: false });
+      void Promise.all(
+        liveItems
+          .filter((i) => i.purchased)
+          .map((i) => updateSharedItemFields(activeSharedList.id, i.id, { purchased: false }))
+      )
+        .then(() => {
+          showToast(lang === 'te' ? 'అన్నీ అన్‌మార్క్ చేయబడ్డాయి' : 'All items unmarked');
+        })
+        .catch((err) => {
+          appLogger.warn('SharedList', 'Batch unmark failed', { error: err });
+          showToast(lang === 'te' ? 'సింక్ లోపం' : 'Some items could not be updated.');
         });
-      showToast(lang === 'te' ? 'అన్నీ అన్‌మార్క్ చేయబడ్డాయి' : 'All items unmarked');
       return;
     }
     const nextItems = localItems.map((i) => ({ ...i, purchased: false }));
@@ -1019,12 +1116,16 @@ export default function App() {
 
   const handleClearPurchased = useCallback(() => {
     if (activeSharedList) {
-      liveItems
-        .filter((i) => i.purchased)
-        .forEach((i) => {
-          void deleteSharedItem(activeSharedList.id, i.id);
+      void Promise.all(
+        liveItems.filter((i) => i.purchased).map((i) => deleteSharedItem(activeSharedList.id, i.id))
+      )
+        .then(() => {
+          showToast(lang === 'te' ? 'కొన్న ఐటమ్స్ తొలగించబడ్డాయి' : 'Cleared purchased items');
+        })
+        .catch((err) => {
+          appLogger.warn('SharedList', 'Clear completed shared items failed', { error: err });
+          showToast(lang === 'te' ? 'కొన్నవి తొలగించలేకపోయాము' : 'Unable to clear items.');
         });
-      showToast(lang === 'te' ? 'కొన్న ఐటమ్స్ తొలగించబడ్డాయి' : 'Cleared purchased items');
       return;
     }
     const nextItems = localItems.filter((item) => !item.purchased);
@@ -1036,14 +1137,18 @@ export default function App() {
   const handleImportItems = useCallback(
     (imported: GroceryItem[]) => {
       if (activeSharedList) {
-        imported.forEach((item) => {
-          void addSharedItem(activeSharedList.id, item);
-        });
-        showToast(
-          lang === 'te'
-            ? `${imported.length} సరుకులు దిగుమతి చేయబడ్డాయి!`
-            : `Imported ${imported.length} items!`
-        );
+        void Promise.all(imported.map((item) => addSharedItem(activeSharedList.id, item)))
+          .then(() => {
+            showToast(
+              lang === 'te'
+                ? `${imported.length} సరుకులు దిగుమతి చేయబడ్డాయి!`
+                : `Imported ${imported.length} items!`
+            );
+          })
+          .catch((err) => {
+            appLogger.warn('SharedList', 'Import to shared list failed', { error: err });
+            showToast(lang === 'te' ? 'దిగుమతి విఫలమైంది' : 'Unable to import items.');
+          });
         return;
       }
       const nextItems = [...imported, ...localItems];
@@ -1120,7 +1225,7 @@ export default function App() {
       await signInWithPopup(auth, googleProvider);
       showToast(lang === 'te' ? 'Google సైన్ ఇన్ పూర్తయింది!' : 'Signed in with Google!');
     } catch (error) {
-      console.error('Sign in failed:', error);
+      appLogger.warn('Auth', 'Google sign-in failed or cancelled', { error });
       showToast(lang === 'te' ? 'సైన్ ఇన్ విఫలమైంది' : 'Google sign-in failed or cancelled.');
     } finally {
       setIsBusySync(false);
@@ -1146,6 +1251,7 @@ export default function App() {
       });
       const updated = await loadUserSharedLists(user.uid);
       setSavedLiveLists(updated);
+      setSharedListNotice(null);
       setActiveSharedListId(created.listId);
       void recordUserActivity({
         type: 'list_created',
@@ -1159,7 +1265,7 @@ export default function App() {
           : 'Live family checklist created!'
       );
     } catch (error) {
-      console.error('Create live list failed:', error);
+      appLogger.error('SharedList', 'Create live shared list failed', { error });
       showToast('Failed to create live shared list.');
     } finally {
       setIsBusySync(false);
@@ -1169,6 +1275,7 @@ export default function App() {
   const handleJoinByLinkInput = async (rawUrlOrId: string) => {
     if (!user) return;
     setIsBusySync(true);
+    setSharedListNotice(null);
     try {
       let listId = rawUrlOrId;
       let code = '';
@@ -1188,8 +1295,13 @@ export default function App() {
       setActiveTab('list');
       showToast(`Joined: ${joined.title}`);
     } catch (error) {
-      console.error('Join failed:', error);
-      showToast('Unable to join: invite link may be expired or paused.');
+      appLogger.warn('SharedList', 'Join by invite link failed', { error });
+      const msg =
+        lang === 'te'
+          ? 'ఇన్వైట్ లింక్ గడువు ముగిసింది, ఆపివేయబడింది లేదా చెల్లదు.'
+          : 'Unable to join: invite link may be invalid, expired, or paused.';
+      setSharedListNotice({ type: 'error', message: msg });
+      showToast(msg);
     } finally {
       setIsBusySync(false);
     }
@@ -1245,41 +1357,44 @@ export default function App() {
       <div
         role="status"
         aria-live="polite"
-        className="min-h-screen flex flex-col items-center justify-center gap-5 bg-[#F7F9F7] dark:bg-[#121A16] text-[#202B24] dark:text-[#F4F7F4] p-6"
+        className="min-h-screen flex flex-col bg-[#F7F9F7] dark:bg-[#121A16] text-[#202B24] dark:text-[#F4F7F4]"
       >
-        <div className="w-14 h-14 rounded-2xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] flex items-center justify-center">
-          <svg
-            viewBox="0 0 24 24"
-            className="w-7 h-7"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="9" cy="20" r="1.3" />
-            <circle cx="17" cy="20" r="1.3" />
-            <path d="M2.5 4h3l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.4-1.1L21 8H7" />
-          </svg>
-        </div>
-        <div className="flex items-center gap-2.5 text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
-          <span
-            className="w-4 h-4 rounded-full border-2 border-[#16834A] dark:border-[#42B875] border-t-transparent animate-spin"
-            aria-hidden="true"
-          />
-          <span>
-            {lang === 'te' ? 'మీ ఖాతా సెషన్‌ను పరిశీలిస్తున్నాము...' : 'Checking your session...'}
-          </span>
-        </div>
-        <div className="w-full max-w-sm space-y-2.5 mt-2" aria-hidden="true">
-          <div className="h-14 rounded-2xl bg-[#E8F5EC] dark:bg-[#1D2922] animate-pulse" />
-          <div className="grid grid-cols-3 gap-2">
-            <div className="h-16 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] animate-pulse" />
-            <div className="h-16 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] animate-pulse" />
-            <div className="h-16 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] animate-pulse" />
+        <div className="flex-1 flex flex-col items-center justify-center gap-5 p-6">
+          <div className="w-14 h-14 rounded-2xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] flex items-center justify-center">
+            <svg
+              viewBox="0 0 24 24"
+              className="w-7 h-7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="9" cy="20" r="1.3" />
+              <circle cx="17" cy="20" r="1.3" />
+              <path d="M2.5 4h3l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.4-1.1L21 8H7" />
+            </svg>
+          </div>
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+            <span
+              className="w-4 h-4 rounded-full border-2 border-[#16834A] dark:border-[#42B875] border-t-transparent animate-spin"
+              aria-hidden="true"
+            />
+            <span>
+              {lang === 'te' ? 'మీ ఖాతా సెషన్‌ను పరిశీలిస్తున్నాము...' : 'Checking your session...'}
+            </span>
+          </div>
+          <div className="w-full max-w-sm space-y-2.5 mt-2" aria-hidden="true">
+            <div className="h-14 rounded-2xl bg-[#E8F5EC] dark:bg-[#1D2922] animate-pulse" />
+            <div className="grid grid-cols-3 gap-2">
+              <div className="h-16 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] animate-pulse" />
+              <div className="h-16 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] animate-pulse" />
+              <div className="h-16 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] animate-pulse" />
+            </div>
           </div>
         </div>
+        <AppFooter />
       </div>
     );
   }
@@ -1373,15 +1488,15 @@ export default function App() {
         </header>
 
         {/* Main Workspace */}
-        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-3.5 pb-[calc(6.75rem+env(safe-area-inset-bottom))] flex flex-col gap-4">
+        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-3.5 pb-6 flex flex-col gap-4">
           {/* Contextual Screen Title (skipped on Home since HomeView includes Welcome card) */}
           {activeTab !== 'home' && (
             <section className="flex items-center justify-between gap-3 border-b border-[#E5EAE6] dark:border-[#344239] pb-3">
               <div className="min-w-0">
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#202B24] dark:text-[#F4F7F4] truncate">
+                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#202B24] dark:text-[#F4F7F4] break-words">
                   {pageHeading}
                 </h1>
-                <p className="text-xs text-[#5E6B63] dark:text-[#AAB7AE] mt-0.5 tabular-nums truncate">
+                <p className="text-xs text-[#5E6B63] dark:text-[#AAB7AE] mt-0.5 tabular-nums break-words">
                   {activeSharedList
                     ? activeSharedList.title
                     : formatMonthLabel(monthKey, lang)}{' '}
@@ -1450,6 +1565,27 @@ export default function App() {
             </div>
           )}
 
+          {/* Global Shared List Error / Notice when user lands outside My List */}
+          {sharedListNotice && activeTab !== 'list' && (
+            <div
+              role="status"
+              className={`rounded-2xl border p-3.5 flex items-start justify-between gap-3 text-xs sm:text-sm ${
+                sharedListNotice.type === 'error'
+                  ? 'bg-[#E54848]/10 border-[#E54848]/30 text-[#B91C1C] dark:text-[#FCA5A5]'
+                  : 'bg-[#E8F5EC] border-[#C6E5D1] text-[#105C37] dark:bg-[#192D22] dark:border-[#344239] dark:text-[#42B875]'
+              }`}
+            >
+              <p className="font-medium leading-relaxed break-words">{sharedListNotice.message}</p>
+              <button
+                type="button"
+                onClick={() => setSharedListNotice(null)}
+                className="min-h-[36px] px-2.5 rounded-lg font-semibold shrink-0 hover:bg-black/5 dark:hover:bg-white/5"
+              >
+                {lang === 'te' ? 'సరే' : 'Dismiss'}
+              </button>
+            </div>
+          )}
+
           {/* Active Tab Screen */}
           {activeTab === 'home' && (
             <HomeView
@@ -1484,8 +1620,17 @@ export default function App() {
               activeSharedList={activeSharedList}
               currentUserId={user?.uid || null}
               savedLiveLists={savedLiveLists}
-              onSelectLocalList={() => setActiveSharedListId(null)}
-              onSelectLiveList={(id) => setActiveSharedListId(id)}
+              isSyncingSharedList={isSyncingSharedList}
+              sharedListNotice={sharedListNotice}
+              onDismissSharedNotice={() => setSharedListNotice(null)}
+              onSelectLocalList={() => {
+                setSharedListNotice(null);
+                setActiveSharedListId(null);
+              }}
+              onSelectLiveList={(id) => {
+                setSharedListNotice(null);
+                setActiveSharedListId(id);
+              }}
               onChangeMonth={(delta) => setMonthKey((prev) => shiftMonthKey(prev, delta))}
               onUpdateBudget={handleUpdateBudget}
               onTogglePurchased={handleTogglePurchased}
@@ -1577,6 +1722,8 @@ export default function App() {
           )}
         </main>
 
+        <AppFooter className="mb-[calc(4.75rem+env(safe-area-inset-bottom))]" />
+
         {/* Fixed 4-Tab Bottom Navigation */}
         <nav
           aria-label={lang === 'te' ? 'బాటమ్ నావిగేషన్' : 'Bottom navigation'}
@@ -1588,7 +1735,7 @@ export default function App() {
                 { id: 'home', label: lang === 'te' ? 'హోమ్' : 'Home', Icon: Home },
                 {
                   id: 'list',
-                  label: lang === 'te' ? 'నా సరుకుల జాబితా' : 'My Grocery List',
+                  label: lang === 'te' ? 'నా జాబితా' : 'My List',
                   Icon: ListChecks,
                 },
                 { id: 'history', label: lang === 'te' ? 'చరిత్ర' : 'History', Icon: HistoryIcon },
@@ -1608,7 +1755,7 @@ export default function App() {
                       setSearchQuery('');
                     }
                   }}
-                  className={`min-h-[48px] w-full rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2 py-1.5 text-[10px] sm:text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] ${
+                  className={`min-h-[48px] w-full rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] ${
                     active
                       ? 'bg-[#E8F5EC] text-[#16834A] ring-1 ring-[#C6E5D1] dark:bg-[#121A16] dark:text-[#42B875] dark:ring-[#344239]'
                       : 'text-[#5E6B63] dark:text-[#AAB7AE] hover:bg-[#F7F9F7] dark:hover:bg-[#121A16]/70'
@@ -1631,7 +1778,7 @@ export default function App() {
                       />
                     )}
                   </span>
-                  <span className="truncate max-w-full leading-tight text-center">{label}</span>
+                  <span className="max-w-full leading-tight text-center break-words">{label}</span>
                 </button>
               );
             })}
@@ -1670,25 +1817,45 @@ export default function App() {
           onCreateLiveList={handleCreateLiveList}
           onToggleLiveShare={async (enabled) => {
             if (!activeSharedList) return;
-            await updateSharedListSettings(activeSharedList.id, { shareEnabled: enabled });
-            showToast(enabled ? 'Share link activated' : 'Share link paused');
+            try {
+              await updateSharedListSettings(activeSharedList.id, { shareEnabled: enabled });
+              showToast(enabled ? 'Share link activated' : 'Share link paused');
+            } catch (err) {
+              appLogger.warn('SharedList', 'Toggle share state failed', { error: err });
+              showToast('Unable to update share link settings.');
+            }
           }}
           onUpdateLiveExpiry={async (days) => {
             if (!activeSharedList) return;
-            await updateSharedListSettings(activeSharedList.id, { expiresInDays: days });
-            showToast(`Link extended for ${days} days`);
+            try {
+              await updateSharedListSettings(activeSharedList.id, { expiresInDays: days });
+              showToast(`Link extended for ${days} days`);
+            } catch (err) {
+              appLogger.warn('SharedList', 'Extend invite expiry failed', { error: err });
+              showToast('Unable to extend link expiration.');
+            }
           }}
           onRegenerateInvite={async () => {
             if (!activeSharedList) return;
-            await updateSharedListSettings(activeSharedList.id, {
-              inviteCode: createInviteToken(),
-            });
-            showToast('Invite code reset. Old links will no longer grant access.');
+            try {
+              await updateSharedListSettings(activeSharedList.id, {
+                inviteCode: createInviteToken(),
+              });
+              showToast('Invite code reset. Old links will no longer grant access.');
+            } catch (err) {
+              appLogger.warn('SharedList', 'Reset invite code failed', { error: err });
+              showToast('Unable to reset invite code.');
+            }
           }}
           onRemoveMember={async (memberUid) => {
             if (!activeSharedList) return;
-            await removeSharedMember(activeSharedList.id, memberUid);
-            showToast('Family member removed');
+            try {
+              await removeSharedMember(activeSharedList.id, memberUid);
+              showToast('Family member removed');
+            } catch (err) {
+              appLogger.warn('SharedList', 'Remove member failed', { error: err });
+              showToast('Unable to remove family member.');
+            }
           }}
           onJoinByLinkInput={handleJoinByLinkInput}
         />

@@ -133,6 +133,12 @@ export function verifySecret(plain: string, expectedHash: string, salt: string):
   return crypto.timingSafeEqual(a, b);
 }
 
+export function constantTimeEqual(a: string, b: string): boolean {
+  const digestA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const digestB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(digestA, digestB);
+}
+
 export function hashToken(rawToken: string): string {
   return crypto.createHmac('sha256', getSessionSecret()).update(rawToken).digest('hex');
 }
@@ -369,7 +375,8 @@ async function fetchGoogleSecureTokenCerts(): Promise<Record<string, string>> {
     return cachedCerts;
   }
   const resp = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+    { signal: AbortSignal.timeout(8000) }
   );
   if (!resp.ok) {
     throw new Error('Unable to fetch Google verification certificates.');

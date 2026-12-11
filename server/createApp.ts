@@ -13,6 +13,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import {
   checkRateLimit,
   compareSemver,
+  constantTimeEqual,
   encryptVaultSecret,
   generateOpaqueToken,
   getAdminEmail,
@@ -1301,6 +1302,7 @@ async function createAndMaybeDispatchResetLink(
       const resp = await fetch(smtpWebhook, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({
           to: user.email,
           name: user.name,
@@ -1325,6 +1327,7 @@ async function createAndMaybeDispatchResetLink(
 
 export function createApiApp(): express.Express {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '512kb' }));
 
@@ -2736,19 +2739,14 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    let emailMatched = false;
-    if (email.length === expectedEmail.length) {
-      emailMatched = crypto.timingSafeEqual(Buffer.from(email), Buffer.from(expectedEmail));
-    }
+    const emailMatched = constantTimeEqual(email, expectedEmail);
 
     let passwordValid = false;
     if (emailMatched) {
       if (envPwHash) {
         passwordValid = verifyPasswordBcrypt(password, envPwHash);
       } else if (envPw) {
-        const a = Buffer.from(password);
-        const b = Buffer.from(envPw);
-        passwordValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+        passwordValid = constantTimeEqual(password, envPw);
       } else if (db.adminAccount?.passwordHash) {
         passwordValid = verifyPasswordBcrypt(password, db.adminAccount.passwordHash);
       }
@@ -2898,9 +2896,7 @@ export function createApiApp(): express.Express {
       pinValid = verifySecret(pin, envPinHash, envPinSalt);
     }
     if (!pinValid && envPin) {
-      const a = Buffer.from(pin);
-      const b = Buffer.from(envPin);
-      pinValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+      pinValid = constantTimeEqual(pin, envPin);
     }
     if (
       !pinValid &&
@@ -3131,6 +3127,7 @@ export function createApiApp(): express.Express {
       const resp = await fetch(smtpWebhook, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({
           to: challenge.adminEmail,
           subject: 'Mana Grocery Admin — Temporary 6-Digit Backup PIN',
@@ -3214,6 +3211,7 @@ export function createApiApp(): express.Express {
           await fetch(smtpWebhook, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(8000),
             body: JSON.stringify({
               to: expectedEmail,
               name: db.adminAccount.name,
@@ -4551,8 +4549,8 @@ export function createApiApp(): express.Express {
   });
 
   // Structured JSON 404 & error handlers for unmatched /api/* requests
-  app.use('/api', (req, res) => {
-    res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.originalUrl}` });
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {

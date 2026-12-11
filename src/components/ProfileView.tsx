@@ -51,6 +51,8 @@ import {
 } from '../types/appSecurity';
 import { LanguageCode } from '../types/grocery';
 import { detectClientDeviceDetails, getOrCreateDeviceId } from '../utils/deviceDetection';
+import { appLogger } from '../utils/logger';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface ProfileViewProps {
   lang: LanguageCode;
@@ -157,6 +159,9 @@ export function ProfileView({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [loginBannerImgFailed, setLoginBannerImgFailed] = useState(false);
+  const [avatarImgFailed, setAvatarImgFailed] = useState(false);
+  const [editAvatarImgFailed, setEditAvatarImgFailed] = useState(false);
 
   useEffect(() => {
     if (resetToken) {
@@ -169,6 +174,8 @@ export function ProfileView({
     if (user) {
       setEditName(user.name);
       setEditAvatarUrl(user.avatarUrl || '');
+      setAvatarImgFailed(false);
+      setEditAvatarImgFailed(false);
     }
   }, [user]);
 
@@ -606,7 +613,7 @@ export function ProfileView({
             type="button"
             disabled={isChecking || isUpdatingApp}
             onClick={() => void onCheckUpdates()}
-            className="min-h-[40px] px-4 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-xs font-semibold text-[#16834A] dark:text-[#42B875] inline-flex items-center justify-center gap-1.5 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] transition-colors disabled:opacity-60"
+            className="min-h-[44px] px-4 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-xs font-semibold text-[#16834A] dark:text-[#42B875] inline-flex items-center justify-center gap-1.5 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] transition-colors disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />
             <span>{lang === 'te' ? 'అప్‌డేట్ తనిఖీ' : 'Check for Updates'}</span>
@@ -621,10 +628,14 @@ export function ProfileView({
                   rel="noopener noreferrer"
                   onClick={() => {
                     void reportAppDownload(getOrCreateDeviceId(), 'apk', CLIENT_APP_VERSION).catch(
-                      () => {}
+                      (err) => {
+                        appLogger.warn('Profile', 'Failed logging APK update click', {
+                          error: err,
+                        });
+                      }
                     );
                   }}
-                  className="min-h-[40px] px-4 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-bold inline-flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{lang === 'te' ? 'అప్‌డేట్ చేయండి' : 'Update Now'}</span>
@@ -634,7 +645,7 @@ export function ProfileView({
                   type="button"
                   disabled={isUpdatingApp}
                   onClick={() => void onUpdateAppNow()}
-                  className="min-h-[40px] px-4 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingApp ? 'animate-spin' : ''}`} />
                   <span>
@@ -649,6 +660,13 @@ export function ProfileView({
                 </button>
               )
             )}
+
+          <PWAInstallButton
+            lang={lang}
+            apkDownloadUrl={versionInfo?.apkDownloadUrl}
+            apkSha256={versionInfo?.apkSha256}
+            onNotify={onNotify}
+          />
         </div>
       </div>
     );
@@ -683,12 +701,19 @@ export function ProfileView({
               </div>
             </div>
 
-            <div className="w-20 h-16 shrink-0 rounded-xl overflow-hidden border border-[#E5EAE6] dark:border-[#344239] bg-white dark:bg-[#1D2922]">
-              <img
-                src="/src/assets/images/login_grocery_bag_1796622971714.jpg"
-                alt="Fresh groceries bag"
-                className="w-full h-full object-cover"
-              />
+            <div className="w-20 h-16 shrink-0 rounded-xl overflow-hidden border border-[#E5EAE6] dark:border-[#344239] bg-white dark:bg-[#1D2922] flex items-center justify-center">
+              {!loginBannerImgFailed ? (
+                <img
+                  src="/src/assets/images/login_grocery_bag_1796622971714.jpg"
+                  alt="Fresh groceries bag"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => setLoginBannerImgFailed(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ShoppingBag className="w-7 h-7 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
+              )}
             </div>
           </div>
 
@@ -1204,11 +1229,14 @@ export function ProfileView({
     <section className="max-w-xl mx-auto w-full flex flex-col gap-4 pb-6">
       {/* User Name & Registered Email Card */}
       <div className="rounded-2xl bg-[#16834A] dark:bg-[#1D2922] dark:border dark:border-[#344239] text-white dark:text-[#F4F7F4] p-5 flex items-center justify-between gap-3.5">
-        <div className="flex items-center gap-3.5 min-w-0">
-          {user.avatarUrl ? (
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+          {user.avatarUrl && !avatarImgFailed ? (
             <img
               src={user.avatarUrl}
               alt={user.name}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarImgFailed(true)}
               className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-white/40 bg-white/10 shrink-0"
             />
           ) : (
@@ -1217,12 +1245,14 @@ export function ProfileView({
             </div>
           )}
 
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-white/80 dark:text-[#42B875]">
               {lang === 'te' ? 'ప్రొఫైల్' : 'Profile'}
             </p>
-            <h2 className="text-lg sm:text-xl font-bold truncate tracking-tight">{user.name}</h2>
-            <p className="text-xs sm:text-sm text-white/90 dark:text-[#AAB7AE] truncate">
+            <h2 className="text-lg sm:text-xl font-bold break-words leading-snug tracking-tight">
+              {user.name}
+            </h2>
+            <p className="text-xs sm:text-sm text-white/90 dark:text-[#AAB7AE] break-all">
               {user.email}
             </p>
           </div>
@@ -1314,11 +1344,11 @@ export function ProfileView({
                   }}
                   className="w-full min-h-[48px] px-4 flex items-center justify-between gap-3 text-left text-sm font-medium text-[#202B24] dark:text-[#F4F7F4] hover:bg-[#E8F5EC]/60 dark:hover:bg-[#121A16] transition-colors"
                 >
-                  <span className="inline-flex items-center gap-3 min-w-0">
+                  <span className="inline-flex items-center gap-3 min-w-0 flex-1">
                     <span className="w-8 h-8 rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] text-[#16834A] dark:text-[#42B875] inline-flex items-center justify-center shrink-0">
                       <Icon className="w-4 h-4" />
                     </span>
-                    <span className="truncate">{label}</span>
+                    <span className="break-words leading-snug">{label}</span>
                   </span>
                   <ChevronRight className="w-4 h-4 text-[#78847C] dark:text-[#AAB7AE] shrink-0" />
                 </button>
@@ -1445,10 +1475,13 @@ export function ProfileView({
           </h3>
 
           <div className="flex items-center gap-4">
-            {editAvatarUrl ? (
+            {editAvatarUrl && !editAvatarImgFailed ? (
               <img
                 src={editAvatarUrl}
                 alt="Preview"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setEditAvatarImgFailed(true)}
                 className="w-16 h-16 rounded-2xl object-cover border border-[#E5EAE6]"
               />
             ) : (

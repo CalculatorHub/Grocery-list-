@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowRight, CheckCircle2, Clock, Plus, ShoppingBasket } from 'lucide-react';
 import { GroceryItem, LanguageCode } from '../types/grocery';
 import { formatMonthLabel } from '../utils/storage';
@@ -37,6 +38,7 @@ export function HomeView({
   onOpenCustomModal,
   onValidationError,
 }: HomeViewProps) {
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
   const totalCount = items.length;
   const purchasedCount = items.filter((i) => i.purchased).length;
   const pendingCount = totalCount - purchasedCount;
@@ -72,7 +74,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={onOpenCustomModal}
-                className="min-h-[40px] px-4 rounded-xl bg-[#FF9F43] hover:bg-[#f29132] text-[#202B24] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] whitespace-nowrap"
+                className="min-h-[44px] px-4 rounded-xl bg-[#FF9F43] hover:bg-[#f29132] text-[#202B24] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                 <span>{lang === 'te' ? 'వస్తువు జోడించండి' : 'Add Item'}</span>
@@ -81,7 +83,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={onGoToList}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] dark:bg-[#121A16] dark:hover:bg-[#24342B] text-[#105C37] dark:text-[#42B875] border border-[#16834A]/20 dark:border-[#344239] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] dark:bg-[#121A16] dark:hover:bg-[#24342B] text-[#105C37] dark:text-[#42B875] border border-[#16834A]/20 dark:border-[#344239] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <span>{lang === 'te' ? 'నా సరుకుల జాబితా' : 'My Grocery List'}</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -96,13 +98,19 @@ export function HomeView({
             </div>
           </div>
 
-          <div className="w-full sm:w-40 md:w-44 h-28 sm:h-30 shrink-0 rounded-2xl overflow-hidden border border-[#E5EAE6] dark:border-[#344239] bg-[#E8F5EC] dark:bg-[#121A16]">
-            <img
-              src="/src/assets/images/hero_fresh_basket_1796622972654.jpg"
-              alt={lang === 'te' ? 'తాజా కూరగాయల బుట్ట' : 'Fresh groceries in a woven basket'}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
+          <div className="w-full sm:w-40 md:w-44 h-28 sm:h-30 shrink-0 rounded-2xl overflow-hidden border border-[#E5EAE6] dark:border-[#344239] bg-[#E8F5EC] dark:bg-[#121A16] flex items-center justify-center">
+            {!heroImgFailed ? (
+              <img
+                src="/src/assets/images/hero_fresh_basket_1796622972654.jpg"
+                alt={lang === 'te' ? 'తాజా కూరగాయల బుట్ట' : 'Fresh groceries in a woven basket'}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgFailed(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <ShoppingBasket className="w-12 h-12 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
+            )}
           </div>
         </div>
       </section>

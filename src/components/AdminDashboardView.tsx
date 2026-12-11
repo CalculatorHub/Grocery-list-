@@ -60,6 +60,7 @@ import {
   updateAdminSystemSettings,
   updateAdminUser,
 } from '../services/apiClient';
+import { AppFooter } from './AppFooter';
 import {
   AdminAuthStatus,
   AdminDashboardData,
@@ -753,16 +754,20 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
   // =========================================================
   if (loadingAuth && (!authStatus || (authStatus.authenticated && !dashboard))) {
     return (
-      <div className="min-h-screen bg-[#f5f8f6] dark:bg-[#0b130f] text-[#142018] dark:text-[#e7efe9] flex items-center justify-center p-6">
-        <p className="text-sm font-medium">Verifying administrator session...</p>
+      <div className="min-h-screen bg-[#f5f8f6] dark:bg-[#0b130f] text-[#142018] dark:text-[#e7efe9] flex flex-col">
+        <div className="flex-1 flex items-center justify-center p-6">
+          <p className="text-sm font-medium">Verifying administrator session...</p>
+        </div>
+        <AppFooter />
       </div>
     );
   }
 
   if (!authStatus?.authenticated || !dashboard) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#f1f8f4] via-[#ffffff] to-[#e6f4ec] dark:from-[#0a130e] dark:via-[#0d1912] dark:to-[#112219] text-[#142018] dark:text-[#e7efe9] flex flex-col justify-center items-center p-4">
-        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#111d16] border border-[#d6e7dc] dark:border-[#23362a] shadow-[0_18px_45px_rgba(8,120,73,0.12)] overflow-hidden">
+      <div className="min-h-screen bg-gradient-to-br from-[#f1f8f4] via-[#ffffff] to-[#e6f4ec] dark:from-[#0a130e] dark:via-[#0d1912] dark:to-[#112219] text-[#142018] dark:text-[#e7efe9] flex flex-col">
+        <div className="flex-1 flex flex-col justify-center items-center p-4">
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#111d16] border border-[#d6e7dc] dark:border-[#23362a] shadow-[0_18px_45px_rgba(8,120,73,0.12)] overflow-hidden">
           {/* Header with Mana Grocery Logo */}
           <div className="bg-gradient-to-r from-[#087849] to-[#146c43] text-white px-6 py-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -1199,6 +1204,8 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
             )}
           </div>
         </div>
+        </div>
+        <AppFooter />
       </div>
     );
   }
@@ -3303,6 +3310,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
             </form>
           </div>
         )}
+        <AppFooter className="mt-auto pt-4" />
       </main>
     </div>
   );

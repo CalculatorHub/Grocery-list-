@@ -1,4 +1,5 @@
 import { GroceryItem, LanguageCode } from '../types/grocery';
+import { appLogger } from './logger';
 
 export function getCurrentMonthKey(date: Date = new Date()): string {
   const year = date.getFullYear();
@@ -131,7 +132,7 @@ export function getStoredItems(monthStr: string, userId?: string | null): Storag
 
     return { items: sanitizeParsedArray(parsed), error: false };
   } catch (error) {
-    console.error('Unable to read grocery list:', error);
+    appLogger.warn('Storage', 'Unable to read grocery list from localStorage', { error });
     return { items: [], error: true };
   }
 }
@@ -145,7 +146,7 @@ export function saveStoredItems(
     localStorage.setItem(getMonthlyStorageKey(monthStr, userId), JSON.stringify(items));
     return true;
   } catch (error) {
-    console.error('Unable to save grocery list:', error);
+    appLogger.warn('Storage', 'Unable to save grocery list to localStorage', { error });
     return false;
   }
 }

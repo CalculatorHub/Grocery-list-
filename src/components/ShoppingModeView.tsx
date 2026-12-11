@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, LogOut } from 'lucide-react';
 import { GroceryItem, LanguageCode } from '../types/grocery';
+import { AppFooter } from './AppFooter';
 
 interface ShoppingModeViewProps {
   lang: LanguageCode;
@@ -53,8 +54,8 @@ export function ShoppingModeView({
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex-1 flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex-1 min-w-[140px] flex flex-col gap-1">
               <div className="h-3 w-full rounded-full bg-[#E8F5EC] dark:bg-[#121A16] overflow-hidden">
                 <div
                   className="h-full rounded-full bg-[#219653] dark:bg-[#42B875] transition-all duration-200"
@@ -68,7 +69,7 @@ export function ShoppingModeView({
             <button
               type="button"
               onClick={() => setShowPendingOnly((prev) => !prev)}
-              className={`min-h-[40px] px-3 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] px-3.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap shrink-0 ${
                 showPendingOnly
                   ? 'bg-[#16834A] text-white border-[#16834A] dark:bg-[#42B875] dark:text-[#0C1B12]'
                   : 'bg-white dark:bg-[#121A16] text-[#202B24] dark:text-[#F4F7F4] border-[#E5EAE6] dark:border-[#344239]'
@@ -110,7 +111,7 @@ export function ShoppingModeView({
               role="checkbox"
               aria-checked={item.purchased}
               onClick={() => onTogglePurchased(item.id)}
-              className={`w-full text-left rounded-2xl border p-4 sm:p-5 flex items-center gap-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] ${
+              className={`w-full text-left rounded-2xl border p-4 sm:p-5 flex items-center gap-3.5 sm:gap-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] ${
                 item.purchased
                   ? 'bg-[#E8F5EC] dark:bg-[#192D22] border-[#B8E2C8] dark:border-[#2C543E]'
                   : 'bg-white dark:bg-[#1D2922] border-[#E5EAE6] dark:border-[#344239] active:scale-[0.99]'
@@ -128,7 +129,7 @@ export function ShoppingModeView({
 
               <div className="min-w-0 flex-1">
                 <p
-                  className={`text-lg sm:text-xl font-bold leading-snug ${
+                  className={`text-base sm:text-xl font-bold leading-snug break-words ${
                     item.purchased
                       ? 'line-through text-[#5E6B63] dark:text-[#AAB7AE]'
                       : 'text-[#202B24] dark:text-[#F4F7F4]'
@@ -137,7 +138,7 @@ export function ShoppingModeView({
                   {lang === 'te' ? item.te || item.en : item.en || item.te}
                 </p>
                 {item.te && item.en && item.te !== item.en && (
-                  <p className="text-sm text-[#5E6B63] dark:text-[#AAB7AE] mt-0.5">
+                  <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#AAB7AE] mt-0.5 break-words">
                     {lang === 'te' ? item.en : item.te}
                   </p>
                 )}
@@ -157,6 +158,7 @@ export function ShoppingModeView({
           ))
         )}
       </main>
+      <AppFooter className="mt-4" />
     </div>
   );
 }
