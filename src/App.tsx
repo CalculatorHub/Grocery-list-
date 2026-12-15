@@ -1489,8 +1489,8 @@ export default function App() {
 
         {/* Main Workspace */}
         <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-3.5 pb-6 flex flex-col gap-4">
-          {/* Contextual Screen Title (skipped on Home since HomeView includes Welcome card) */}
-          {activeTab !== 'home' && (
+          {/* Contextual Screen Title (skipped on Home & Profile since they render dedicated headers) */}
+          {activeTab !== 'home' && activeTab !== 'profile' && (
             <section className="flex items-center justify-between gap-3 border-b border-[#E5EAE6] dark:border-[#344239] pb-3">
               <div className="min-w-0">
                 <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#202B24] dark:text-[#F4F7F4] break-words">

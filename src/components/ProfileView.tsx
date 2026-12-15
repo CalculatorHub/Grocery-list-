@@ -4,24 +4,23 @@ import {
   ArrowLeft,
   Bell,
   Camera,
+  Check,
   CheckCircle2,
   ChevronRight,
   Download,
   Eye,
   EyeOff,
   FileText,
+  Globe,
+  Info,
   KeyRound,
-  Languages,
   Lock,
-  LogIn,
   LogOut,
   Mail,
   Moon,
   RefreshCw,
   Settings,
   Shield,
-  ShieldCheck,
-  ShoppingBag,
   Sun,
   Trash2,
   User as UserIcon,
@@ -71,7 +70,7 @@ interface ProfileViewProps {
   onPrefsChanged: (prefs: NotificationPrefs) => void;
   onToggleLang: () => void;
   onToggleDark: () => void;
-  onOpenAdminAccess: () => void;
+  onOpenAdminAccess?: () => void;
   onCheckUpdates: () => Promise<void>;
   onUpdateAppNow: () => Promise<void>;
   onNotify: (msg: string) => void;
@@ -121,7 +120,7 @@ export function ProfileView({
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPw, setShowLoginPw] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
 
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -159,7 +158,6 @@ export function ProfileView({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [loginBannerImgFailed, setLoginBannerImgFailed] = useState(false);
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
   const [editAvatarImgFailed, setEditAvatarImgFailed] = useState(false);
 
@@ -563,6 +561,101 @@ export function ProfileView({
   const effectiveUpdateAvailable = Boolean(versionInfo?.updateAvailable || swNeedRefresh);
   const pushActuallyActive = isPushNotificationActuallyActive(notificationPrefs.pushEnabled);
 
+  const renderPreferencesCard = (showNotifications = false) => (
+    <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-4 sm:p-5 flex flex-col gap-1">
+      <h3 className="text-base font-bold text-[#202B24] dark:text-[#F4F7F4] pb-1">
+        {lang === 'te' ? 'ప్రాధాన్యతలు' : 'Preferences'}
+      </h3>
+
+      <div className="divide-y divide-[#E5EAE6] dark:divide-[#344239]">
+        <button
+          type="button"
+          onClick={onToggleLang}
+          aria-label={lang === 'te' ? 'భాష మార్చండి' : 'Switch language'}
+          className="w-full min-h-[52px] py-2 flex items-center justify-between gap-3 text-left hover:opacity-85 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] rounded-xl"
+        >
+          <span className="inline-flex items-center gap-3 min-w-0">
+            <Globe className="w-5 h-5 text-[#16834A] dark:text-[#42B875] shrink-0" aria-hidden="true" />
+            <span className="text-sm font-medium text-[#202B24] dark:text-[#F4F7F4] break-words">
+              {lang === 'te' ? 'భాష: తెలుగు' : 'Language: English'}
+            </span>
+          </span>
+          <ChevronRight className="w-4 h-4 text-[#5E6B63] dark:text-[#AAB7AE] shrink-0" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isDark}
+          onClick={onToggleDark}
+          className="w-full min-h-[52px] py-2 flex items-center justify-between gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A] rounded-xl"
+        >
+          <span className="inline-flex items-center gap-3 min-w-0">
+            {isDark ? (
+              <Sun className="w-5 h-5 text-[#FF9F43] shrink-0" aria-hidden="true" />
+            ) : (
+              <Moon className="w-5 h-5 text-[#16834A] dark:text-[#42B875] shrink-0" aria-hidden="true" />
+            )}
+            <span className="text-sm font-medium text-[#202B24] dark:text-[#F4F7F4] break-words">
+              {isDark
+                ? lang === 'te'
+                  ? 'థీమ్: డార్క్'
+                  : 'Theme: Dark'
+                : lang === 'te'
+                ? 'థీమ్: లైట్'
+                : 'Theme: Light'}
+            </span>
+          </span>
+
+          <span
+            aria-hidden="true"
+            className={`w-12 h-7 rounded-full p-0.5 transition-colors flex items-center shrink-0 border ${
+              isDark
+                ? 'bg-[#42B875] border-[#42B875] justify-end'
+                : 'bg-[#78847C] border-[#5E6B63] justify-start'
+            }`}
+          >
+            <span className="w-5 h-5 rounded-full bg-white shadow-xs transition-transform" />
+          </span>
+        </button>
+      </div>
+
+      {showNotifications && (
+        <div className="flex flex-col gap-2 pt-3 mt-1 border-t border-[#E5EAE6] dark:border-[#344239] text-xs">
+          <div className="flex items-center gap-1.5 font-semibold text-[#5E6B63] dark:text-[#AAB7AE]">
+            <Bell className="w-3.5 h-3.5 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
+            <span>{lang === 'te' ? 'నోటిఫికేషన్లు' : 'Notifications'}</span>
+          </div>
+
+          <label className="rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] px-3 py-2.5 min-h-[44px] flex items-center justify-between gap-3 cursor-pointer">
+            <span className="font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+              {lang === 'te' ? 'యాప్ అప్‌డేట్ అలర్ట్‌లు' : 'App Update Alerts'}
+            </span>
+            <input
+              type="checkbox"
+              checked={notificationPrefs.updates}
+              onChange={() => void handleTogglePref('updates')}
+              className="w-4 h-4 accent-[#16834A]"
+            />
+          </label>
+
+          <label className="rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] px-3 py-2.5 min-h-[44px] flex items-center justify-between gap-3 cursor-pointer">
+            <span className="font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+              {lang === 'te' ? 'బ్రౌజర్ పుష్ నోటిఫికేషన్లు' : 'Browser Push Notifications'}
+            </span>
+            <input
+              type="checkbox"
+              checked={pushActuallyActive}
+              disabled={pushPermState === 'unsupported'}
+              onChange={() => void handleTogglePref('pushEnabled')}
+              className="w-4 h-4 accent-[#16834A] disabled:opacity-50"
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+
   const renderVersionCard = () => {
     const isChecking = versionCheckStatus === 'checking';
     const isError = versionCheckStatus === 'error';
@@ -570,58 +663,61 @@ export function ProfileView({
 
     return (
       <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-4 sm:p-5 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2.5">
-          <div>
-            <h3 className="text-sm font-bold text-[#202B24] dark:text-[#F4F7F4]">
-              {lang === 'te' ? 'యాప్ వెర్షన్' : 'Application Version'}
-            </h3>
-            <p className="text-xs font-mono text-[#5E6B63] dark:text-[#AAB7AE] mt-0.5 tabular-nums">
-              v{CLIENT_APP_VERSION}
-              {hasUpdate && versionInfo?.latestVersion ? ` → v${versionInfo.latestVersion}` : ''}
-            </p>
-          </div>
-          <span
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-              hasUpdate
-                ? 'bg-[#FF9F43]/20 text-[#202B24] dark:text-[#FF9F43]'
-                : 'bg-[#E8F5EC] text-[#105C37] dark:bg-[#121A16] dark:text-[#42B875]'
-            }`}
-          >
-            {isChecking
-              ? lang === 'te'
-                ? 'తనిఖీ...'
-                : 'Checking...'
-              : hasUpdate
-              ? lang === 'te'
-                ? 'అప్‌డేట్ సిద్ధం'
-                : 'Update Ready'
-              : lang === 'te'
-              ? 'తాజా వెర్షన్'
-              : 'Up to Date'}
-          </span>
-        </div>
+        <h3 className="text-base font-bold text-[#202B24] dark:text-[#F4F7F4]">
+          {lang === 'te' ? 'యాప్' : 'App'}
+        </h3>
 
-        {isError && (
-          <div className="rounded-xl bg-[#E54848]/10 border border-[#E54848]/30 p-3 text-xs text-[#E54848] flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{versionCheckError || 'Update check failed.'}</span>
+        <div className="flex items-center justify-between gap-3 min-h-[44px]">
+          <div className="flex items-center gap-3 min-w-0">
+            <Info className="w-5 h-5 text-[#16834A] dark:text-[#42B875] shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-[#202B24] dark:text-[#F4F7F4] tabular-nums">
+                {lang === 'te' ? `వెర్షన్ ${CLIENT_APP_VERSION}` : `Version ${CLIENT_APP_VERSION}`}
+                {hasUpdate && versionInfo?.latestVersion ? ` → ${versionInfo.latestVersion}` : ''}
+              </p>
+              <p
+                className={`text-xs font-medium mt-0.5 inline-flex items-center gap-1 ${
+                  hasUpdate
+                    ? 'text-[#9A5B13] dark:text-[#FF9F43]'
+                    : 'text-[#16834A] dark:text-[#42B875]'
+                }`}
+              >
+                {isChecking ? (
+                  <span>{lang === 'te' ? 'తనిఖీ చేస్తోంది...' : 'Checking for updates...'}</span>
+                ) : hasUpdate ? (
+                  <span>{lang === 'te' ? 'అప్‌డేట్ సిద్ధంగా ఉంది' : 'Update ready'}</span>
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{lang === 'te' ? 'తాజా వెర్షన్' : 'Up to date'}</span>
+                  </>
+                )}
+              </p>
+            </div>
           </div>
-        )}
 
-        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             disabled={isChecking || isUpdatingApp}
             onClick={() => void onCheckUpdates()}
-            className="min-h-[44px] px-4 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-xs font-semibold text-[#16834A] dark:text-[#42B875] inline-flex items-center justify-center gap-1.5 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] transition-colors disabled:opacity-60"
+            className="min-h-[44px] px-2.5 rounded-xl text-xs sm:text-sm font-semibold text-[#16834A] dark:text-[#42B875] hover:bg-[#E8F5EC] dark:hover:bg-[#121A16] inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />
-            <span>{lang === 'te' ? 'అప్‌డేట్ తనిఖీ' : 'Check for Updates'}</span>
+            {isChecking && <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+            <span>{lang === 'te' ? 'అప్‌డేట్ తనిఖీ' : 'Check for updates'}</span>
           </button>
+        </div>
 
-          {effectiveUpdateAvailable &&
-            (!isAndroidWebView || Boolean(versionInfo?.apkDownloadUrl) || swNeedRefresh) && (
-              isAndroidWebView && versionInfo?.apkDownloadUrl ? (
+        {isError && (
+          <div className="rounded-xl bg-[#E54848]/10 border border-[#E54848]/30 p-3 text-xs text-[#E54848] flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{versionCheckError || 'Update check failed.'}</span>
+          </div>
+        )}
+
+        {(effectiveUpdateAvailable || swNeedRefresh) &&
+          (!isAndroidWebView || Boolean(versionInfo?.apkDownloadUrl) || swNeedRefresh) && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {isAndroidWebView && versionInfo?.apkDownloadUrl ? (
                 <a
                   href={versionInfo.apkDownloadUrl}
                   target="_blank"
@@ -637,7 +733,7 @@ export function ProfileView({
                   }}
                   className="min-h-[44px] px-4 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-bold inline-flex items-center justify-center gap-1.5"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{lang === 'te' ? 'అప్‌డేట్ చేయండి' : 'Update Now'}</span>
                 </a>
               ) : (
@@ -647,7 +743,7 @@ export function ProfileView({
                   onClick={() => void onUpdateAppNow()}
                   className="min-h-[44px] px-4 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingApp ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingApp ? 'animate-spin' : ''}`} aria-hidden="true" />
                   <span>
                     {isUpdatingApp
                       ? lang === 'te'
@@ -658,16 +754,39 @@ export function ProfileView({
                       : 'Update Now'}
                   </span>
                 </button>
-              )
-            )}
+              )}
+            </div>
+          )}
 
-          <PWAInstallButton
-            lang={lang}
-            apkDownloadUrl={versionInfo?.apkDownloadUrl}
-            apkSha256={versionInfo?.apkSha256}
-            onNotify={onNotify}
-          />
+        <PWAInstallButton
+          lang={lang}
+          apkDownloadUrl={versionInfo?.apkDownloadUrl}
+          apkSha256={versionInfo?.apkSha256}
+          onNotify={onNotify}
+        />
+      </div>
+    );
+  };
+
+  const renderAdminAccessCard = () => {
+    if (!onOpenAdminAccess) return null;
+    return (
+      <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] px-4 py-3 sm:px-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Shield className="w-4 h-4 text-[#5E6B63] dark:text-[#AAB7AE] shrink-0" aria-hidden="true" />
+          <span className="text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] truncate">
+            {lang === 'te' ? 'సిస్టమ్ అడ్మినిస్ట్రేషన్' : 'System Administration'}
+          </span>
         </div>
+
+        <button
+          type="button"
+          onClick={onOpenAdminAccess}
+          className="min-h-[44px] px-3.5 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] hover:border-[#16834A] dark:hover:border-[#42B875] text-xs font-semibold text-[#202B24] dark:text-[#F4F7F4] hover:text-[#16834A] dark:hover:text-[#42B875] inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+        >
+          <span>{lang === 'te' ? 'అడ్మిన్ యాక్సెస్' : 'Admin Access'}</span>
+          <ChevronRight className="w-3.5 h-3.5 text-[#5E6B63] dark:text-[#AAB7AE]" aria-hidden="true" />
+        </button>
       </div>
     );
   };
@@ -681,148 +800,125 @@ export function ProfileView({
 
     return (
       <section className="max-w-lg mx-auto w-full flex flex-col gap-4 pb-6">
-        <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] overflow-hidden">
-          <div className="bg-[#E8F5EC] dark:bg-[#121A16] px-5 pt-5 pb-6 flex items-center justify-between gap-3 border-b border-[#E5EAE6] dark:border-[#344239]">
-            <div className="min-w-0 flex-1">
-              <div className="inline-flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] inline-flex items-center justify-center shrink-0">
-                  <ShoppingBag className="w-4.5 h-4.5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-lg font-bold tracking-tight text-[#105C37] dark:text-[#42B875] leading-none">
-                    {lang === 'te' ? 'మన కిరాణా' : 'Mana Grocery'}
-                  </h2>
-                  <p className="text-[11px] font-medium text-[#5E6B63] dark:text-[#AAB7AE] mt-1">
-                    {lang === 'te'
-                      ? 'మీ రోజువారీ సరుకుల జాబితా, ఎంతో సులభం.'
-                      : 'Your daily grocery list, made easy.'}
-                  </p>
-                </div>
-              </div>
-            </div>
+        <header className="px-0.5">
+          <h1 className="text-2xl font-bold tracking-tight text-[#16834A] dark:text-[#42B875] leading-tight">
+            {lang === 'te' ? 'ప్రొఫైల్' : 'Profile'}
+          </h1>
+          <p className="text-sm text-[#5E6B63] dark:text-[#AAB7AE] mt-1 leading-relaxed">
+            {lang === 'te'
+              ? 'అన్ని డివైజులలో మీ జాబితాలను సింక్ చేయడానికి సైన్ ఇన్ చేయండి'
+              : 'Sign in to sync your lists across devices'}
+          </p>
+        </header>
 
-            <div className="w-20 h-16 shrink-0 rounded-xl overflow-hidden border border-[#E5EAE6] dark:border-[#344239] bg-white dark:bg-[#1D2922] flex items-center justify-center">
-              {!loginBannerImgFailed ? (
-                <img
-                  src="/src/assets/images/login_grocery_bag_1796622971714.jpg"
-                  alt="Fresh groceries bag"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  onError={() => setLoginBannerImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <ShoppingBag className="w-7 h-7 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
-              )}
+        <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] overflow-hidden">
+          {authMode !== 'reset' && (
+            <div
+              role="tablist"
+              aria-label={lang === 'te' ? 'ఖాతా ఎంపికలు' : 'Account options'}
+              className="grid grid-cols-2 border-b border-[#E5EAE6] dark:border-[#344239]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMode === 'login' || authMode === 'forgot'}
+                onClick={() => {
+                  setAuthMode('login');
+                  setErrorMsg(null);
+                  setSuccessMsg(null);
+                }}
+                className={`min-h-[48px] px-3 text-sm font-semibold border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#16834A] ${
+                  authMode === 'login' || authMode === 'forgot'
+                    ? 'border-[#16834A] dark:border-[#42B875] text-[#16834A] dark:text-[#42B875]'
+                    : 'border-transparent text-[#5E6B63] dark:text-[#AAB7AE] hover:text-[#202B24] dark:hover:text-[#F4F7F4]'
+                }`}
+              >
+                {lang === 'te' ? 'సైన్ ఇన్' : 'Sign In'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMode === 'register'}
+                onClick={() => {
+                  setAuthMode('register');
+                  setErrorMsg(null);
+                  setSuccessMsg(null);
+                }}
+                className={`min-h-[48px] px-3 text-sm font-semibold border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#16834A] ${
+                  authMode === 'register'
+                    ? 'border-[#16834A] dark:border-[#42B875] text-[#16834A] dark:text-[#42B875]'
+                    : 'border-transparent text-[#5E6B63] dark:text-[#AAB7AE] hover:text-[#202B24] dark:hover:text-[#F4F7F4]'
+                }`}
+              >
+                {lang === 'te' ? 'కొత్త ఖాతా' : 'Create Account'}
+              </button>
             </div>
-          </div>
+          )}
 
           <div className="p-5 sm:p-6 flex flex-col gap-4">
-            {authMode !== 'reset' && (
-              <div className="grid grid-cols-2 gap-1 bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-1 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setErrorMsg(null);
-                    setSuccessMsg(null);
-                  }}
-                  className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    authMode === 'login' || authMode === 'forgot'
-                      ? 'bg-white dark:bg-[#1D2922] text-[#16834A] dark:text-[#42B875] border border-[#E5EAE6] dark:border-[#344239]'
-                      : 'text-[#5E6B63] dark:text-[#AAB7AE]'
-                  }`}
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>{lang === 'te' ? 'లాగిన్' : 'Login'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setErrorMsg(null);
-                    setSuccessMsg(null);
-                  }}
-                  className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    authMode === 'register'
-                      ? 'bg-white dark:bg-[#1D2922] text-[#16834A] dark:text-[#42B875] border border-[#E5EAE6] dark:border-[#344239]'
-                      : 'text-[#5E6B63] dark:text-[#AAB7AE]'
-                  }`}
-                >
-                  <UserPlus className="w-4 h-4" />
-                  <span>{lang === 'te' ? 'కొత్త ఖాతా' : 'Create Account'}</span>
-                </button>
-              </div>
-            )}
-
             {errorMsg && (
-              <div className="rounded-xl bg-[#E54848]/10 border border-[#E54848]/30 p-3.5 text-xs sm:text-sm text-[#E54848]">
+              <div
+                role="alert"
+                className="rounded-xl bg-[#E54848]/10 border border-[#E54848]/30 p-3.5 text-xs sm:text-sm text-[#E54848]"
+              >
                 {errorMsg}
               </div>
             )}
             {successMsg && (
-              <div className="rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] border border-[#16834A]/25 dark:border-[#344239] p-3.5 text-xs sm:text-sm text-[#105C37] dark:text-[#42B875]">
+              <div
+                role="status"
+                className="rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] border border-[#16834A]/25 dark:border-[#344239] p-3.5 text-xs sm:text-sm text-[#105C37] dark:text-[#42B875]"
+              >
                 {successMsg}
               </div>
             )}
 
             {authMode === 'login' && (
               <form onSubmit={(e) => void handleLoginSubmit(e)} className="flex flex-col gap-4">
-                <div>
-                  <h3 className="text-lg font-bold text-[#202B24] dark:text-[#F4F7F4]">
-                    {lang === 'te' ? 'లాగిన్ చేయండి' : 'Welcome Back'}
-                  </h3>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#AAB7AE] mt-0.5">
-                    {lang === 'te'
-                      ? 'మీ ఇమెయిల్ మరియు పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి.'
-                      : 'Sign in to sync your grocery lists and history.'}
-                  </p>
-                </div>
-
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-[#202B24] dark:text-[#F4F7F4]">
-                    {lang === 'te' ? 'ఇమెయిల్' : 'Email Address'}
+                  <span className="text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+                    {lang === 'te' ? 'ఇమెయిల్' : 'Email'}
                   </span>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-[#16834A] dark:text-[#42B875] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="email"
-                      required
-                      value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-sm text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] focus:outline-none focus:border-[#16834A]"
-                    />
-                  </div>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    inputMode="email"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-sm text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] focus:outline-none focus:border-[#16834A]"
+                  />
                 </label>
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+                  <span className="text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
                     {lang === 'te' ? 'పాస్‌వర్డ్' : 'Password'}
                   </span>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#16834A] dark:text-[#42B875] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showLoginPw ? 'text' : 'password'}
                       required
+                      autoComplete="current-password"
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder={lang === 'te' ? 'పాస్‌వర్డ్ నమోదు చేయండి' : 'Enter your password'}
-                      className="w-full min-h-[44px] pl-10 pr-11 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-sm text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] focus:outline-none focus:border-[#16834A]"
+                      className="w-full min-h-[46px] pl-3.5 pr-12 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-sm text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] focus:outline-none focus:border-[#16834A]"
                     />
                     <button
                       type="button"
                       aria-label={showLoginPw ? 'Hide password' : 'Show password'}
+                      aria-pressed={showLoginPw}
                       onClick={() => setShowLoginPw((v) => !v)}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] rounded-lg inline-flex items-center justify-center text-[#5E6B63]"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-[#5E6B63] dark:text-[#AAB7AE] hover:text-[#202B24]"
                     >
                       {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                 </label>
 
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <label className="inline-flex items-center gap-2 cursor-pointer text-[#5E6B63] dark:text-[#AAB7AE]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <label className="min-h-[44px] inline-flex items-center gap-2 cursor-pointer text-[#202B24] dark:text-[#F4F7F4]">
                     <input
                       type="checkbox"
                       checked={rememberMe}
@@ -830,7 +926,7 @@ export function ProfileView({
                       className="w-4 h-4 accent-[#16834A] rounded"
                     />
                     <span className="font-medium">
-                      {lang === 'te' ? 'నన్ను గుర్తుంచుకో' : 'Remember Me'}
+                      {lang === 'te' ? 'ఈ డివైజ్‌లో నన్ను గుర్తుంచుకో' : 'Remember me on this device'}
                     </span>
                   </label>
 
@@ -843,26 +939,25 @@ export function ProfileView({
                       setSuccessMsg(null);
                       setForgotResult(null);
                     }}
-                    className="font-semibold text-[#16834A] dark:text-[#42B875] hover:underline"
+                    className="min-h-[44px] px-1 font-semibold text-[#16834A] dark:text-[#42B875] hover:underline"
                   >
-                    {lang === 'te' ? 'పాస్‌వర్డ్ మర్చిపోయారా?' : 'Forgot Password?'}
+                    {lang === 'te' ? 'పాస్‌వర్డ్ మర్చిపోయారా?' : 'Forgot password?'}
                   </button>
                 </div>
 
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-[46px] w-full rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                  className="min-h-[48px] w-full rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
                 >
-                  <LogIn className="w-4 h-4" />
                   <span>
                     {busy
                       ? lang === 'te'
-                        ? 'లాగిన్ అవుతోంది...'
-                        : 'Logging in...'
+                        ? 'సైన్ ఇన్ అవుతోంది...'
+                        : 'Signing in...'
                       : lang === 'te'
-                      ? 'లాగిన్'
-                      : 'Login'}
+                      ? 'సైన్ ఇన్'
+                      : 'Sign In'}
                   </span>
                 </button>
               </form>
@@ -923,13 +1018,14 @@ export function ProfileView({
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
                       placeholder={lang === 'te' ? 'బలమైన పాస్‌వర్డ్' : 'Create a strong password'}
-                      className="w-full min-h-[44px] pl-10 pr-11 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-sm text-[#202B24] dark:text-[#F4F7F4]"
+                      className="w-full min-h-[44px] pl-10 pr-12 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-sm text-[#202B24] dark:text-[#F4F7F4]"
                     />
                     <button
                       type="button"
                       aria-label={showRegPw ? 'Hide password' : 'Show password'}
+                      aria-pressed={showRegPw}
                       onClick={() => setShowRegPw((v) => !v)}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#5E6B63]"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-[#5E6B63] dark:text-[#AAB7AE]"
                     >
                       {showRegPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -1050,7 +1146,7 @@ export function ProfileView({
                     setAuthMode('login');
                     setErrorMsg(null);
                   }}
-                  className="min-h-[38px] text-xs font-semibold text-[#5E6B63] hover:text-[#16834A] dark:hover:text-[#42B875] text-center"
+                  className="min-h-[44px] text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] hover:text-[#16834A] dark:hover:text-[#42B875] text-center"
                 >
                   {lang === 'te' ? '← లాగిన్‌కు తిరిగి వెళ్ళండి' : '← Back to Login'}
                 </button>
@@ -1080,12 +1176,14 @@ export function ProfileView({
                       value={resetNewPw}
                       onChange={(e) => setResetNewPw(e.target.value)}
                       placeholder="Minimum 8 characters"
-                      className="w-full min-h-[44px] pl-10 pr-11 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-sm text-[#202B24] dark:text-[#F4F7F4]"
+                      className="w-full min-h-[44px] pl-10 pr-12 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] text-sm text-[#202B24] dark:text-[#F4F7F4]"
                     />
                     <button
                       type="button"
+                      aria-label={showResetPw ? 'Hide password' : 'Show password'}
+                      aria-pressed={showResetPw}
                       onClick={() => setShowResetPw((v) => !v)}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#5E6B63]"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-[#5E6B63] dark:text-[#AAB7AE]"
                     >
                       {showResetPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -1143,7 +1241,7 @@ export function ProfileView({
                     setAuthMode('login');
                     setErrorMsg(null);
                   }}
-                  className="text-xs font-semibold text-[#5E6B63] hover:text-[#16834A] text-center"
+                  className="min-h-[44px] text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] hover:text-[#16834A] text-center"
                 >
                   {lang === 'te' ? 'రద్దు చేసి లాగిన్‌కు వెళ్ళండి' : 'Cancel & Return to Login'}
                 </button>
@@ -1152,65 +1250,14 @@ export function ProfileView({
           </div>
         </div>
 
-        {/* Language, Theme & Admin Settings */}
-        <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-4 sm:p-5 flex flex-col gap-3 text-xs">
-          <p className="font-bold text-[#202B24] dark:text-[#F4F7F4]">
-            {lang === 'te' ? 'సెట్టింగులు' : 'Settings'}
-          </p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={onToggleLang}
-              className="min-h-[42px] px-3 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] flex items-center justify-between gap-2 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] transition-colors"
-            >
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <Languages className="w-3.5 h-3.5 text-[#16834A] dark:text-[#42B875]" />
-                <span>{lang === 'te' ? 'భాష' : 'Language'}</span>
-              </span>
-              <span className="text-[11px] font-bold text-[#16834A] dark:text-[#42B875]">
-                {lang === 'te' ? 'తెలుగు' : 'English'}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={onToggleDark}
-              className="min-h-[42px] px-3 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] flex items-center justify-between gap-2 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] transition-colors"
-            >
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                {isDark ? (
-                  <Moon className="w-3.5 h-3.5 text-[#FF9F43]" />
-                ) : (
-                  <Sun className="w-3.5 h-3.5 text-[#16834A]" />
-                )}
-                <span>{lang === 'te' ? 'థీమ్' : 'Theme'}</span>
-              </span>
-              <span className="text-[11px] font-bold text-[#16834A] dark:text-[#42B875]">
-                {isDark
-                  ? lang === 'te'
-                    ? 'డార్క్'
-                    : 'Dark'
-                  : lang === 'te'
-                  ? 'లైట్'
-                  : 'Light'}
-              </span>
-            </button>
-          </div>
-          <div className="pt-2.5 border-t border-[#E5EAE6] dark:border-[#344239] flex items-center justify-between gap-2">
-            <span className="text-[11px] text-[#5E6B63] dark:text-[#AAB7AE]">
-              {lang === 'te' ? 'అడ్మిన్ పోర్టల్' : 'System Administration'}
-            </span>
-            <button
-              type="button"
-              onClick={onOpenAdminAccess}
-              className="min-h-[34px] px-3 rounded-xl border border-[#E5EAE6] dark:border-[#344239] text-[11px] font-semibold text-[#5E6B63] dark:text-[#AAB7AE] hover:text-[#16834A] hover:border-[#16834A] inline-flex items-center gap-1.5 transition-colors"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Admin Access</span>
-            </button>
-          </div>
-        </div>
+        {/* Preferences Card */}
+        {renderPreferencesCard(false)}
 
+        {/* App Version Card */}
         {renderVersionCard()}
+
+        {/* Subtle System Administration Card */}
+        {renderAdminAccessCard()}
       </section>
     );
   }
@@ -1356,97 +1403,14 @@ export function ProfileView({
             </div>
           </div>
 
-          {/* Language & Theme Settings */}
-          <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-4 sm:p-5 flex flex-col gap-3">
-            <h3 className="text-sm font-bold text-[#202B24] dark:text-[#F4F7F4]">
-              {lang === 'te' ? 'భాష & థీమ్ సెట్టింగులు' : 'Language & Theme Settings'}
-            </h3>
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <button
-                type="button"
-                onClick={onToggleLang}
-                className="min-h-[42px] px-3 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] flex items-center justify-between gap-2 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] transition-colors"
-              >
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#202B24] dark:text-[#F4F7F4]">
-                  <Languages className="w-3.5 h-3.5 text-[#16834A] dark:text-[#42B875]" />
-                  <span>{lang === 'te' ? 'భాష' : 'Language'}</span>
-                </span>
-                <span className="font-bold text-[#16834A] dark:text-[#42B875]">
-                  {lang === 'te' ? 'తెలుగు' : 'English'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={onToggleDark}
-                className="min-h-[42px] px-3 rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] flex items-center justify-between gap-2 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] transition-colors"
-              >
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#202B24] dark:text-[#F4F7F4]">
-                  {isDark ? (
-                    <Moon className="w-3.5 h-3.5 text-[#FF9F43]" />
-                  ) : (
-                    <Sun className="w-3.5 h-3.5 text-[#16834A]" />
-                  )}
-                  <span>{lang === 'te' ? 'థీమ్' : 'Theme'}</span>
-                </span>
-                <span className="font-bold text-[#16834A] dark:text-[#42B875]">
-                  {isDark
-                    ? lang === 'te'
-                      ? 'డార్క్'
-                      : 'Dark'
-                    : lang === 'te'
-                    ? 'లైట్'
-                    : 'Light'}
-                </span>
-              </button>
-            </div>
+          {/* Preferences & Notifications Card */}
+          {renderPreferencesCard(true)}
 
-            {/* Notifications Quick Toggles */}
-            <div className="flex flex-col gap-2 pt-1 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-[#5E6B63] dark:text-[#AAB7AE] pt-1">
-                <Bell className="w-3.5 h-3.5 text-[#16834A] dark:text-[#42B875]" />
-                <span>{lang === 'te' ? 'నోటిఫికేషన్లు' : 'Notifications'}</span>
-              </div>
-
-              <label className="rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] p-3 flex items-center justify-between gap-3 cursor-pointer">
-                <span className="font-semibold text-[#202B24] dark:text-[#F4F7F4]">
-                  {lang === 'te' ? 'యాప్ అప్‌డేట్ అలర్ట్‌లు' : 'App Update Alerts'}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={notificationPrefs.updates}
-                  onChange={() => void handleTogglePref('updates')}
-                  className="w-4 h-4 accent-[#16834A]"
-                />
-              </label>
-
-              <label className="rounded-xl border border-[#E5EAE6] dark:border-[#344239] bg-[#F7F9F7] dark:bg-[#121A16] p-3 flex items-center justify-between gap-3 cursor-pointer">
-                <span className="font-semibold text-[#202B24] dark:text-[#F4F7F4]">
-                  {lang === 'te' ? 'బ్రౌజర్ పుష్ నోటిఫికేషన్లు' : 'Browser Push Notifications'}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={pushActuallyActive}
-                  disabled={pushPermState === 'unsupported'}
-                  onChange={() => void handleTogglePref('pushEnabled')}
-                  className="w-4 h-4 accent-[#16834A] disabled:opacity-50"
-                />
-              </label>
-            </div>
-
-            <div className="pt-2 border-t border-[#E5EAE6] dark:border-[#344239] flex items-center justify-end">
-              <button
-                type="button"
-                onClick={onOpenAdminAccess}
-                className="min-h-[34px] px-3 rounded-xl border border-[#E5EAE6] dark:border-[#344239] text-[11px] font-semibold text-[#5E6B63] dark:text-[#AAB7AE] hover:text-[#16834A] hover:border-[#16834A] inline-flex items-center gap-1.5 transition-colors"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Admin Access</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Clean Application Version Card */}
+          {/* Clean App Version Card */}
           {renderVersionCard()}
+
+          {/* Subtle System Administration Card */}
+          {renderAdminAccessCard()}
 
           {/* Logout Button */}
           <button
@@ -1708,7 +1672,7 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteOpen(true)}
-                className="min-h-[40px] px-4 rounded-xl border border-[#E54848]/40 bg-white dark:bg-[#121A16] text-[#E54848] text-xs font-bold inline-flex items-center gap-1.5 self-start"
+                className="min-h-[44px] px-4 rounded-xl border border-[#E54848]/40 bg-white dark:bg-[#121A16] text-[#E54848] text-xs font-bold inline-flex items-center gap-1.5 self-start"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{lang === 'te' ? 'నా ఖాతాను తొలగించు' : 'Delete My Account'}</span>
@@ -1724,7 +1688,7 @@ export function ProfileView({
                   value={deletePassword}
                   onChange={(e) => setDeletePassword(e.target.value)}
                   placeholder={lang === 'te' ? 'పాస్‌వర్డ్ నమోదు చేయండి' : 'Enter password to confirm'}
-                  className="flex-1 min-h-[40px] px-3.5 rounded-xl border border-[#E54848]/40 bg-white dark:bg-[#121A16] text-xs"
+                  className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-[#E54848]/40 bg-white dark:bg-[#121A16] text-xs"
                 />
                 <div className="flex gap-2">
                   <button
@@ -1733,14 +1697,14 @@ export function ProfileView({
                       setConfirmDeleteOpen(false);
                       setDeletePassword('');
                     }}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-[#E5EAE6] bg-white dark:bg-[#1D2922] text-xs font-semibold"
+                    className="min-h-[44px] px-3.5 rounded-xl border border-[#E5EAE6] bg-white dark:bg-[#1D2922] text-xs font-semibold"
                   >
                     {lang === 'te' ? 'రద్దు' : 'Cancel'}
                   </button>
                   <button
                     type="submit"
                     disabled={busy}
-                    className="min-h-[40px] px-4 rounded-xl bg-[#E54848] text-white text-xs font-bold"
+                    className="min-h-[44px] px-4 rounded-xl bg-[#E54848] text-white text-xs font-bold"
                   >
                     {busy
                       ? lang === 'te'
@@ -1807,7 +1771,7 @@ export function ProfileView({
                   setConfirmLogoutOpen(false);
                   setLogoutError(null);
                 }}
-                className="min-h-[40px] px-4 rounded-xl border border-[#E5EAE6] dark:border-[#344239] text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] disabled:opacity-50"
+                className="min-h-[44px] px-4 rounded-xl border border-[#E5EAE6] dark:border-[#344239] text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] disabled:opacity-50"
               >
                 {lang === 'te' ? 'రద్దు' : 'Cancel'}
               </button>
@@ -1815,7 +1779,7 @@ export function ProfileView({
                 type="button"
                 disabled={logoutBusy}
                 onClick={() => void handleConfirmLogout()}
-                className="min-h-[40px] px-4 rounded-xl bg-[#E54848] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+                className="min-h-[44px] px-4 rounded-xl bg-[#E54848] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>
