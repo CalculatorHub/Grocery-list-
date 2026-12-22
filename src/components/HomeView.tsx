@@ -47,14 +47,14 @@ export function HomeView({
   return (
     <div className="flex flex-col gap-5">
       {/* Friendly Welcome Section */}
-      <section className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-4 sm:p-5">
+      <section className="ios-glass rounded-[26px] p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-          <div className="min-w-0 flex-1 flex flex-col gap-2">
+          <div className="min-w-0 flex-1 flex flex-col gap-2.5">
             <div>
-              <p className="text-xs font-semibold text-[#16834A] dark:text-[#42B875]">
+              <p className="text-xs font-semibold text-[#005EC4] dark:text-[#5CB0FF]">
                 {formatMonthLabel(monthKey, lang)}
               </p>
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#202B24] dark:text-[#F4F7F4] mt-0.5 leading-snug">
+              <h1 className="text-2xl sm:text-[30px] font-bold tracking-tight text-[#111827] dark:text-[#F5F5F7] mt-0.5 leading-tight">
                 {lang === 'te'
                   ? firstName
                     ? `నమస్కారం, ${firstName}!`
@@ -62,8 +62,8 @@ export function HomeView({
                   : firstName
                   ? `Hello, ${firstName}!`
                   : 'Welcome to Mana Grocery'}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#AAB7AE] mt-1 leading-relaxed">
+              </h1>
+              <p className="text-xs sm:text-sm text-[#5A6070] dark:text-[#A1A7B5] mt-1 leading-relaxed">
                 {lang === 'te'
                   ? 'మీ రోజువారీ సరుకుల జాబితా, ఎంతో సులభం.'
                   : 'Your daily grocery list, made easy.'}
@@ -74,7 +74,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={onOpenCustomModal}
-                className="min-h-[44px] px-4 rounded-xl bg-[#FF9F43] hover:bg-[#f29132] text-[#202B24] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] whitespace-nowrap"
+                className="min-h-[44px] px-4 rounded-full ios-btn-primary text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-transform active:scale-[0.97] whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                 <span>{lang === 'te' ? 'వస్తువు జోడించండి' : 'Add Item'}</span>
@@ -83,7 +83,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={onGoToList}
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#E8F5EC] hover:bg-[#d8eedf] dark:bg-[#121A16] dark:hover:bg-[#24342B] text-[#105C37] dark:text-[#42B875] border border-[#16834A]/20 dark:border-[#344239] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-4 rounded-full ios-btn-glass text-[#005EC4] dark:text-[#5CB0FF] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#007AFF]/40 transition-all active:scale-[0.97] whitespace-nowrap"
               >
                 <span>{lang === 'te' ? 'నా సరుకుల జాబితా' : 'My Grocery List'}</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -98,7 +98,7 @@ export function HomeView({
             </div>
           </div>
 
-          <div className="w-full sm:w-40 md:w-44 h-28 sm:h-30 shrink-0 rounded-2xl overflow-hidden border border-[#E5EAE6] dark:border-[#344239] bg-[#E8F5EC] dark:bg-[#121A16] flex items-center justify-center">
+          <div className="w-full sm:w-44 md:w-48 h-32 shrink-0 rounded-[20px] overflow-hidden border border-white/80 dark:border-white/[0.14] bg-white/50 dark:bg-white/[0.06] shadow-[0_8px_22px_rgba(15,23,42,0.08)] flex items-center justify-center">
             {!heroImgFailed ? (
               <img
                 src="/src/assets/images/hero_fresh_basket_1796622972654.jpg"
@@ -109,29 +109,29 @@ export function HomeView({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <ShoppingBasket className="w-12 h-12 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
+              <ShoppingBasket className="w-12 h-12 text-[#007AFF] dark:text-[#5CB0FF]" aria-hidden="true" />
             )}
           </div>
         </div>
       </section>
 
-      {/* Three Compact Shopping Summary Cards */}
+      {/* Three Compact Glass Shopping Summary Cards */}
       <section aria-label={lang === 'te' ? 'షాపింగ్ సారాంశం' : 'Shopping Summary'}>
         <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
           <button
             type="button"
             onClick={onGoToList}
-            className="text-left rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] hover:border-[#16834A] dark:hover:border-[#42B875] p-3.5 sm:p-4 flex flex-col gap-2 transition-colors"
+            className="text-left ios-glass rounded-[22px] hover:border-[#007AFF]/45 dark:hover:border-[#0A84FF]/55 p-3.5 sm:p-4 flex flex-col gap-2 transition-all active:scale-[0.98]"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="w-8 h-8 rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] text-[#16834A] dark:text-[#42B875] inline-flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-[10px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#005EC4] dark:text-[#5CB0FF] inline-flex items-center justify-center shrink-0">
                 <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
               </span>
-              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#202B24] dark:text-[#F4F7F4]">
+              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#111827] dark:text-[#F5F5F7]">
                 {totalCount}
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] leading-tight">
+            <p className="text-xs font-semibold text-[#5A6070] dark:text-[#A1A7B5] leading-tight">
               {lang === 'te' ? 'మొత్తం వస్తువులు' : 'Total Items'}
             </p>
           </button>
@@ -139,17 +139,17 @@ export function HomeView({
           <button
             type="button"
             onClick={onGoToList}
-            className="text-left rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] hover:border-[#219653] dark:hover:border-[#42B875] p-3.5 sm:p-4 flex flex-col gap-2 transition-colors"
+            className="text-left ios-glass rounded-[22px] hover:border-[#34C759]/50 dark:hover:border-[#30D158]/55 p-3.5 sm:p-4 flex flex-col gap-2 transition-all active:scale-[0.98]"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="w-8 h-8 rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] text-[#219653] dark:text-[#42B875] inline-flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-[10px] bg-[#34C759]/16 dark:bg-[#30D158]/22 text-[#1F7A34] dark:text-[#30D158] inline-flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
               </span>
-              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#219653] dark:text-[#42B875]">
+              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#1F7A34] dark:text-[#30D158]">
                 {purchasedCount}
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] leading-tight">
+            <p className="text-xs font-semibold text-[#5A6070] dark:text-[#A1A7B5] leading-tight">
               {lang === 'te' ? 'కొనుగోలు చేసినవి' : 'Purchased'}
             </p>
           </button>
@@ -157,17 +157,17 @@ export function HomeView({
           <button
             type="button"
             onClick={onGoToList}
-            className="text-left rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] hover:border-[#FF9F43] p-3.5 sm:p-4 flex flex-col gap-2 transition-colors"
+            className="text-left ios-glass rounded-[22px] hover:border-[#FF9500]/50 dark:hover:border-[#FF9F0A]/55 p-3.5 sm:p-4 flex flex-col gap-2 transition-all active:scale-[0.98]"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="w-8 h-8 rounded-xl bg-[#FF9F43]/20 text-[#202B24] dark:text-[#FF9F43] inline-flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-[10px] bg-[#FF9500]/16 dark:bg-[#FF9F0A]/22 text-[#B25000] dark:text-[#FF9F0A] inline-flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4" aria-hidden="true" />
               </span>
-              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#202B24] dark:text-[#F4F7F4]">
+              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#111827] dark:text-[#F5F5F7]">
                 {pendingCount}
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] leading-tight">
+            <p className="text-xs font-semibold text-[#5A6070] dark:text-[#A1A7B5] leading-tight">
               {lang === 'te' ? 'కొనవలసినవి' : 'Pending'}
             </p>
           </button>

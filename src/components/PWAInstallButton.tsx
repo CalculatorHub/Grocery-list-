@@ -78,7 +78,7 @@ export function PWAInstallButton({
   if (isInstalled) {
     return (
       <span
-        className="min-h-[40px] px-3 rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] border border-[#16834A]/25 dark:border-[#344239] text-[#105C37] dark:text-[#42B875] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+        className="min-h-[40px] px-3.5 rounded-full bg-[#34C759]/14 dark:bg-[#30D158]/18 border border-[#34C759]/28 text-[#1F7A34] dark:text-[#30D158] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         title={lang === 'te' ? 'యాప్ ఇన్‌స్టాల్ చేయబడింది' : 'Running as installed app'}
       >
         <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -139,7 +139,7 @@ export function PWAInstallButton({
         disabled={isWorking}
         onClick={() => void handleClick()}
         aria-busy={isWorking}
-        className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] text-[#16834A] dark:text-[#42B875] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] whitespace-nowrap shrink-0 transition-colors disabled:opacity-70"
+        className="min-h-[44px] sm:min-h-[42px] px-4 rounded-full ios-btn-glass text-[#005EC4] dark:text-[#5CB0FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all disabled:opacity-70"
       >
         {isWorking ? (
           <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -163,29 +163,30 @@ export function PWAInstallButton({
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowGuide(false);
           }}
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="pwa-guide-title"
-            className="w-full sm:max-w-md bg-white dark:bg-[#1D2922] rounded-t-3xl sm:rounded-2xl border border-[#E5EAE6] dark:border-[#344239] p-5 sm:p-6 flex flex-col gap-4 shadow-xl max-h-[90vh] overflow-y-auto"
+            className="w-full sm:max-w-md ios-glass-strong rounded-t-[30px] sm:rounded-[28px] p-5 sm:p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
           >
+            <div className="w-10 h-1 rounded-full bg-black/20 dark:bg-white/25 mx-auto -mt-1 sm:hidden" />
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] text-[#16834A] dark:text-[#42B875] inline-flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-[14px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#005EC4] dark:text-[#5CB0FF] inline-flex items-center justify-center shrink-0">
                   <Smartphone className="w-5 h-5" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
                   <h2
                     id="pwa-guide-title"
-                    className="text-base sm:text-lg font-bold text-[#202B24] dark:text-[#F4F7F4] break-words"
+                    className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#F5F5F7] break-words"
                   >
                     {lang === 'te'
                       ? 'మీ పరికరంలో యాప్ ఇన్‌స్టాల్ చేయండి'
                       : 'Install Mana Grocery App'}
                   </h2>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#AAB7AE]">
+                  <p className="text-xs text-[#5A6070] dark:text-[#A1A7B5]">
                     {lang === 'te'
                       ? 'ఆఫ్‌లైన్ సపోర్ట్‌తో హోమ్ స్క్రీన్ నుండి నేరుగా తెరవండి'
                       : 'Launch from your home screen with offline support'}
@@ -196,27 +197,27 @@ export function PWAInstallButton({
                 type="button"
                 onClick={() => setShowGuide(false)}
                 aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close'}
-                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#AAB7AE] hover:bg-[#E8F5EC] dark:hover:bg-[#121A16] shrink-0"
+                className="min-w-[44px] min-h-[44px] rounded-full ios-btn-glass flex items-center justify-center text-[#5A6070] dark:text-[#A1A7B5] shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {installError && (
-              <div className="rounded-xl bg-[#FEF2F2] dark:bg-[#3A1616] border border-[#FECACA] dark:border-[#632929] p-3 text-xs text-[#B91C1C] dark:text-[#FCA5A5] flex items-start gap-2">
+              <div className="rounded-[16px] bg-[#FF3B30]/12 border border-[#FF3B30]/28 p-3 text-xs text-[#D70015] dark:text-[#FF6961] flex items-start gap-2">
                 <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{installError}</span>
               </div>
             )}
 
             {isEmbeddedFrame && (
-              <div className="rounded-xl bg-[#FFF6EB] dark:bg-[#2F2417] border border-[#FF9F43]/40 p-3.5 text-xs text-[#202B24] dark:text-[#F4F7F4] space-y-2">
-                <p className="font-semibold text-[#B45309] dark:text-[#FF9F43]">
+              <div className="rounded-[18px] bg-[#FF9500]/12 border border-[#FF9500]/30 p-3.5 text-xs text-[#111827] dark:text-[#F5F5F7] space-y-2">
+                <p className="font-semibold text-[#9A4800] dark:text-[#FF9F0A]">
                   {lang === 'te'
                     ? 'బ్రౌజర్ ట్యాబ్‌లో తెరవండి:'
                     : 'Open directly in browser to enable 1-tap install:'}
                 </p>
-                <p className="text-[#5E6B63] dark:text-[#AAB7AE]">
+                <p className="text-[#5A6070] dark:text-[#A1A7B5]">
                   {lang === 'te'
                     ? 'ఈ యాప్ ప్రస్తుతం ప్రివ్యూ ఫ్రేమ్‌లో ఉంది. డైరెక్ట్ ఇన్‌స్టాల్ కోసం Chrome లేదా Safari లో తెరవండి.'
                     : 'This page is running inside an embedded preview frame. Open it directly in Chrome, Edge, or Safari to install.'}
@@ -225,7 +226,7 @@ export function PWAInstallButton({
                   href={directStandaloneUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[40px] px-3 rounded-lg bg-[#FF9F43] text-[#202B24] font-semibold inline-flex items-center gap-1.5"
+                  className="min-h-[40px] px-3.5 rounded-full bg-[#FF9500] text-white font-semibold inline-flex items-center gap-1.5"
                 >
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{lang === 'te' ? 'కొత్త ట్యాబ్‌లో తెరవండి' : 'Open in Browser Tab'}</span>
@@ -234,11 +235,11 @@ export function PWAInstallButton({
             )}
 
             {isIOS ? (
-              <div className="rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-4 text-sm text-[#202B24] dark:text-[#F4F7F4] space-y-2">
-                <p className="font-semibold text-[#16834A] dark:text-[#42B875]">
+              <div className="rounded-[18px] ios-glass p-4 text-sm text-[#111827] dark:text-[#F5F5F7] space-y-2">
+                <p className="font-semibold text-[#005EC4] dark:text-[#5CB0FF]">
                   {lang === 'te' ? 'iPhone / iPad Safari సూచనలు:' : 'iPhone / iPad (Safari):'}
                 </p>
-                <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-[#5E6B63] dark:text-[#AAB7AE]">
+                <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-[#5A6070] dark:text-[#A1A7B5]">
                   <li>
                     {lang === 'te' ? (
                       <>
@@ -275,22 +276,22 @@ export function PWAInstallButton({
                 </ol>
               </div>
             ) : isAndroidWebView ? (
-              <div className="rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-4 text-sm text-[#202B24] dark:text-[#F4F7F4] space-y-2">
-                <p className="font-semibold text-[#16834A] dark:text-[#42B875]">
+              <div className="rounded-[18px] ios-glass p-4 text-sm text-[#111827] dark:text-[#F5F5F7] space-y-2">
+                <p className="font-semibold text-[#005EC4] dark:text-[#5CB0FF]">
                   {lang === 'te' ? 'Android యాప్ / వెబ్‌వ్యూ:' : 'Android In-App Browser:'}
                 </p>
-                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#AAB7AE]">
+                <p className="text-xs sm:text-sm text-[#5A6070] dark:text-[#A1A7B5]">
                   {lang === 'te'
                     ? 'నేరుగా ఇన్‌స్టాల్ చేయడానికి Chrome బ్రౌజర్‌లో ఈ లింక్‌ను తెరవండి లేదా క్రింది Android APK ని ఉపయోగించండి.'
                     : 'Open this URL in Google Chrome to install the web app directly, or download the verified Android APK below if available.'}
                 </p>
               </div>
             ) : (
-              <div className="rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-4 text-sm text-[#202B24] dark:text-[#F4F7F4] space-y-2">
-                <p className="font-semibold text-[#16834A] dark:text-[#42B875]">
+              <div className="rounded-[18px] ios-glass p-4 text-sm text-[#111827] dark:text-[#F5F5F7] space-y-2">
+                <p className="font-semibold text-[#005EC4] dark:text-[#5CB0FF]">
                   {lang === 'te' ? 'Android Chrome / Desktop:' : 'Chrome / Edge / Desktop:'}
                 </p>
-                <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-[#5E6B63] dark:text-[#AAB7AE]">
+                <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-[#5A6070] dark:text-[#A1A7B5]">
                   <li>
                     {lang === 'te'
                       ? 'Chrome లేదా Edge బ్రౌజర్‌లో ఈ పేజీని తెరవండి.'
@@ -323,8 +324,8 @@ export function PWAInstallButton({
             )}
 
             {safeApkUrl && (
-              <div className="rounded-xl border border-[#16834A]/25 dark:border-[#344239] bg-[#E8F5EC] dark:bg-[#121A16] p-3.5 flex flex-col gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#16834A] dark:text-[#42B875]">
+              <div className="rounded-[18px] ios-glass-tint p-3.5 flex flex-col gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#005EC4] dark:text-[#5CB0FF]">
                   <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{lang === 'te' ? 'Android APK డౌన్‌లోడ్' : 'Direct Android APK Download'}</span>
                 </div>
@@ -333,13 +334,13 @@ export function PWAInstallButton({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={handleApkDownloadClick}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-semibold inline-flex items-center justify-center gap-2"
+                  className="min-h-[44px] px-4 rounded-full ios-btn-primary text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />
                   <span>{lang === 'te' ? 'Android APK డౌన్‌లోడ్' : 'Download Verified Android APK'}</span>
                 </a>
                 {apkSha256 && (
-                  <p className="font-mono text-[10px] break-all text-[#5E6B63] dark:text-[#AAB7AE]">
+                  <p className="font-mono text-[10px] break-all text-[#5A6070] dark:text-[#A1A7B5]">
                     SHA-256: {apkSha256}
                   </p>
                 )}
@@ -349,7 +350,7 @@ export function PWAInstallButton({
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="min-h-[44px] w-full rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-sm font-semibold"
+              className="min-h-[46px] w-full rounded-full ios-btn-primary text-white text-sm font-semibold"
             >
               {lang === 'te' ? 'సరే, అర్థమైంది' : 'Got It'}
             </button>

@@ -101,10 +101,10 @@ const GroceryItemRow = memo(function GroceryItemRow({
 
   return (
     <div
-      className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors duration-150 ${
+      className={`rounded-[20px] border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all duration-150 ${
         item.purchased
-          ? 'bg-[#E8F5EC] border-[#B8E2C8] dark:bg-[#192D22] dark:border-[#2C543E]'
-          : 'bg-white border-[#E5EAE6] dark:bg-[#1D2922] dark:border-[#344239] hover:border-[#16834A]/50 dark:hover:border-[#42B875]/60'
+          ? 'bg-[#34C759]/10 dark:bg-[#30D158]/14 border-[#34C759]/25 dark:border-[#30D158]/30 backdrop-blur-lg'
+          : 'ios-glass hover:border-[#007AFF]/45 dark:hover:border-[#0A84FF]/55'
       }`}
     >
       {/* Checkbox + Category Thumbnail + Full Bilingual Name & Metadata */}
@@ -119,16 +119,16 @@ const GroceryItemRow = memo(function GroceryItemRow({
               : `Mark ${item.en || item.te} as purchased`
           }
           onClick={() => onTogglePurchased(item.id)}
-          className="min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center shrink-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+          className="min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
         >
           <span
-            className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all duration-150 ${
+            className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all duration-150 ${
               item.purchased
-                ? 'animate-check-pop bg-[#219653] border-[#219653] text-white dark:bg-[#42B875] dark:border-[#42B875] dark:text-[#0C1B12]'
-                : 'bg-white dark:bg-[#121A16] border-[#78847C] dark:border-[#AAB7AE]'
+                ? 'animate-check-pop bg-[#34C759] border-[#34C759] text-white dark:bg-[#30D158] dark:border-[#30D158] dark:text-[#05060A]'
+                : 'bg-white/80 dark:bg-white/[0.08] border-[#8E8E93] dark:border-[#A1A7B5]'
             }`}
           >
-            {item.purchased && <Check className="w-4 h-4 stroke-[3]" />}
+            {item.purchased && <Check className="w-3.5 h-3.5 stroke-[3]" />}
           </span>
         </button>
 
@@ -138,7 +138,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
             imageUrl={matchedCat?.imageUrl}
             alt={item.en || item.te}
             lang={lang}
-            className="rounded-xl"
+            className="rounded-[12px]"
           />
         </div>
 
@@ -146,13 +146,13 @@ const GroceryItemRow = memo(function GroceryItemRow({
           <p
             className={`text-[15px] font-semibold leading-snug break-words whitespace-normal ${
               item.purchased
-                ? 'line-through text-[#5E6B63] dark:text-[#AAB7AE]'
-                : 'text-[#202B24] dark:text-[#F4F7F4]'
+                ? 'line-through text-[#5A6070] dark:text-[#A1A7B5]'
+                : 'text-[#111827] dark:text-[#F5F5F7]'
             }`}
           >
             {primaryName}
           </p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5E6B63] dark:text-[#AAB7AE] mt-1 leading-relaxed break-words whitespace-normal">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5A6070] dark:text-[#A1A7B5] mt-1 leading-relaxed break-words whitespace-normal">
             {secondaryName && <span className="break-words">{secondaryName}</span>}
             {secondaryName && <span aria-hidden="true">·</span>}
             <span className="break-words">{item.cat}</span>
@@ -162,8 +162,8 @@ const GroceryItemRow = memo(function GroceryItemRow({
                 <span
                   className={
                     item.purchased
-                      ? 'font-semibold text-[#16834A] dark:text-[#42B875]'
-                      : 'font-semibold text-[#9A5B13] dark:text-[#FF9F43]'
+                      ? 'font-semibold text-[#1F7A34] dark:text-[#30D158]'
+                      : 'font-semibold text-[#B25000] dark:text-[#FF9F0A]'
                   }
                 >
                   {item.purchased
@@ -190,7 +190,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
 
       {/* Quantity Stepper + Price + Edit + Delete */}
       <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pl-9 sm:pl-0 shrink-0">
-        <div className="inline-flex items-center rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-0.5">
+        <div className="inline-flex items-center rounded-full ios-glass-input p-0.5">
           <button
             type="button"
             disabled={currentUnitIndex <= 0}
@@ -204,7 +204,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
                 onUpdateQty(item.id, unitList[currentUnitIndex - 1]);
               }
             }}
-            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#202B24] dark:text-[#F4F7F4] hover:bg-[#E8F5EC] dark:hover:bg-[#1D2922] disabled:opacity-35 transition-colors"
+            className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[#111827] dark:text-[#F5F5F7] hover:bg-black/[0.06] dark:hover:bg-white/[0.1] disabled:opacity-35 transition-colors"
           >
             <Minus className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -217,10 +217,10 @@ const GroceryItemRow = memo(function GroceryItemRow({
             }
             value={item.qty}
             onChange={(e) => onUpdateQty(item.id, e.target.value)}
-            className="h-9 max-w-[96px] bg-transparent font-mono text-xs font-semibold text-center text-[#202B24] dark:text-[#F4F7F4] px-1 focus:outline-none"
+            className="h-9 max-w-[96px] bg-transparent font-mono text-xs font-semibold text-center text-[#111827] dark:text-[#F5F5F7] px-1 focus:outline-none"
           >
             {unitList.map((u) => (
-              <option key={u} value={u} className="bg-white dark:bg-[#1D2922]">
+              <option key={u} value={u} className="bg-white dark:bg-[#1C1C1E]">
                 {u}
               </option>
             ))}
@@ -239,7 +239,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
                 onUpdateQty(item.id, unitList[currentUnitIndex + 1]);
               }
             }}
-            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#16834A] dark:text-[#42B875] hover:bg-[#E8F5EC] dark:hover:bg-[#1D2922] disabled:opacity-35 transition-colors"
+            className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[#005EC4] dark:text-[#5CB0FF] hover:bg-[#007AFF]/12 disabled:opacity-35 transition-colors"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -247,7 +247,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
 
         <div className="relative flex items-center">
           <span
-            className="absolute left-2.5 text-xs font-mono font-bold text-[#16834A] dark:text-[#42B875] pointer-events-none"
+            className="absolute left-3 text-xs font-mono font-bold text-[#005EC4] dark:text-[#5CB0FF] pointer-events-none"
             aria-hidden="true"
           >
             ₹
@@ -270,7 +270,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
                 onUpdatePrice(item.id, num);
               }
             }}
-            className="w-[74px] min-h-[42px] pl-6 pr-2 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] font-mono text-xs font-bold tabular-nums text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+            className="w-[78px] min-h-[42px] pl-6 pr-2.5 rounded-full ios-glass-input font-mono text-xs font-bold tabular-nums text-[#111827] dark:text-[#F5F5F7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
           />
         </div>
 
@@ -284,7 +284,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
                   ? `${item.te || item.en} సవరించు`
                   : `Edit ${item.en || item.te}`
               }
-              className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl text-[#16834A] dark:text-[#42B875] hover:bg-[#E8F5EC] dark:hover:bg-[#121A16] transition-colors"
+              className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full text-[#005EC4] dark:text-[#5CB0FF] hover:bg-[#007AFF]/12 transition-colors"
             >
               <Pencil className="w-4 h-4" />
             </button>
@@ -299,7 +299,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
                   ? `${item.te || item.en} తొలగించు`
                   : `Remove ${item.en || item.te}`
               }
-              className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl text-[#E54848] dark:text-[#f88f8f] hover:bg-[#E54848]/10 transition-colors"
+              className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full text-[#D70015] dark:text-[#FF453A] hover:bg-[#FF3B30]/12 transition-colors"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -389,10 +389,10 @@ export function MyListView({
       {sharedListNotice && (
         <div
           role="status"
-          className={`rounded-2xl border p-4 flex items-start justify-between gap-3 text-xs sm:text-sm ${
+          className={`rounded-[20px] backdrop-blur-xl border p-4 flex items-start justify-between gap-3 text-xs sm:text-sm ${
             sharedListNotice.type === 'error'
-              ? 'bg-[#FEF2F2] dark:bg-[#3A1616] border-[#FECACA] dark:border-[#632929] text-[#B91C1C] dark:text-[#FCA5A5]'
-              : 'bg-[#E8F5EC] dark:bg-[#192D22] border-[#C6E5D1] dark:border-[#344239] text-[#105C37] dark:text-[#42B875]'
+              ? 'bg-[#FF3B30]/12 border-[#FF3B30]/30 text-[#B91C1C] dark:text-[#FF8A80]'
+              : 'ios-glass-tint text-[#005EC4] dark:text-[#5CB0FF]'
           }`}
         >
           <div className="flex items-start gap-2.5 min-w-0">
@@ -400,7 +400,7 @@ export function MyListView({
             <div className="space-y-1">
               <p className="font-semibold break-words">{sharedListNotice.message}</p>
               {!isLive && (
-                <p className="text-[11px] opacity-85">
+                <p className="text-xs opacity-85">
                   {lang === 'te'
                     ? 'మీ వ్యక్తిగత జాబితా సురక్షితంగా తెరవబడింది.'
                     : 'Switched safely to your personal monthly list.'}
@@ -413,7 +413,7 @@ export function MyListView({
               type="button"
               onClick={onDismissSharedNotice}
               aria-label={lang === 'te' ? 'సందేశాన్ని మూసివేయండి' : 'Dismiss notice'}
-              className="min-w-[36px] min-h-[36px] rounded-xl inline-flex items-center justify-center shrink-0 hover:bg-black/5 dark:hover:bg-white/10"
+              className="min-w-[40px] min-h-[40px] rounded-full inline-flex items-center justify-center shrink-0 hover:bg-black/5 dark:hover:bg-white/10"
             >
               <X className="w-4 h-4" />
             </button>
@@ -423,9 +423,9 @@ export function MyListView({
 
       {/* Live vs Local List Switcher + Permissions Clarity */}
       {(savedLiveLists.length > 0 || activeSharedList) && (
-        <div className="rounded-2xl bg-[#E8F5EC] dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-3.5 sm:p-4 flex flex-col gap-3">
+        <div className="ios-glass-tint rounded-[22px] p-3.5 sm:p-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#105C37] dark:text-[#42B875] min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#005EC4] dark:text-[#5CB0FF] min-w-0">
               <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span className="break-words">
                 {activeSharedList
@@ -442,10 +442,10 @@ export function MyListView({
               <button
                 type="button"
                 onClick={onSelectLocalList}
-                className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold transition-colors ${
+                className={`min-h-[40px] px-3.5 rounded-full text-xs font-semibold transition-all ${
                   !activeSharedList
-                    ? 'bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12]'
-                    : 'bg-white dark:bg-[#121A16] text-[#202B24] dark:text-[#F4F7F4] border border-[#E5EAE6] dark:border-[#344239]'
+                    ? 'ios-btn-primary'
+                    : 'ios-btn-glass text-[#111827] dark:text-[#F5F5F7]'
                 }`}
               >
                 {lang === 'te' ? 'నా జాబితా' : 'My List'}
@@ -455,10 +455,10 @@ export function MyListView({
                   key={l.listId}
                   type="button"
                   onClick={() => onSelectLiveList(l.listId)}
-                  className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold transition-colors text-left break-words ${
+                  className={`min-h-[40px] px-3.5 rounded-full text-xs font-semibold transition-all text-left break-words ${
                     activeSharedList?.id === l.listId
-                      ? 'bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12]'
-                      : 'bg-white dark:bg-[#121A16] text-[#202B24] dark:text-[#F4F7F4] border border-[#E5EAE6] dark:border-[#344239]'
+                      ? 'ios-btn-primary'
+                      : 'ios-btn-glass text-[#111827] dark:text-[#F5F5F7]'
                   }`}
                 >
                   {l.title} ({l.role === 'owner' ? (lang === 'te' ? 'యజమాని' : 'Owner') : lang === 'te' ? 'ఎడిటర్' : 'Editor'})
@@ -468,9 +468,9 @@ export function MyListView({
           </div>
 
           {activeSharedList && (
-            <div className="pt-2.5 border-t border-[#C6E5D1] dark:border-[#344239] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#105C37] dark:text-[#AAB7AE]">
+            <div className="pt-2.5 border-t border-[#007AFF]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#005EC4] dark:text-[#A1A7B5]">
               <p className="leading-relaxed break-words">
-                <strong className="text-[#16834A] dark:text-[#42B875]">
+                <strong className="text-[#005EC4] dark:text-[#5CB0FF]">
                   {isLiveOwner
                     ? lang === 'te'
                       ? 'యజమాని యాక్సెస్'
@@ -509,7 +509,7 @@ export function MyListView({
       {isSyncingSharedList && (
         <div
           role="status"
-          className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-4 flex items-center gap-2.5 text-xs font-semibold text-[#16834A] dark:text-[#42B875]"
+          className="ios-glass rounded-[20px] p-4 flex items-center gap-2.5 text-xs font-semibold text-[#005EC4] dark:text-[#5CB0FF]"
         >
           <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
           <span>
@@ -521,23 +521,23 @@ export function MyListView({
       )}
 
       {/* List Header, Progress & Summary Card */}
-      <section className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-4 sm:p-6 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5EAE6] dark:border-[#344239]">
+      <section className="ios-glass rounded-[26px] p-4 sm:p-6 flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-black/[0.06] dark:border-white/[0.08]">
           {!isLive ? (
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => onChangeMonth(-1)}
                 aria-label={lang === 'te' ? 'గత నెల' : 'Previous month'}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-[#202B24] dark:text-[#F4F7F4] hover:bg-[#E8F5EC] shrink-0"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full ios-btn-glass text-[#111827] dark:text-[#F5F5F7] hover:border-[#007AFF]/40 shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <div className="px-1 min-w-0">
-                <p className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#AAB7AE]">
+                <p className="text-xs font-semibold text-[#5A6070] dark:text-[#A1A7B5]">
                   {lang === 'te' ? 'నా సరుకుల జాబితా' : 'My Grocery List'}
                 </p>
-                <h2 className="text-base sm:text-lg font-bold text-[#202B24] dark:text-[#F4F7F4] break-words">
+                <h2 className="text-base sm:text-lg font-bold text-[#111827] dark:text-[#F5F5F7] break-words">
                   {listTitle}
                 </h2>
               </div>
@@ -545,17 +545,17 @@ export function MyListView({
                 type="button"
                 onClick={() => onChangeMonth(1)}
                 aria-label={lang === 'te' ? 'తదుపరి నెల' : 'Next month'}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-[#202B24] dark:text-[#F4F7F4] hover:bg-[#E8F5EC] shrink-0"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full ios-btn-glass text-[#111827] dark:text-[#F5F5F7] hover:border-[#007AFF]/40 shrink-0"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           ) : (
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-[#16834A] dark:text-[#42B875]">
+              <p className="text-xs font-semibold text-[#005EC4] dark:text-[#5CB0FF]">
                 {lang === 'te' ? 'లైవ్ ఫ్యామిలీ జాబితా' : 'Live Family Grocery List'}
               </p>
-              <h2 className="text-base sm:text-lg font-bold text-[#202B24] dark:text-[#F4F7F4] break-words">
+              <h2 className="text-base sm:text-lg font-bold text-[#111827] dark:text-[#F5F5F7] break-words">
                 {activeSharedList?.title}
               </h2>
             </div>
@@ -565,7 +565,7 @@ export function MyListView({
             type="button"
             disabled={items.length === 0}
             onClick={onStartShopping}
-            className="min-h-[44px] px-3.5 rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] text-[#105C37] dark:text-[#42B875] border border-[#16834A]/20 dark:border-[#344239] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#d8eedf] disabled:opacity-45 whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-4 rounded-full ios-btn-glass text-[#005EC4] dark:text-[#5CB0FF] text-xs font-bold inline-flex items-center gap-1.5 hover:border-[#007AFF]/45 disabled:opacity-45 whitespace-nowrap shrink-0"
           >
             <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
             <span>{lang === 'te' ? 'షాపింగ్ మోడ్' : 'Shopping Mode'}</span>
@@ -584,7 +584,7 @@ export function MyListView({
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="8"
-                  className="text-[#E8F5EC] dark:text-[#121A16]"
+                  className="text-black/[0.08] dark:text-white/[0.12]"
                 />
                 <circle
                   cx="40"
@@ -598,25 +598,25 @@ export function MyListView({
                   strokeDashoffset={ringOffset}
                   className={
                     stats.remainingBudget < 0 && monthlyBudget > 0
-                      ? 'text-[#E54848] transition-all duration-300'
-                      : 'text-[#16834A] dark:text-[#42B875] transition-all duration-300'
+                      ? 'text-[#FF3B30] transition-all duration-300'
+                      : 'text-[#007AFF] dark:text-[#0A84FF] transition-all duration-300'
                   }
                 />
               </svg>
-              <span className="absolute text-sm font-extrabold font-mono tabular-nums text-[#202B24] dark:text-[#F4F7F4]">
+              <span className="absolute text-sm font-extrabold font-mono tabular-nums text-[#111827] dark:text-[#F5F5F7]">
                 {ringValue}%
               </span>
             </div>
 
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE]">
+              <p className="text-xs font-semibold text-[#5A6070] dark:text-[#A1A7B5]">
                 {lang === 'te' ? 'నెలవారీ బడ్జెట్' : 'Monthly Budget'}
               </p>
 
               {isEditingBudget ? (
                 <div className="flex items-center gap-1.5 mt-1">
                   <div className="relative flex items-center">
-                    <span className="absolute left-2.5 font-mono text-sm font-bold text-[#16834A]">
+                    <span className="absolute left-3 font-mono text-sm font-bold text-[#005EC4] dark:text-[#5CB0FF]">
                       ₹
                     </span>
                     <input
@@ -636,19 +636,19 @@ export function MyListView({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') setIsEditingBudget(false);
                       }}
-                      className="w-28 min-h-[40px] pl-6 pr-2 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#16834A] font-mono text-sm font-bold tabular-nums text-[#202B24] dark:text-[#F4F7F4] focus:outline-none"
+                      className="w-28 min-h-[44px] pl-6 pr-2 rounded-[14px] ios-glass-input border-[#007AFF] font-mono text-sm font-bold tabular-nums text-[#111827] dark:text-[#F5F5F7] focus:outline-none"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsEditingBudget(false)}
-                    className="min-h-[40px] px-3 rounded-xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-bold"
+                    className="min-h-[44px] px-4 rounded-full ios-btn-primary text-xs font-bold"
                   >
                     {lang === 'te' ? 'సేవ్' : 'Done'}
                   </button>
                 </div>
               ) : (
-                <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-[#202B24] dark:text-[#F4F7F4] leading-tight mt-0.5">
+                <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-[#111827] dark:text-[#F5F5F7] leading-tight mt-0.5">
                   ₹{monthlyBudget.toLocaleString('en-IN')}
                 </p>
               )}
@@ -659,7 +659,7 @@ export function MyListView({
             <button
               type="button"
               onClick={() => setIsEditingBudget(true)}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              className="min-h-[44px] px-4 rounded-full ios-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
             >
               <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{lang === 'te' ? 'మార్చు' : 'Edit'}</span>
@@ -669,10 +669,10 @@ export function MyListView({
 
         {/* Completion Progress Bar */}
         <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE] tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#5A6070] dark:text-[#A1A7B5] tabular-nums">
             <span>
               {lang === 'te' ? 'అంచనా ఖర్చు: ' : 'Estimated Total: '}
-              <strong className="text-[#202B24] dark:text-[#F4F7F4] font-mono">
+              <strong className="text-[#111827] dark:text-[#F5F5F7] font-mono">
                 ₹{stats.totalSpend.toLocaleString('en-IN')}
               </strong>
             </span>
@@ -680,8 +680,8 @@ export function MyListView({
               <span
                 className={
                   stats.remainingBudget < 0
-                    ? 'text-[#E54848]'
-                    : 'text-[#219653] dark:text-[#42B875]'
+                    ? 'text-[#D70015] dark:text-[#FF453A]'
+                    : 'text-[#1F7A34] dark:text-[#30D158]'
                 }
               >
                 {lang === 'te' ? 'మిగిలినది: ' : 'Remaining: '}
@@ -692,61 +692,61 @@ export function MyListView({
               </span>
             )}
           </div>
-          <div className="h-2.5 w-full rounded-full bg-[#E8F5EC] dark:bg-[#121A16] overflow-hidden">
+          <div className="h-2.5 w-full rounded-full bg-black/[0.06] dark:bg-white/[0.1] overflow-hidden">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
                 stats.remainingBudget < 0 && monthlyBudget > 0
-                  ? 'bg-[#E54848]'
-                  : 'bg-[#219653] dark:bg-[#42B875]'
+                  ? 'bg-[#FF3B30]'
+                  : 'bg-[#34C759] dark:bg-[#30D158]'
               }`}
               style={{ width: `${stats.completion}%` }}
             />
           </div>
         </div>
 
-        {/* Clean 2x2 Mobile / 4-Col Desktop Summary Row (Zero Label Cutoff) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-[#E5EAE6] dark:border-[#344239] text-left">
-          <div className="rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] px-3 py-2.5">
-            <p className="text-[11px] font-medium text-[#5E6B63] dark:text-[#AAB7AE] leading-tight">
+        {/* Clean 2x2 Mobile / 4-Col Desktop Summary Row */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-black/[0.06] dark:border-white/[0.08] text-left">
+          <div className="rounded-[16px] bg-white/55 dark:bg-white/[0.06] px-3 py-2.5">
+            <p className="text-xs font-medium text-[#5A6070] dark:text-[#A1A7B5] leading-tight">
               {lang === 'te' ? 'మొత్తం' : 'Total'}
             </p>
-            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#202B24] dark:text-[#F4F7F4] mt-0.5">
+            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#111827] dark:text-[#F5F5F7] mt-0.5">
               {stats.total}
             </p>
           </div>
-          <div className="rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] px-3 py-2.5">
-            <p className="text-[11px] font-medium text-[#105C37] dark:text-[#42B875] leading-tight">
+          <div className="rounded-[16px] bg-[#34C759]/12 dark:bg-[#30D158]/14 px-3 py-2.5">
+            <p className="text-xs font-medium text-[#1F7A34] dark:text-[#30D158] leading-tight">
               {lang === 'te' ? 'కొనుగోలు చేసినవి' : 'Purchased'}
             </p>
-            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#219653] dark:text-[#42B875] mt-0.5">
+            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#1F7A34] dark:text-[#30D158] mt-0.5">
               {stats.purchasedCount}
             </p>
           </div>
-          <div className="rounded-xl bg-[#FF9F43]/15 dark:bg-[#121A16] px-3 py-2.5">
-            <p className="text-[11px] font-medium text-[#202B24] dark:text-[#FF9F43] leading-tight">
+          <div className="rounded-[16px] bg-[#FF9500]/12 dark:bg-[#FF9F0A]/14 px-3 py-2.5">
+            <p className="text-xs font-medium text-[#9A4800] dark:text-[#FF9F0A] leading-tight">
               {lang === 'te' ? 'కొనవలసినవి' : 'Pending'}
             </p>
-            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#202B24] dark:text-[#F4F7F4] mt-0.5">
+            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#111827] dark:text-[#F5F5F7] mt-0.5">
               {stats.pendingCount}
             </p>
           </div>
-          <div className="rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] px-3 py-2.5">
-            <p className="text-[11px] font-medium text-[#5E6B63] dark:text-[#AAB7AE] leading-tight">
+          <div className="rounded-[16px] bg-[#007AFF]/10 dark:bg-[#0A84FF]/14 px-3 py-2.5">
+            <p className="text-xs font-medium text-[#005EC4] dark:text-[#5CB0FF] leading-tight">
               {lang === 'te' ? 'పూర్తి' : 'Progress'}
             </p>
-            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#16834A] dark:text-[#42B875] mt-0.5">
+            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#005EC4] dark:text-[#5CB0FF] mt-0.5">
               {stats.completion}%
             </p>
           </div>
         </div>
       </section>
 
-      {/* Filter Tabs + Bulk Actions */}
+      {/* Filter Tabs (iOS Segmented Control) + Bulk Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div
           role="tablist"
           aria-label={lang === 'te' ? 'జాబితా ఫిల్టర్' : 'List filter'}
-          className="grid grid-cols-3 sm:inline-flex items-center p-1 rounded-2xl bg-[#E8F5EC]/70 dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] w-full sm:w-auto gap-1"
+          className="grid grid-cols-3 sm:inline-flex items-center p-1 rounded-[16px] ios-segmented w-full sm:w-auto gap-1"
         >
           {(
             [
@@ -771,10 +771,10 @@ export function MyListView({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(tab.id)}
-                className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors tabular-nums leading-tight ${
+                className={`min-h-[44px] px-2.5 sm:px-3.5 rounded-[12px] text-xs font-semibold transition-all tabular-nums leading-tight ${
                   active
-                    ? 'bg-white dark:bg-[#1D2922] text-[#16834A] dark:text-[#42B875] border border-[#E5EAE6] dark:border-[#344239]'
-                    : 'text-[#5E6B63] dark:text-[#AAB7AE] hover:text-[#202B24] dark:hover:text-[#F4F7F4]'
+                    ? 'bg-white dark:bg-[#2C2C32] text-[#111827] dark:text-[#F5F5F7] shadow-[0_2px_8px_rgba(0,0,0,0.08)]'
+                    : 'text-[#5A6070] dark:text-[#A1A7B5] hover:text-[#111827] dark:hover:text-white'
                 }`}
               >
                 {lang === 'te' ? tab.te : tab.en}
@@ -789,7 +789,7 @@ export function MyListView({
               <button
                 type="button"
                 onClick={onMarkAllPurchased}
-                className="min-h-[40px] px-3 rounded-xl bg-[#E8F5EC] dark:bg-[#1D2922] text-[#105C37] dark:text-[#42B875] border border-[#16834A]/20 dark:border-[#344239] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#d8eedf] whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-full ios-btn-glass text-[#005EC4] dark:text-[#5CB0FF] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#007AFF]/40 whitespace-nowrap"
               >
                 <CheckCheck className="w-4 h-4" aria-hidden="true" />
                 <span>{lang === 'te' ? 'అన్నీ కొన్నట్లు గుర్తించు' : 'Mark All Purchased'}</span>
@@ -800,7 +800,7 @@ export function MyListView({
               <button
                 type="button"
                 onClick={onUnmarkAll}
-                className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] text-[#202B24] dark:text-[#F4F7F4] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#E8F5EC] whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-full ios-btn-glass text-[#111827] dark:text-[#F5F5F7] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#007AFF]/40 whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{lang === 'te' ? 'అన్‌మార్క్' : 'Unmark All'}</span>
@@ -811,7 +811,7 @@ export function MyListView({
               <button
                 type="button"
                 onClick={() => setConfirmClearOpen(true)}
-                className="min-h-[40px] px-3 rounded-xl text-xs font-semibold text-[#E54848] border border-[#E54848]/35 bg-white dark:bg-[#1D2922] hover:bg-[#E54848]/10 whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold text-[#D70015] dark:text-[#FF453A] border border-[#FF3B30]/35 bg-[#FF3B30]/10 hover:bg-[#FF3B30]/18 whitespace-nowrap"
               >
                 {lang === 'te' ? 'కొన్నవి తొలగించండి' : 'Clear Completed'}
               </button>
@@ -826,11 +826,11 @@ export function MyListView({
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="confirm-delete-item-title"
-          className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E54848]/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="ios-glass rounded-[22px] border border-[#FF3B30]/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <p
             id="confirm-delete-item-title"
-            className="text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4] break-words"
+            className="text-sm font-semibold text-[#111827] dark:text-[#F5F5F7] break-words"
           >
             {lang === 'te'
               ? `"${confirmDeleteItem.te || confirmDeleteItem.en}" ను జాబితా నుండి తొలగించాలా?`
@@ -840,7 +840,7 @@ export function MyListView({
             <button
               type="button"
               onClick={() => setConfirmDeleteItem(null)}
-              className="min-h-[40px] px-4 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-xs font-semibold text-[#202B24] dark:text-[#F4F7F4]"
+              className="min-h-[44px] px-4 rounded-full ios-btn-glass text-xs font-semibold text-[#111827] dark:text-[#F5F5F7]"
             >
               {lang === 'te' ? 'రద్దు' : 'Cancel'}
             </button>
@@ -850,7 +850,7 @@ export function MyListView({
                 onDeleteItem(confirmDeleteItem.id);
                 setConfirmDeleteItem(null);
               }}
-              className="min-h-[40px] px-4 rounded-xl bg-[#E54848] text-white text-xs font-bold"
+              className="min-h-[44px] px-4 rounded-full bg-[#FF3B30] hover:bg-[#D70015] text-white text-xs font-bold"
             >
               {lang === 'te' ? 'తొలగించు' : 'Delete'}
             </button>
@@ -863,9 +863,9 @@ export function MyListView({
         <div
           role="alertdialog"
           aria-labelledby="confirm-clear-title"
-          className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E54848]/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="ios-glass rounded-[22px] border border-[#FF3B30]/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <p id="confirm-clear-title" className="text-sm font-semibold text-[#E54848] break-words">
+          <p id="confirm-clear-title" className="text-sm font-semibold text-[#D70015] dark:text-[#FF453A] break-words">
             {lang === 'te'
               ? `కొనుగోలు చేసిన ${stats.purchasedCount} వస్తువులను జాబితా నుండి తొలగించాలా?`
               : `Remove all ${stats.purchasedCount} purchased items from this list?`}
@@ -874,7 +874,7 @@ export function MyListView({
             <button
               type="button"
               onClick={() => setConfirmClearOpen(false)}
-              className="min-h-[40px] px-4 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-xs font-semibold text-[#202B24] dark:text-[#F4F7F4]"
+              className="min-h-[44px] px-4 rounded-full ios-btn-glass text-xs font-semibold text-[#111827] dark:text-[#F5F5F7]"
             >
               {lang === 'te' ? 'రద్దు' : 'Cancel'}
             </button>
@@ -884,7 +884,7 @@ export function MyListView({
                 onClearPurchased();
                 setConfirmClearOpen(false);
               }}
-              className="min-h-[40px] px-4 rounded-xl bg-[#E54848] text-white text-xs font-bold"
+              className="min-h-[44px] px-4 rounded-full bg-[#FF3B30] hover:bg-[#D70015] text-white text-xs font-bold"
             >
               {lang === 'te' ? 'అవును, తొలగించు' : 'Yes, Clear Completed'}
             </button>
@@ -894,12 +894,12 @@ export function MyListView({
 
       {/* Checklist Sections: Separated Pending and Purchased */}
       {items.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] py-12 px-6 text-center flex flex-col items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#E8F5EC] dark:bg-[#121A16] text-[#16834A] dark:text-[#42B875] flex items-center justify-center">
+        <div className="ios-glass rounded-[26px] py-12 px-6 text-center flex flex-col items-center gap-4">
+          <div className="w-14 h-14 rounded-[18px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#005EC4] dark:text-[#5CB0FF] flex items-center justify-center">
             <ShoppingBasket className="w-7 h-7" aria-hidden="true" />
           </div>
           <div className="max-w-md">
-            <h3 className="text-lg font-bold text-[#202B24] dark:text-[#F4F7F4]">
+            <h3 className="text-lg font-bold text-[#111827] dark:text-[#F5F5F7]">
               {isLive
                 ? lang === 'te'
                   ? 'ఈ షేర్ చేసిన జాబితాలో ప్రస్తుతం వస్తువులు లేవు'
@@ -908,7 +908,7 @@ export function MyListView({
                 ? `${monthTitle} జాబితా ఖాళీగా ఉంది`
                 : `Your ${monthTitle} list is empty`}
             </h3>
-            <p className="text-sm text-[#5E6B63] dark:text-[#AAB7AE] mt-1 leading-relaxed">
+            <p className="text-sm text-[#5A6070] dark:text-[#A1A7B5] mt-1 leading-relaxed">
               {isLive
                 ? lang === 'te'
                   ? 'కుటుంబ సభ్యులు వస్తువులను జోడించినప్పుడు అవి ఇక్కడ లైవ్‌లో కనిపిస్తాయి.'
@@ -922,14 +922,14 @@ export function MyListView({
             <button
               type="button"
               onClick={onBrowseCategories}
-              className="min-h-[44px] px-5 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-sm font-semibold transition-colors"
+              className="min-h-[44px] px-5 rounded-full ios-btn-primary text-sm font-semibold transition-all"
             >
               {lang === 'te' ? 'కేటగిరీలు చూడండి' : 'Browse Categories'}
             </button>
             <button
               type="button"
               onClick={onOpenCustomModal}
-              className="min-h-[44px] px-5 rounded-xl bg-[#FF9F43] hover:bg-[#f29132] text-[#202B24] text-sm font-bold transition-colors"
+              className="min-h-[44px] px-5 rounded-full ios-btn-glass text-[#005EC4] dark:text-[#5CB0FF] text-sm font-semibold transition-all hover:border-[#007AFF]/40"
             >
               {lang === 'te' ? '+ వస్తువు జోడించండి' : '+ Add Item'}
             </button>
@@ -937,8 +937,8 @@ export function MyListView({
         </div>
       ) : filter === 'pending' ? (
         pendingItems.length === 0 ? (
-          <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] py-10 px-6 text-center">
-            <p className="text-sm font-semibold text-[#219653] dark:text-[#42B875]">
+          <div className="ios-glass rounded-[22px] py-10 px-6 text-center">
+            <p className="text-sm font-semibold text-[#1F7A34] dark:text-[#30D158]">
               {lang === 'te'
                 ? 'కొనవలసిన సరుకులు అన్నీ పూర్తయ్యాయి!'
                 : 'All grocery items have been purchased!'}
@@ -965,8 +965,8 @@ export function MyListView({
         )
       ) : filter === 'purchased' ? (
         purchasedItems.length === 0 ? (
-          <div className="rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] py-10 px-6 text-center">
-            <p className="text-sm font-medium text-[#5E6B63] dark:text-[#AAB7AE]">
+          <div className="ios-glass rounded-[22px] py-10 px-6 text-center">
+            <p className="text-sm font-medium text-[#5A6070] dark:text-[#A1A7B5]">
               {lang === 'te'
                 ? 'ఇంకా ఏ వస్తువునూ కొనుగోలు చేసినట్లు గుర్తించలేదు.'
                 : 'No purchased items yet.'}
@@ -996,7 +996,7 @@ export function MyListView({
           {pendingItems.length > 0 && (
             <section className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between px-1">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#202B24] dark:text-[#F4F7F4]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#5A6070] dark:text-[#A1A7B5]">
                   {lang === 'te' ? 'కొనవలసినవి' : 'Pending'} ({pendingItems.length})
                 </h3>
               </div>
@@ -1023,7 +1023,7 @@ export function MyListView({
           {purchasedItems.length > 0 && (
             <section className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between px-1">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#219653] dark:text-[#42B875]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#1F7A34] dark:text-[#30D158]">
                   {lang === 'te' ? 'కొనుగోలు చేసినవి' : 'Purchased'} ({purchasedItems.length})
                 </h3>
               </div>
@@ -1055,16 +1055,16 @@ export function MyListView({
           <button
             type="button"
             onClick={onOpenShareModal}
-            className="min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] text-[#202B24] dark:text-[#F4F7F4] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] transition-colors"
+            className="min-h-[44px] px-2.5 sm:px-3 rounded-full ios-btn-glass text-[#111827] dark:text-[#F5F5F7] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#007AFF]/40 transition-all"
           >
-            <Share2 className="w-4 h-4 text-[#16834A] dark:text-[#42B875] shrink-0" aria-hidden="true" />
+            <Share2 className="w-4 h-4 text-[#005EC4] dark:text-[#5CB0FF] shrink-0" aria-hidden="true" />
             <span>{lang === 'te' ? 'షేర్' : 'Share'}</span>
           </button>
 
           <button
             type="button"
             onClick={onQuickWhatsApp}
-            className="min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-h-[44px] px-2.5 sm:px-3 rounded-full ios-btn-primary text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
           >
             <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>WhatsApp</span>
@@ -1073,19 +1073,19 @@ export function MyListView({
           <button
             type="button"
             onClick={onQuickDownloadPdf}
-            className="min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] text-[#202B24] dark:text-[#F4F7F4] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#E8F5EC] dark:hover:bg-[#24342B] transition-colors whitespace-nowrap"
+            className="min-h-[44px] px-2.5 sm:px-3 rounded-full ios-btn-glass text-[#111827] dark:text-[#F5F5F7] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#FF3B30]/40 transition-all whitespace-nowrap"
           >
-            <FileDown className="w-4 h-4 text-[#E54848] shrink-0" aria-hidden="true" />
+            <FileDown className="w-4 h-4 text-[#D70015] dark:text-[#FF453A] shrink-0" aria-hidden="true" />
             <span>PDF</span>
           </button>
         </div>
       )}
 
-      {/* Primary Floating Add Item Button (Accent Orange highlight) */}
+      {/* Primary Floating Liquid Glass Add Item Button */}
       <button
         type="button"
         onClick={onOpenCustomModal}
-        className="fixed bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-4 sm:right-8 z-30 min-h-[48px] px-5 rounded-full bg-[#FF9F43] hover:bg-[#f29132] text-[#202B24] text-sm font-bold inline-flex items-center gap-2 shadow-lg transition-transform duration-150 active:scale-95"
+        className="fixed bottom-[calc(5.85rem+env(safe-area-inset-bottom))] right-4 sm:right-8 z-30 min-h-[48px] px-5 rounded-full ios-btn-primary text-sm font-bold inline-flex items-center gap-2 transition-transform duration-150 active:scale-95"
       >
         <Plus className="w-4 h-4 stroke-[2.8]" aria-hidden="true" />
         <span>{lang === 'te' ? 'వస్తువు జోడించండి' : 'Add Item'}</span>

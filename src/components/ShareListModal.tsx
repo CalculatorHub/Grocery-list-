@@ -261,20 +261,20 @@ export function ShareListModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="no-print fixed inset-0 z-50 bg-black/45 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-modal-title"
-        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto"
+        className="w-full sm:max-w-xl rounded-t-[30px] sm:rounded-[28px] ios-glass-strong p-5 sm:p-6 max-h-[90vh] overflow-y-auto"
       >
-        <div className="w-10 h-1 rounded-full bg-[#E5EAE6] dark:bg-[#344239] mx-auto mb-3 sm:hidden" />
+        <div className="w-10 h-1 rounded-full bg-black/20 dark:bg-white/25 mx-auto mb-3 sm:hidden" />
 
         <div className="flex items-center justify-between gap-3 mb-4">
           <h2
             id="share-modal-title"
-            className="text-lg font-bold text-[#202B24] dark:text-[#F4F7F4]"
+            className="text-lg font-bold tracking-tight text-[#111827] dark:text-[#F5F5F7]"
           >
             {lang === 'te' ? 'జాబితాను షేర్ చేయండి' : 'Share List'}
           </h2>
@@ -282,13 +282,13 @@ export function ShareListModal({
             type="button"
             onClick={onClose}
             aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close'}
-            className="min-w-[42px] min-h-[42px] -mr-2 flex items-center justify-center rounded-xl text-[#5E6B63] dark:text-[#AAB7AE] hover:bg-[#E8F5EC] dark:hover:bg-[#121A16]"
+            className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-full ios-btn-glass text-[#5A6070] dark:text-[#A1A7B5]"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] mb-5">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-full ios-segmented mb-5">
           {(
             [
               { id: 'share', en: 'PDF & Share', te: 'షేర్ & PDF' },
@@ -300,10 +300,10 @@ export function ShareListModal({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[40px] px-2 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
                 tab === t.id
-                  ? 'bg-white dark:bg-[#1D2922] text-[#16834A] dark:text-[#42B875] border border-[#E5EAE6] dark:border-[#344239]'
-                  : 'text-[#5E6B63] dark:text-[#AAB7AE]'
+                  ? 'bg-white dark:bg-white/20 text-[#005EC4] dark:text-white shadow-sm'
+                  : 'text-[#5A6070] dark:text-[#A1A7B5] hover:text-[#111827] dark:hover:text-white'
               }`}
             >
               {lang === 'te' ? t.te : t.en}
@@ -313,18 +313,18 @@ export function ShareListModal({
 
         {tab === 'share' && (
           <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3.5 py-2.5">
-              <span className="text-xs font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+            <div className="flex items-center justify-between gap-2 rounded-[18px] ios-glass px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F5F7]">
                 {lang === 'te' ? 'షేర్ భాష:' : 'Message & PDF Language:'}
               </span>
-              <div className="inline-flex rounded-lg bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-0.5">
+              <div className="inline-flex rounded-full ios-segmented p-0.5">
                 <button
                   type="button"
                   onClick={() => setShareLang('te')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold ${
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
                     shareLang === 'te'
-                      ? 'bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12]'
-                      : 'text-[#5E6B63] dark:text-[#AAB7AE]'
+                      ? 'ios-btn-primary text-white'
+                      : 'text-[#5A6070] dark:text-[#A1A7B5]'
                   }`}
                 >
                   తెలుగు + EN
@@ -332,10 +332,10 @@ export function ShareListModal({
                 <button
                   type="button"
                   onClick={() => setShareLang('en')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold ${
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
                     shareLang === 'en'
-                      ? 'bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12]'
-                      : 'text-[#5E6B63] dark:text-[#AAB7AE]'
+                      ? 'ios-btn-primary text-white'
+                      : 'text-[#5A6070] dark:text-[#A1A7B5]'
                   }`}
                 >
                   English
@@ -348,7 +348,7 @@ export function ShareListModal({
                 type="button"
                 disabled={isGeneratingPdf !== null}
                 onClick={() => void handleDownloadPdf('checklist')}
-                className="min-h-[54px] p-3.5 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-left flex items-center gap-3 disabled:opacity-60 transition-colors"
+                className="min-h-[56px] p-3.5 rounded-[20px] ios-btn-primary text-white text-left flex items-center gap-3 disabled:opacity-60 transition-all"
               >
                 <FileDown className="w-5 h-5 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
@@ -359,7 +359,7 @@ export function ShareListModal({
                       ? 'చెక్‌లిస్ట్ PDF'
                       : 'Shopping Checklist PDF'}
                   </span>
-                  <span className="block text-[11px] opacity-85">
+                  <span className="block text-[11px] opacity-90">
                     {lang === 'te' ? 'ఖాళీ బాక్సులతో A4 PDF' : 'Empty checkboxes for ticking'}
                   </span>
                 </div>
@@ -369,7 +369,7 @@ export function ShareListModal({
                 type="button"
                 disabled={isGeneratingPdf !== null}
                 onClick={() => void handleDownloadPdf('status')}
-                className="min-h-[54px] p-3.5 rounded-xl bg-[#E8F5EC] dark:bg-[#121A16] text-[#105C37] dark:text-[#42B875] border border-[#E5EAE6] dark:border-[#344239] text-left flex items-center gap-3 hover:bg-[#d8eedf] disabled:opacity-60 transition-colors"
+                className="min-h-[56px] p-3.5 rounded-[20px] ios-glass-tint text-[#005EC4] dark:text-[#66B5FF] text-left flex items-center gap-3 disabled:opacity-60 transition-all"
               >
                 <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
@@ -403,7 +403,7 @@ export function ShareListModal({
                     monthKey,
                   }).catch(() => {});
                 }}
-                className="min-h-[46px] px-4 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                className="min-h-[46px] px-4 rounded-full bg-[#22A745] hover:bg-[#1C8F3B] dark:bg-[#30D158] dark:text-[#051B0C] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
               >
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
                 <span>WhatsApp</span>
@@ -412,36 +412,36 @@ export function ShareListModal({
               <button
                 type="button"
                 onClick={() => void handleNativeShare()}
-                className="min-h-[46px] px-4 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-[#202B24] dark:text-[#F4F7F4] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#E8F5EC]"
+                className="min-h-[46px] px-4 rounded-full ios-btn-glass text-[#111827] dark:text-[#F5F5F7] text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
-                <Share2 className="w-4 h-4 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
+                <Share2 className="w-4 h-4 text-[#005EC4] dark:text-[#5CB0FF]" aria-hidden="true" />
                 <span>{lang === 'te' ? 'మొబైల్ షేర్' : 'Mobile Share'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => void handleCopyText()}
-                className="min-h-[46px] px-4 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-[#202B24] dark:text-[#F4F7F4] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#E8F5EC]"
+                className="min-h-[46px] px-4 rounded-full ios-btn-glass text-[#111827] dark:text-[#F5F5F7] text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
-                <ClipboardCopy className="w-4 h-4 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
+                <ClipboardCopy className="w-4 h-4 text-[#005EC4] dark:text-[#5CB0FF]" aria-hidden="true" />
                 <span>{lang === 'te' ? 'టెక్స్ట్ కాపీ' : 'Copy as Text'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handlePrint}
-                className="min-h-[46px] px-4 rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] text-[#202B24] dark:text-[#F4F7F4] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#E8F5EC]"
+                className="min-h-[46px] px-4 rounded-full ios-btn-glass text-[#111827] dark:text-[#F5F5F7] text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
-                <Printer className="w-4 h-4 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
+                <Printer className="w-4 h-4 text-[#005EC4] dark:text-[#5CB0FF]" aria-hidden="true" />
                 <span>{lang === 'te' ? 'ప్రింట్ చేయండి' : 'Print List'}</span>
               </button>
             </div>
 
-            <div className="rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-3">
-              <p className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#AAB7AE] mb-1.5">
+            <div className="rounded-[20px] ios-glass p-3.5">
+              <p className="text-[11px] font-semibold text-[#5A6070] dark:text-[#A1A7B5] mb-1.5">
                 {lang === 'te' ? 'మెసేజ్ ప్రివ్యూ:' : 'Message Preview:'}
               </p>
-              <pre className="text-xs font-sans whitespace-pre-wrap text-[#202B24] dark:text-[#F4F7F4] max-h-40 overflow-y-auto leading-relaxed">
+              <pre className="text-xs font-sans whitespace-pre-wrap text-[#111827] dark:text-[#F5F5F7] max-h-40 overflow-y-auto leading-relaxed">
                 {shareText}
               </pre>
             </div>
@@ -450,13 +450,13 @@ export function ShareListModal({
 
         {tab === 'live' && (
           <div className="flex flex-col gap-4">
-            <div className="rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-3.5 text-xs text-[#5E6B63] dark:text-[#AAB7AE] leading-relaxed space-y-1">
+            <div className="rounded-[20px] ios-glass p-3.5 text-xs text-[#5A6070] dark:text-[#A1A7B5] leading-relaxed space-y-1">
               <p>
                 {lang === 'te'
                   ? 'ఇతర కుటుంబ సభ్యుల ఫోన్లతో రియల్-టైమ్‌లో జాబితాను సింక్ చేయడానికి లైవ్ ఫ్యామిలీ లిస్ట్ ఉపయోగించండి.'
                   : 'Share a real-time family checklist link so family members can collaborate live on updates.'}
               </p>
-              <p className="font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+              <p className="font-semibold text-[#111827] dark:text-[#F5F5F7]">
                 {lang === 'te'
                   ? `ప్రస్తుత జాబితా: ${items.length} వస్తువులు · అంచనా మొత్తం ₹${items
                       .reduce((s, i) => s + (Number(i.price) || 0), 0)
@@ -468,9 +468,9 @@ export function ShareListModal({
             </div>
 
             {!user ? (
-              <div className="rounded-2xl border border-[#E5EAE6] dark:border-[#344239] p-5 text-center flex flex-col items-center gap-3">
-                <Users className="w-8 h-8 text-[#16834A] dark:text-[#42B875]" aria-hidden="true" />
-                <p className="text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+              <div className="rounded-[22px] ios-glass p-5 text-center flex flex-col items-center gap-3">
+                <Users className="w-8 h-8 text-[#005EC4] dark:text-[#5CB0FF]" aria-hidden="true" />
+                <p className="text-sm font-semibold text-[#111827] dark:text-[#F5F5F7]">
                   {lang === 'te'
                     ? 'లైవ్ ఫ్యామిలీ లిస్ట్ కోసం Google తో సైన్ ఇన్ చేయండి'
                     : 'Sign in with Google to create or join a live family list'}
@@ -479,7 +479,7 @@ export function ShareListModal({
                   type="button"
                   disabled={isBusySync}
                   onClick={() => void onSignInGoogle()}
-                  className="min-h-[44px] px-5 rounded-xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+                  className="min-h-[44px] px-5 rounded-full ios-btn-primary text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-60"
                 >
                   <LogIn className="w-4 h-4" aria-hidden="true" />
                   <span>{lang === 'te' ? 'Google తో సైన్ ఇన్' : 'Sign in with Google'}</span>
@@ -487,35 +487,35 @@ export function ShareListModal({
               </div>
             ) : (
               <>
-                <div className="flex items-center justify-between gap-2 text-xs text-[#5E6B63] dark:text-[#AAB7AE] px-1">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#5A6070] dark:text-[#A1A7B5] px-1">
                   <span className="truncate">
                     {lang === 'te' ? 'ఖాతా:' : 'Signed in as:'}{' '}
-                    <strong className="text-[#202B24] dark:text-[#F4F7F4]">
+                    <strong className="text-[#111827] dark:text-[#F5F5F7]">
                       {user.displayName || user.email}
                     </strong>
                   </span>
                   <button
                     type="button"
                     onClick={() => void onSignOut()}
-                    className="font-semibold text-[#16834A] dark:text-[#42B875] hover:underline shrink-0"
+                    className="font-semibold text-[#005EC4] dark:text-[#5CB0FF] hover:underline shrink-0"
                   >
                     {lang === 'te' ? 'సైన్ అవుట్' : 'Sign out'}
                   </button>
                 </div>
 
                 {!activeSharedList ? (
-                  <div className="rounded-2xl border border-[#E5EAE6] dark:border-[#344239] p-4 flex flex-col gap-3">
-                    <h3 className="text-sm font-bold text-[#202B24] dark:text-[#F4F7F4]">
+                  <div className="rounded-[22px] ios-glass p-4 flex flex-col gap-3">
+                    <h3 className="text-sm font-bold text-[#111827] dark:text-[#F5F5F7]">
                       {lang === 'te'
                         ? 'ఈ నెల జాబితాను లైవ్ ఫ్యామిలీ లిస్ట్‌గా మార్చండి'
                         : 'Publish Current Month as Live Family List'}
                     </h3>
-                    <label className="flex items-center justify-between gap-3 text-xs font-medium text-[#5E6B63] dark:text-[#AAB7AE]">
+                    <label className="flex items-center justify-between gap-3 text-xs font-medium text-[#5A6070] dark:text-[#A1A7B5]">
                       <span>{lang === 'te' ? 'లింక్ గడువు:' : 'Link Expiration:'}</span>
                       <select
                         value={expiresDays}
                         onChange={(e) => setExpiresDays(e.target.value)}
-                        className="min-h-[40px] rounded-lg bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3 text-xs font-semibold text-[#202B24] dark:text-[#F4F7F4]"
+                        className="min-h-[40px] rounded-[12px] ios-glass-input px-3 text-xs font-semibold text-[#111827] dark:text-[#F5F5F7]"
                       >
                         <option value="1">24 Hours</option>
                         <option value="7">7 Days</option>
@@ -529,7 +529,7 @@ export function ShareListModal({
                       onClick={() =>
                         void onCreateLiveList(Number(expiresDays) > 0 ? Number(expiresDays) : null)
                       }
-                      className="min-h-[44px] px-4 rounded-xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-sm font-semibold disabled:opacity-60"
+                      className="min-h-[44px] px-4 rounded-full ios-btn-primary text-white text-sm font-semibold disabled:opacity-60"
                     >
                       {isBusySync
                         ? lang === 'te'
@@ -541,13 +541,13 @@ export function ShareListModal({
                     </button>
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-[#E5EAE6] dark:border-[#344239] bg-[#E8F5EC] dark:bg-[#121A16] p-4 flex flex-col gap-3">
+                  <div className="rounded-[22px] ios-glass-tint p-4 flex flex-col gap-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#16834A] dark:text-[#42B875]">
+                        <p className="text-xs font-semibold text-[#005EC4] dark:text-[#5CB0FF]">
                           {isOwner ? 'Owner Access' : 'Family Editor Access'}
                         </p>
-                        <p className="text-sm font-bold text-[#202B24] dark:text-[#F4F7F4] break-words">
+                        <p className="text-sm font-bold text-[#111827] dark:text-[#F5F5F7] break-words">
                           {activeSharedList.title}
                         </p>
                       </div>
@@ -556,10 +556,10 @@ export function ShareListModal({
                           type="button"
                           disabled={isBusySync}
                           onClick={() => void onToggleLiveShare(!activeSharedList.shareEnabled)}
-                          className={`min-h-[36px] px-3 rounded-lg text-xs font-bold ${
+                          className={`min-h-[36px] px-3 rounded-full text-xs font-bold transition-all ${
                             activeSharedList.shareEnabled
-                              ? 'bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12]'
-                              : 'bg-[#E5EAE6] text-[#5E6B63]'
+                              ? 'bg-[#22A745] text-white dark:bg-[#30D158] dark:text-[#051B0C]'
+                              : 'ios-btn-glass text-[#5A6070] dark:text-[#A1A7B5]'
                           }`}
                         >
                           {activeSharedList.shareEnabled ? 'Link Active' : 'Link Paused'}
@@ -574,12 +574,12 @@ export function ShareListModal({
                           readOnly
                           value={shareUrl}
                           aria-label="Live family share URL"
-                          className="flex-1 min-h-[42px] rounded-lg bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] px-3 font-mono text-xs text-[#202B24] dark:text-[#F4F7F4]"
+                          className="flex-1 min-h-[42px] rounded-[12px] ios-glass-input px-3 font-mono text-xs text-[#111827] dark:text-[#F5F5F7]"
                         />
                         <button
                           type="button"
                           onClick={() => void handleCopyLiveLink()}
-                          className="min-h-[42px] px-3.5 rounded-lg bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                          className="min-h-[42px] px-3.5 rounded-full ios-btn-primary text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
                         >
                           <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{lang === 'te' ? 'కాపీ' : 'Copy'}</span>
@@ -588,7 +588,7 @@ export function ShareListModal({
                     )}
 
                     {activeSharedList.expiresAt && (
-                      <p className="text-[11px] text-[#5E6B63] dark:text-[#AAB7AE]">
+                      <p className="text-[11px] text-[#5A6070] dark:text-[#A1A7B5]">
                         Expires: {activeSharedList.expiresAt.toLocaleDateString('en-IN')}
                       </p>
                     )}
@@ -599,7 +599,7 @@ export function ShareListModal({
                           type="button"
                           disabled={isBusySync}
                           onClick={() => void onRegenerateInvite()}
-                          className="min-h-[36px] px-3 rounded-lg border border-[#E5EAE6] dark:border-[#344239] bg-white dark:bg-[#1D2922] text-xs font-semibold text-[#16834A] dark:text-[#42B875]"
+                          className="min-h-[38px] px-3.5 rounded-full ios-btn-glass text-xs font-semibold text-[#005EC4] dark:text-[#5CB0FF]"
                         >
                           Reset Invite Code
                         </button>
@@ -607,7 +607,7 @@ export function ShareListModal({
                           type="button"
                           disabled={isBusySync}
                           onClick={() => void onUpdateLiveExpiry(7)}
-                          className="min-h-[36px] px-3 rounded-lg border border-[#E5EAE6] dark:border-[#344239] bg-white dark:bg-[#1D2922] text-xs font-semibold text-[#16834A] dark:text-[#42B875]"
+                          className="min-h-[38px] px-3.5 rounded-full ios-btn-glass text-xs font-semibold text-[#005EC4] dark:text-[#5CB0FF]"
                         >
                           Extend 7 Days
                         </button>
@@ -615,20 +615,20 @@ export function ShareListModal({
                     )}
 
                     {isOwner && sharedMembers.length > 0 && (
-                      <div className="pt-2 border-t border-[#E5EAE6] dark:border-[#344239] flex flex-col gap-1.5">
-                        <p className="text-xs font-semibold text-[#5E6B63] dark:text-[#AAB7AE]">
+                      <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-col gap-1.5">
+                        <p className="text-xs font-semibold text-[#5A6070] dark:text-[#A1A7B5]">
                           Members ({sharedMembers.length}):
                         </p>
                         {sharedMembers.map((m) => (
                           <div key={m.uid} className="flex items-center justify-between text-xs py-1">
-                            <span className="font-medium text-[#202B24] dark:text-[#F4F7F4]">
+                            <span className="font-medium text-[#111827] dark:text-[#F5F5F7]">
                               {m.displayName} ({m.role})
                             </span>
                             {m.role !== 'owner' && (
                               <button
                                 type="button"
                                 onClick={() => void onRemoveMember(m.uid)}
-                                className="text-[#E54848] hover:underline inline-flex items-center gap-1"
+                                className="text-[#D70015] dark:text-[#FF453A] hover:underline inline-flex items-center gap-1"
                               >
                                 <Trash2 className="w-3 h-3" aria-hidden="true" />
                                 <span>Remove</span>
@@ -641,8 +641,8 @@ export function ShareListModal({
                   </div>
                 )}
 
-                <div className="rounded-2xl border border-[#E5EAE6] dark:border-[#344239] p-4 flex flex-col gap-2.5">
-                  <label className="text-xs font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+                <div className="rounded-[22px] ios-glass p-4 flex flex-col gap-2.5">
+                  <label className="text-xs font-semibold text-[#111827] dark:text-[#F5F5F7]">
                     {lang === 'te'
                       ? 'ఇన్వైట్ లింక్‌తో చేరండి:'
                       : 'Join a Family Checklist via Invite Link:'}
@@ -653,7 +653,7 @@ export function ShareListModal({
                       value={joinLinkInput}
                       onChange={(e) => setJoinLinkInput(e.target.value)}
                       placeholder="https://...?shareList=...&code=..."
-                      className="flex-1 min-h-[42px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3 text-xs text-[#202B24] dark:text-[#F4F7F4]"
+                      className="flex-1 min-h-[42px] rounded-[12px] ios-glass-input px-3 text-xs text-[#111827] dark:text-[#F5F5F7]"
                     />
                     <button
                       type="button"
@@ -662,7 +662,7 @@ export function ShareListModal({
                         void onJoinByLinkInput(joinLinkInput.trim());
                         setJoinLinkInput('');
                       }}
-                      className="min-h-[42px] px-4 rounded-xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-xs font-semibold disabled:opacity-50"
+                      className="min-h-[42px] px-4 rounded-full ios-btn-primary text-white text-xs font-semibold disabled:opacity-50"
                     >
                       {lang === 'te' ? 'చేరండి' : 'Join'}
                     </button>
@@ -675,7 +675,7 @@ export function ShareListModal({
 
         {tab === 'import' && (
           <div className="flex flex-col gap-3">
-            <p className="text-xs text-[#5E6B63] dark:text-[#AAB7AE] leading-relaxed">
+            <p className="text-xs text-[#5A6070] dark:text-[#A1A7B5] leading-relaxed">
               {lang === 'te'
                 ? 'WhatsApp లేదా టెక్స్ట్ ద్వారా వచ్చిన సరుకుల జాబితాను ఇక్కడ పేస్ట్ చేసి మీ జాబితాలో చేర్చుకోండి.'
                 : 'Paste a shared WhatsApp or text grocery list below to import items directly.'}
@@ -685,13 +685,13 @@ export function ShareListModal({
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               placeholder={'☐ Tomatoes – 1 kg\n☐ Toor Dal – 2 kg\n☑ Sugar – 1 kg'}
-              className="w-full rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] p-3 text-xs font-mono text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+              className="w-full rounded-[16px] ios-glass-input p-3.5 text-xs font-mono text-[#111827] dark:text-[#F5F5F7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
             />
             <button
               type="button"
               disabled={!importText.trim()}
               onClick={handleImportSubmit}
-              className="min-h-[44px] px-4 rounded-xl bg-[#16834A] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+              className="min-h-[46px] px-4 rounded-full ios-btn-primary text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Upload className="w-4 h-4" aria-hidden="true" />
               <span>{lang === 'te' ? 'జాబితాను దిగుమతి చేయండి' : 'Import Items'}</span>

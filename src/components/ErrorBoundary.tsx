@@ -31,18 +31,18 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#F7F9F7] dark:bg-[#121A16] p-6 text-[#202B24] dark:text-[#F4F7F4]">
-          <div className="max-w-md w-full rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] p-6 text-center flex flex-col gap-4">
-            <h2 className="text-lg font-bold text-[#16834A] dark:text-[#42B875]">
+        <div className="min-h-screen flex items-center justify-center ios-ambient-bg p-6 text-[#111827] dark:text-[#F5F5F7]">
+          <div className="max-w-md w-full rounded-[28px] ios-glass-strong p-6 text-center flex flex-col gap-4">
+            <h2 className="text-lg font-bold tracking-tight text-[#005EC4] dark:text-[#5CB0FF]">
               Something went wrong · ఏదో లోపం జరిగింది
             </h2>
-            <p className="text-sm text-[#5E6B63] dark:text-[#AAB7AE]">
+            <p className="text-sm text-[#5A6070] dark:text-[#A1A7B5]">
               Your local grocery list data is safe. Reload to continue.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="min-h-[46px] px-5 rounded-xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] text-sm font-semibold"
+              className="min-h-[46px] px-6 rounded-full ios-btn-primary text-white text-sm font-semibold"
             >
               Reload App
             </button>

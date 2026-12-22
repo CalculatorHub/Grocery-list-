@@ -2,8 +2,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-headline: "Poppins", "Plus Jakarta Sans", "Noto Sans Telugu", system-ui, sans-serif;
-  --font-body: "Poppins", "Plus Jakarta Sans", "Noto Sans Telugu", system-ui, sans-serif;
+  --font-headline: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", "Noto Sans Telugu", system-ui, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", "Noto Sans Telugu", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -12,14 +12,221 @@
     font-family: var(--font-body);
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #f2f2f7;
+    color: #111827;
+  }
+
+  html.dark body {
+    background-color: #05060a;
+    color: #f5f5f7;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-headline);
+    letter-spacing: -0.02em;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* =========================================================
+   iOS Liquid Glass Ambient Backdrop & Frosted Surface Tokens
+   ========================================================= */
+@layer components {
+  .ios-ambient-bg {
+    background-color: #f2f2f7;
+    background-image:
+      radial-gradient(62% 48% at 12% 4%, rgba(0, 122, 255, 0.14) 0%, rgba(0, 122, 255, 0) 68%),
+      radial-gradient(52% 44% at 92% 8%, rgba(90, 200, 250, 0.18) 0%, rgba(90, 200, 250, 0) 65%),
+      radial-gradient(48% 42% at 84% 88%, rgba(52, 199, 89, 0.10) 0%, rgba(52, 199, 89, 0) 70%),
+      radial-gradient(55% 45% at 14% 86%, rgba(88, 86, 214, 0.08) 0%, rgba(88, 86, 214, 0) 70%);
+    background-attachment: fixed;
+  }
+
+  .dark .ios-ambient-bg {
+    background-color: #05060a;
+    background-image:
+      radial-gradient(62% 48% at 12% 2%, rgba(10, 132, 255, 0.24) 0%, rgba(10, 132, 255, 0) 68%),
+      radial-gradient(54% 46% at 92% 10%, rgba(94, 92, 230, 0.20) 0%, rgba(94, 92, 230, 0) 66%),
+      radial-gradient(50% 42% at 82% 90%, rgba(48, 209, 88, 0.12) 0%, rgba(48, 209, 88, 0) 70%),
+      radial-gradient(58% 46% at 14% 88%, rgba(100, 210, 255, 0.10) 0%, rgba(100, 210, 255, 0) 70%);
+    background-attachment: fixed;
+  }
+
+  /* Primary frosted glass card */
+  .ios-glass {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.62) 100%);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      0 8px 30px rgba(15, 23, 42, 0.055),
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+
+  .dark .ios-glass {
+    background: linear-gradient(180deg, rgba(36, 38, 46, 0.72) 0%, rgba(24, 26, 32, 0.62) 100%);
+    backdrop-filter: blur(24px) saturate(170%);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow:
+      0 10px 32px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  /* Elevated chrome bar / sheet / modal glass */
+  .ios-glass-strong {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(250, 250, 255, 0.74) 100%);
+    backdrop-filter: blur(28px) saturate(190%);
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow:
+      0 14px 40px rgba(15, 23, 42, 0.10),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  }
+
+  .dark .ios-glass-strong {
+    background: linear-gradient(180deg, rgba(34, 36, 44, 0.84) 0%, rgba(20, 22, 28, 0.78) 100%);
+    backdrop-filter: blur(30px) saturate(180%);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+      0 16px 48px rgba(0, 0, 0, 0.58),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+
+  /* Floating iPhone Liquid Glass bottom dock */
+  .ios-glass-dock {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(248, 250, 255, 0.68) 100%);
+    backdrop-filter: blur(28px) saturate(200%);
+    -webkit-backdrop-filter: blur(28px) saturate(200%);
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    box-shadow:
+      0 12px 36px rgba(15, 23, 42, 0.12),
+      0 2px 6px rgba(15, 23, 42, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  }
+
+  .dark .ios-glass-dock {
+    background: linear-gradient(180deg, rgba(38, 40, 48, 0.76) 0%, rgba(20, 22, 28, 0.72) 100%);
+    backdrop-filter: blur(30px) saturate(190%);
+    -webkit-backdrop-filter: blur(30px) saturate(190%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow:
+      0 14px 40px rgba(0, 0, 0, 0.62),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  /* Subtle sticky top navigation glass */
+  .ios-glass-header {
+    background: rgba(248, 249, 252, 0.74);
+    backdrop-filter: blur(24px) saturate(185%);
+    -webkit-backdrop-filter: blur(24px) saturate(185%);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.6);
+  }
+
+  .dark .ios-glass-header {
+    background: rgba(14, 16, 22, 0.72);
+    backdrop-filter: blur(26px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: none;
+  }
+
+  /* Blue-tinted liquid glass highlight panel */
+  .ios-glass-tint {
+    background: linear-gradient(180deg, rgba(0, 122, 255, 0.11) 0%, rgba(90, 200, 250, 0.08) 100%);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid rgba(0, 122, 255, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+
+  .dark .ios-glass-tint {
+    background: linear-gradient(180deg, rgba(10, 132, 255, 0.20) 0%, rgba(94, 92, 230, 0.12) 100%);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid rgba(10, 132, 255, 0.34);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+
+  /* Frosted inset input / search / control */
+  .ios-glass-input {
+    background: rgba(255, 255, 255, 0.68);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(15, 23, 42, 0.10);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+  }
+
+  .dark .ios-glass-input {
+    background: rgba(255, 255, 255, 0.07);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+
+  /* Inset iOS segmented control track */
+  .ios-segmented {
+    background: rgba(118, 118, 128, 0.12);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .dark .ios-segmented {
+    background: rgba(118, 118, 128, 0.26);
+  }
+
+  /* Primary iOS Liquid Glass Blue button */
+  .ios-btn-primary {
+    background: linear-gradient(180deg, #007aff 0%, #0062cc 100%);
+    color: #ffffff;
+    box-shadow:
+      0 6px 18px rgba(0, 122, 255, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  }
+
+  .ios-btn-primary:hover {
+    background: linear-gradient(180deg, #1a88ff 0%, #006be0 100%);
+  }
+
+  .dark .ios-btn-primary {
+    background: linear-gradient(180deg, #0a84ff 0%, #0066d6 100%);
+    color: #ffffff;
+    box-shadow:
+      0 6px 20px rgba(10, 132, 255, 0.36),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .dark .ios-btn-primary:hover {
+    background: linear-gradient(180deg, #2d95ff 0%, #0a74e6 100%);
+  }
+
+  /* Frosted secondary glass button */
+  .ios-btn-glass {
+    background: rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow:
+      0 2px 8px rgba(15, 23, 42, 0.04),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .dark .ios-btn-glass {
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
   }
 }
 
@@ -64,7 +271,7 @@
 @media print {
   body {
     background: #ffffff !important;
-    color: #202B24 !important;
+    color: #111827 !important;
   }
 
   .no-print {

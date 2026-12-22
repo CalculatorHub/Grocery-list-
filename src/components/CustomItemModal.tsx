@@ -183,20 +183,20 @@ export function CustomItemModal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="custom-modal-title"
-        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#1D2922] border border-[#E5EAE6] dark:border-[#344239] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto"
+        className="w-full sm:max-w-lg rounded-t-[30px] sm:rounded-[28px] ios-glass-strong p-5 sm:p-6 max-h-[90vh] overflow-y-auto"
       >
-        <div className="w-10 h-1 rounded-full bg-[#E5EAE6] dark:bg-[#344239] mx-auto mb-3 sm:hidden" />
+        <div className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/25 mx-auto mb-3 sm:hidden" />
 
         <div className="flex items-center justify-between gap-3 mb-5">
           <h2
             id="custom-modal-title"
-            className="text-lg font-bold text-[#202B24] dark:text-[#F4F7F4]"
+            className="text-lg font-bold text-[#111827] dark:text-[#F5F5F7]"
           >
             {isEditing
               ? lang === 'te'
@@ -210,7 +210,7 @@ export function CustomItemModal({
             type="button"
             onClick={onClose}
             aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close dialog'}
-            className="min-w-[42px] min-h-[42px] -mr-2 flex items-center justify-center rounded-xl text-[#5E6B63] dark:text-[#AAB7AE] hover:bg-[#E8F5EC] dark:hover:bg-[#121A16]"
+            className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-full text-[#5A6070] dark:text-[#A1A7B5] hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -218,7 +218,7 @@ export function CustomItemModal({
 
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#F5F5F7]">
               <span>{lang === 'te' ? 'తెలుగు పేరు' : 'Telugu Name'}</span>
               <input
                 ref={lang === 'te' ? firstInputRef : undefined}
@@ -228,11 +228,11 @@ export function CustomItemModal({
                 value={te}
                 onChange={(e) => setTe(e.target.value)}
                 placeholder="ఉదా: పల్లీలు"
-                className="w-full min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3.5 text-sm font-normal text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] dark:placeholder:text-[#AAB7AE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3.5 text-sm font-normal text-[#111827] dark:text-[#F5F5F7] placeholder:text-[#5A6070] dark:placeholder:text-[#A1A7B5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
               />
             </label>
 
-            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#F5F5F7]">
               <span>{lang === 'te' ? 'ఇంగ్లీష్ పేరు' : 'English Name'}</span>
               <input
                 ref={lang === 'en' ? firstInputRef : undefined}
@@ -242,14 +242,14 @@ export function CustomItemModal({
                 value={en}
                 onChange={(e) => setEn(e.target.value)}
                 placeholder="e.g. Groundnuts"
-                className="w-full min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3.5 text-sm font-normal text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] dark:placeholder:text-[#AAB7AE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3.5 text-sm font-normal text-[#111827] dark:text-[#F5F5F7] placeholder:text-[#5A6070] dark:placeholder:text-[#A1A7B5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
               />
             </label>
           </div>
 
           {/* Quantity & Measurement Unit Picker */}
           <div className="flex flex-col gap-2">
-            <span className="text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+            <span className="text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#F5F5F7]">
               {lang === 'te' ? 'పరిమాణం మరియు యూనిట్' : 'Quantity & Measurement Unit'}
             </span>
             <div className="grid grid-cols-5 gap-2.5">
@@ -264,17 +264,17 @@ export function CustomItemModal({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="1"
-                className="col-span-2 min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3.5 font-mono text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+                className="col-span-2 min-h-[44px] rounded-[14px] ios-glass-input px-3.5 font-mono text-sm font-semibold text-[#111827] dark:text-[#F5F5F7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
               />
               <select
                 id="c-qty-unit"
                 aria-label={lang === 'te' ? 'కొలత యూనిట్' : 'Measurement unit'}
                 value={unit}
                 onChange={(e) => setUnit(e.target.value as MeasurementUnit)}
-                className="col-span-3 min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3 text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+                className="col-span-3 min-h-[44px] rounded-[14px] ios-glass-input px-3 text-sm font-semibold text-[#111827] dark:text-[#F5F5F7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
               >
                 {UNITS.map((u) => (
-                  <option key={u.id} value={u.id}>
+                  <option key={u.id} value={u.id} className="bg-white dark:bg-[#1C1C1E]">
                     {lang === 'te' ? u.te : u.en}
                   </option>
                 ))}
@@ -294,10 +294,10 @@ export function CustomItemModal({
                       setAmount(parsed.amount);
                       setUnit(parsed.unit);
                     }}
-                    className={`min-h-[30px] px-2.5 rounded-lg font-mono text-[11px] font-semibold border transition-colors ${
+                    className={`min-h-[34px] px-3 rounded-full font-mono text-xs font-semibold border transition-all ${
                       isSelected
-                        ? 'bg-[#E8F5EC] border-[#16834A] text-[#105C37] dark:bg-[#121A16] dark:border-[#42B875] dark:text-[#42B875]'
-                        : 'bg-[#F7F9F7] dark:bg-[#121A16] border-[#E5EAE6] dark:border-[#344239] text-[#5E6B63] dark:text-[#AAB7AE] hover:border-[#16834A]'
+                        ? 'ios-glass-tint text-[#005EC4] dark:text-[#5CB0FF]'
+                        : 'ios-btn-glass text-[#5A6070] dark:text-[#A1A7B5] hover:border-[#007AFF]/40'
                     }`}
                   >
                     {preset}
@@ -308,23 +308,25 @@ export function CustomItemModal({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#F5F5F7]">
               <span>{lang === 'te' ? 'కేటగిరీ' : 'Category'}</span>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3 text-sm font-normal text-[#202B24] dark:text-[#F4F7F4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3 text-sm font-normal text-[#111827] dark:text-[#F5F5F7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
               >
-                <option value="Custom">{lang === 'te' ? 'ఇతర సరుకులు (Custom)' : 'Custom'}</option>
+                <option value="Custom" className="bg-white dark:bg-[#1C1C1E]">
+                  {lang === 'te' ? 'ఇతర సరుకులు (Custom)' : 'Custom'}
+                </option>
                 {CATALOG.map((cat) => (
-                  <option key={cat.id} value={cat.en}>
+                  <option key={cat.id} value={cat.en} className="bg-white dark:bg-[#1C1C1E]">
                     {lang === 'te' ? cat.te : cat.en}
                   </option>
                 ))}
               </select>
             </label>
 
-            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#202B24] dark:text-[#F4F7F4]">
+            <label className="flex flex-col gap-1.5 text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#F5F5F7]">
               <span>{lang === 'te' ? 'అంచనా ధర ₹ (ఐచ్ఛికం)' : 'Estimated Price ₹ (Optional)'}</span>
               <input
                 id="c-price"
@@ -334,14 +336,14 @@ export function CustomItemModal({
                 value={priceInput}
                 onChange={(e) => setPriceInput(e.target.value)}
                 placeholder="₹ 100"
-                className="w-full min-h-[44px] rounded-xl bg-[#F7F9F7] dark:bg-[#121A16] border border-[#E5EAE6] dark:border-[#344239] px-3.5 font-mono text-sm font-normal text-[#202B24] dark:text-[#F4F7F4] placeholder:text-[#78847C] dark:placeholder:text-[#AAB7AE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3.5 font-mono text-sm font-normal text-[#111827] dark:text-[#F5F5F7] placeholder:text-[#5A6070] dark:placeholder:text-[#A1A7B5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
               />
             </label>
           </div>
 
           <button
             type="submit"
-            className="mt-1 w-full min-h-[48px] rounded-2xl bg-[#16834A] hover:bg-[#105C37] text-white dark:bg-[#42B875] dark:text-[#0C1B12] font-bold text-[15px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#16834A]"
+            className="mt-1 w-full min-h-[48px] rounded-full ios-btn-primary font-bold text-[15px] transition-transform active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
           >
             {isEditing
               ? lang === 'te'
