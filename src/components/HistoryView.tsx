@@ -113,19 +113,19 @@ export function HistoryView({
   );
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-3.5 sm:gap-4">
       {/* Header & iOS Segmented Control */}
       <section className="ios-glass rounded-[24px] p-4 sm:p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-[12px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#005EC4] dark:text-[#5CB0FF] inline-flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-[12px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#0052B8] dark:text-[#78C0FF] inline-flex items-center justify-center shrink-0">
               <HistoryIcon className="w-5 h-5" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-[#111827] dark:text-[#F5F5F7]">
+              <h2 className="text-base sm:text-lg font-bold text-[#0E1525] dark:text-[#F6F8FC]">
                 {lang === 'te' ? 'చరిత్ర' : 'History'}
               </h2>
-              <p className="text-xs text-[#5A6070] dark:text-[#A1A7B5]">
+              <p className="text-xs text-[#465066] dark:text-[#B4BDD0]">
                 {lang === 'te'
                   ? 'మీ నెలవారీ జాబితాలు & కొనుగోలు చేసిన వస్తువులు'
                   : 'Saved monthly lists & purchased items'}
@@ -146,8 +146,8 @@ export function HistoryView({
             onClick={() => setSection('lists')}
             className={`min-h-[44px] px-3 rounded-[10px] text-xs font-semibold transition-all ${
               section === 'lists'
-                ? 'bg-white dark:bg-[#2C2C32] text-[#111827] dark:text-[#F5F5F7] shadow-[0_2px_8px_rgba(0,0,0,0.08)]'
-                : 'text-[#5A6070] dark:text-[#A1A7B5]'
+                ? 'bg-white dark:bg-[#2C2C32] text-[#0E1525] dark:text-[#F6F8FC] shadow-[0_2px_8px_rgba(0,0,0,0.08)]'
+                : 'text-[#465066] dark:text-[#B4BDD0]'
             }`}
           >
             {lang === 'te' ? 'నెలవారీ జాబితాలు' : 'Monthly Lists'}
@@ -159,8 +159,8 @@ export function HistoryView({
             onClick={() => setSection('purchased')}
             className={`min-h-[44px] px-3 rounded-[10px] text-xs font-semibold transition-all ${
               section === 'purchased'
-                ? 'bg-white dark:bg-[#2C2C32] text-[#111827] dark:text-[#F5F5F7] shadow-[0_2px_8px_rgba(0,0,0,0.08)]'
-                : 'text-[#5A6070] dark:text-[#A1A7B5]'
+                ? 'bg-white dark:bg-[#2C2C32] text-[#0E1525] dark:text-[#F6F8FC] shadow-[0_2px_8px_rgba(0,0,0,0.08)]'
+                : 'text-[#465066] dark:text-[#B4BDD0]'
             }`}
           >
             {lang === 'te' ? 'కొనుగోలు చేసినవి' : 'Purchased Items'}
@@ -187,14 +187,14 @@ export function HistoryView({
       {/* Monthly Lists Section */}
       {section === 'lists' && !loadingCloud && monthSummaries.length === 0 ? (
         <div className="ios-glass rounded-[26px] py-12 px-6 text-center flex flex-col items-center gap-4">
-          <span className="w-14 h-14 rounded-[18px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#005EC4] dark:text-[#5CB0FF] inline-flex items-center justify-center">
+          <span className="w-14 h-14 rounded-[18px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#0052B8] dark:text-[#78C0FF] inline-flex items-center justify-center">
             <Calendar className="w-7 h-7" aria-hidden="true" />
           </span>
           <div className="max-w-sm">
-            <h3 className="text-base sm:text-lg font-bold text-[#111827] dark:text-[#F5F5F7]">
+            <h3 className="text-base sm:text-lg font-bold text-[#0E1525] dark:text-[#F6F8FC]">
               {lang === 'te' ? 'ఇంకా జాబితా చరిత్ర లేదు' : 'No saved grocery lists yet'}
             </h3>
-            <p className="text-xs sm:text-sm text-[#5A6070] dark:text-[#A1A7B5] mt-1">
+            <p className="text-xs sm:text-sm text-[#465066] dark:text-[#B4BDD0] mt-1">
               {lang === 'te'
                 ? 'హోమ్ నుండి సరుకులు జోడించినప్పుడు మీ నెలవారీ జాబితాలు ఇక్కడ కనిపిస్తాయి.'
                 : 'Once you add items to a monthly list, your past and current lists appear here.'}
@@ -220,16 +220,16 @@ export function HistoryView({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h3 className="text-base font-bold text-[#111827] dark:text-[#F5F5F7]">
+                    <h3 className="text-base font-bold text-[#0E1525] dark:text-[#F6F8FC]">
                       {formatMonthLabel(m.monthKey, lang)}
                     </h3>
-                    <p className="text-xs text-[#5A6070] dark:text-[#A1A7B5] mt-0.5 tabular-nums">
+                    <p className="text-xs text-[#465066] dark:text-[#B4BDD0] mt-0.5 tabular-nums">
                       {lang === 'te'
                         ? `${m.purchasedCount} / ${m.items.length} కొనుగోలు చేసినవి`
                         : `${m.purchasedCount} of ${m.items.length} purchased`}
                     </p>
                   </div>
-                  <span className="font-mono tabular-nums text-sm font-bold text-[#005EC4] dark:text-[#5CB0FF]">
+                  <span className="font-mono tabular-nums text-sm font-bold text-[#0052B8] dark:text-[#78C0FF]">
                     ₹{m.totalEstimatedCost.toLocaleString('en-IN')}
                   </span>
                 </div>
@@ -244,7 +244,7 @@ export function HistoryView({
                 <button
                   type="button"
                   onClick={() => onOpenMonthInList(m.monthKey)}
-                  className="min-h-[44px] px-4 rounded-full ios-btn-glass text-[#005EC4] dark:text-[#5CB0FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start hover:border-[#007AFF]/40"
+                  className="min-h-[44px] px-4 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start hover:border-[#0066E6]/40"
                 >
                   <span>{lang === 'te' ? 'నా సరుకుల జాబితాలో తెరువు' : 'Open in My List'}</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -258,14 +258,14 @@ export function HistoryView({
       {/* Purchased Items History Section */}
       {section === 'purchased' && !loadingCloud && purchasedHistoryMonths.length === 0 ? (
         <div className="ios-glass rounded-[26px] py-12 px-6 text-center flex flex-col items-center gap-3">
-          <span className="w-14 h-14 rounded-[18px] bg-[#34C759]/16 dark:bg-[#30D158]/22 text-[#1F7A34] dark:text-[#30D158] inline-flex items-center justify-center">
+          <span className="w-14 h-14 rounded-[18px] bg-[#34C759]/16 dark:bg-[#30D158]/22 text-[#166A2D] dark:text-[#6EE792] inline-flex items-center justify-center">
             <ShoppingBag className="w-7 h-7" aria-hidden="true" />
           </span>
           <div className="max-w-sm">
-            <h3 className="text-base font-bold text-[#111827] dark:text-[#F5F5F7]">
+            <h3 className="text-base font-bold text-[#0E1525] dark:text-[#F6F8FC]">
               {lang === 'te' ? 'కొనుగోలు చరిత్ర ఇంకా ఖాళీగా ఉంది' : 'No purchased items yet'}
             </h3>
-            <p className="text-xs sm:text-sm text-[#5A6070] dark:text-[#A1A7B5] mt-1">
+            <p className="text-xs sm:text-sm text-[#465066] dark:text-[#B4BDD0] mt-1">
               {lang === 'te'
                 ? 'మీరు జాబితాలో కొనుగోలు చేసిన వస్తువులు ఇక్కడ భద్రపరచబడతాయి.'
                 : 'Items you mark as purchased will appear here for quick re-ordering.'}
@@ -280,11 +280,11 @@ export function HistoryView({
               className="ios-glass rounded-[22px] p-4 flex flex-col gap-3"
             >
               <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-2.5">
-                <span className="text-sm font-bold text-[#005EC4] dark:text-[#5CB0FF]">
+                <span className="text-sm font-bold text-[#0052B8] dark:text-[#78C0FF]">
                   {formatMonthLabel(m.monthKey, lang)}
                 </span>
-                <span className="text-xs font-semibold text-[#5A6070] dark:text-[#A1A7B5] inline-flex items-center gap-1 tabular-nums">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#1F7A34] dark:text-[#30D158]" />
+                <span className="text-xs font-semibold text-[#465066] dark:text-[#B4BDD0] inline-flex items-center gap-1 tabular-nums">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#166A2D] dark:text-[#6EE792]" />
                   {m.purchasedItems.length}{' '}
                   {lang === 'te' ? 'కొనుగోలు చేసినవి' : 'Purchased'}
                 </span>
@@ -297,10 +297,10 @@ export function HistoryView({
                     className="py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-[#111827] dark:text-[#F5F5F7] break-words leading-snug">
+                      <p className="font-semibold text-[#0E1525] dark:text-[#F6F8FC] break-words leading-snug">
                         {lang === 'te' ? item.te || item.en : item.en || item.te}
                       </p>
-                      <p className="text-xs text-[#5A6070] dark:text-[#A1A7B5] tabular-nums break-words mt-0.5">
+                      <p className="text-xs text-[#465066] dark:text-[#B4BDD0] tabular-nums break-words mt-0.5">
                         {item.qty}
                         {item.price > 0 ? ` · ₹${item.price.toLocaleString('en-IN')}` : ''}
                       </p>
@@ -311,7 +311,7 @@ export function HistoryView({
                       onClick={() =>
                         onReAddItem(item.te, item.en, item.qty, item.price || 0, item.cat)
                       }
-                      className="min-h-[44px] px-3.5 rounded-full ios-btn-glass text-[#005EC4] dark:text-[#5CB0FF] text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:border-[#007AFF]/40"
+                      className="min-h-[44px] px-3.5 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:border-[#0066E6]/40"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{lang === 'te' ? 'మళ్లీ జోడించు' : 'Re-add'}</span>

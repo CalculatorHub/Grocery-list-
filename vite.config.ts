@@ -65,8 +65,8 @@ export default defineConfig(() => {
           short_name: 'ManaGrocery',
           description:
             'Bilingual Telugu & English monthly grocery planner, checklist, PDF/WhatsApp sharer, and installable shopping app.',
-          theme_color: '#16834A',
-          background_color: '#F7F9F7',
+          theme_color: '#007AFF',
+          background_color: '#F2F2F7',
           display: 'standalone',
           orientation: 'portrait',
           start_url: '/',

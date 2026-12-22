@@ -28,18 +28,18 @@ export function PrintableSheet({
   });
 
   return (
-    <div className="hidden print-only bg-white text-[#202B24] p-2">
-      <div className="flex items-start justify-between border-b-2 border-[#16834A] pb-3 mb-4">
+    <div className="hidden print-only bg-white text-[#111827] p-2">
+      <div className="flex items-start justify-between border-b-2 border-[#007AFF] pb-3 mb-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#105C37]">
+          <h1 className="text-2xl font-bold text-[#005EC4]">
             Mana Grocery — మన సరుకుల జాబితా
           </h1>
-          <p className="text-sm text-[#5E6B63] mt-0.5">
+          <p className="text-sm text-[#5A6070] mt-0.5">
             {listTitle || (lang === 'te' ? 'నా సరుకుల జాబితా' : 'My Grocery List')} ·{' '}
             {formatMonthLabel(monthKey, 'en')} ({formatMonthLabel(monthKey, 'te')})
           </p>
         </div>
-        <div className="text-right text-xs text-[#5E6B63]">
+        <div className="text-right text-xs text-[#5A6070]">
           <p>Generated: {generated}</p>
           <p>
             Purchased: {purchasedCount} · Pending: {pendingCount} (Total: {sorted.length})
@@ -47,22 +47,22 @@ export function PrintableSheet({
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-3 mb-4 p-3 rounded-lg border border-[#E5EAE6] bg-[#F7F9F7] text-xs">
+      <div className="grid grid-cols-4 gap-3 mb-4 p-3 rounded-lg border border-[#DCE2EC] bg-[#F2F2F7] text-xs">
         <div>
-          <span className="text-[#5E6B63] block">Total Items</span>
-          <strong className="text-sm font-mono">{sorted.length}</strong>
+          <span className="text-[#5A6070] block">Total Items</span>
+          <strong className="text-sm font-mono text-[#111827]">{sorted.length}</strong>
         </div>
         <div>
-          <span className="text-[#5E6B63] block">Estimated Total</span>
-          <strong className="text-sm font-mono">₹{totalSpend.toLocaleString('en-IN')}</strong>
+          <span className="text-[#5A6070] block">Estimated Total</span>
+          <strong className="text-sm font-mono text-[#111827]">₹{totalSpend.toLocaleString('en-IN')}</strong>
         </div>
         <div>
-          <span className="text-[#5E6B63] block">Monthly Budget</span>
-          <strong className="text-sm font-mono">₹{monthlyBudget.toLocaleString('en-IN')}</strong>
+          <span className="text-[#5A6070] block">Monthly Budget</span>
+          <strong className="text-sm font-mono text-[#111827]">₹{monthlyBudget.toLocaleString('en-IN')}</strong>
         </div>
         <div>
-          <span className="text-[#5E6B63] block">Remaining Budget</span>
-          <strong className="text-sm font-mono">
+          <span className="text-[#5A6070] block">Remaining Budget</span>
+          <strong className={`text-sm font-mono ${remaining < 0 ? 'text-[#D70015]' : 'text-[#111827]'}`}>
             {remaining < 0 ? '-' : ''}₹{Math.abs(remaining).toLocaleString('en-IN')}
           </strong>
         </div>
@@ -70,35 +70,39 @@ export function PrintableSheet({
 
       <table className="w-full border-collapse text-left text-xs">
         <thead>
-          <tr className="bg-[#16834A] text-white">
-            <th className="p-2 border border-[#16834A] w-10">Tick</th>
-            <th className="p-2 border border-[#16834A]">Category</th>
-            <th className="p-2 border border-[#16834A]">Product</th>
-            <th className="p-2 border border-[#16834A] w-24">Quantity</th>
-            <th className="p-2 border border-[#16834A] w-20">Est. ₹</th>
-            <th className="p-2 border border-[#16834A] w-24">Status</th>
+          <tr className="bg-[#007AFF] text-white">
+            <th className="p-2 border border-[#007AFF] w-10">Tick</th>
+            <th className="p-2 border border-[#007AFF]">Category</th>
+            <th className="p-2 border border-[#007AFF]">Product</th>
+            <th className="p-2 border border-[#007AFF] w-24">Quantity</th>
+            <th className="p-2 border border-[#007AFF] w-20">Est. ₹</th>
+            <th className="p-2 border border-[#007AFF] w-24">Status</th>
           </tr>
         </thead>
         <tbody>
           {sorted.map((item) => (
-            <tr key={item.id} className={item.purchased ? 'bg-[#E8F5EC]' : ''}>
-              <td className="p-2 border border-[#E5EAE6] text-center font-mono text-sm">
+            <tr key={item.id} className={item.purchased ? 'bg-[#EAF4FF]' : ''}>
+              <td className="p-2 border border-[#DCE2EC] text-center font-mono text-sm">
                 {item.purchased ? '☑' : '☐'}
               </td>
-              <td className="p-2 border border-[#E5EAE6] text-[#5E6B63]">{item.cat}</td>
-              <td className="p-2 border border-[#E5EAE6]">
-                <span className={`font-semibold ${item.purchased ? 'line-through' : ''}`}>
+              <td className="p-2 border border-[#DCE2EC] text-[#5A6070]">{item.cat}</td>
+              <td className="p-2 border border-[#DCE2EC]">
+                <span className={`font-semibold ${item.purchased ? 'line-through text-[#5A6070]' : 'text-[#111827]'}`}>
                   {item.te || item.en}
                 </span>
                 {item.te && item.en && item.te !== item.en && (
-                  <span className="block text-[11px] text-[#5E6B63]">{item.en}</span>
+                  <span className="block text-[11px] text-[#5A6070]">{item.en}</span>
                 )}
               </td>
-              <td className="p-2 border border-[#E5EAE6] font-mono font-semibold">{item.qty}</td>
-              <td className="p-2 border border-[#E5EAE6] font-mono">
+              <td className="p-2 border border-[#DCE2EC] font-mono font-semibold text-[#111827]">{item.qty}</td>
+              <td className="p-2 border border-[#DCE2EC] font-mono text-[#111827]">
                 {item.price > 0 ? `₹${item.price.toLocaleString('en-IN')}` : '—'}
               </td>
-              <td className="p-2 border border-[#E5EAE6] font-semibold">
+              <td
+                className={`p-2 border border-[#DCE2EC] font-semibold ${
+                  item.purchased ? 'text-[#1F7A34]' : 'text-[#9A4800]'
+                }`}
+              >
                 {item.purchased
                   ? lang === 'te'
                     ? 'కొనుగోలు చేసినవి'

@@ -1,18 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Mana Grocery Icon">
   <defs>
     <linearGradient id="mg-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#146c43" />
-      <stop offset="100%" stop-color="#198754" />
+      <stop offset="0%" stop-color="#0066E6" />
+      <stop offset="48%" stop-color="#0A84FF" />
+      <stop offset="100%" stop-color="#5856D6" />
+    </linearGradient>
+    <radialGradient id="mg-glow" cx="72%" cy="32%" r="55%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#0A84FF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="mg-glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#DCEEFF" stop-opacity="0.82" />
+    </linearGradient>
+    <linearGradient id="mg-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08" />
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#mg-bg)" />
-  <g fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M128 214h256l-28 164a24 24 0 0 1-24 20H180a24 24 0 0 1-24-20l-28-164Z" />
-    <path d="M188 214v-36a68 68 0 0 1 136 0v36" />
-    <path d="M210 276v64" />
-    <path d="M256 276v64" />
-    <path d="M302 276v64" />
+  <rect width="512" height="512" rx="112" fill="url(#mg-glow)" />
+  <rect x="44" y="44" width="424" height="424" rx="92" fill="url(#mg-tile)" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="6" />
+  <g fill="none" stroke="url(#mg-glass)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M124 224h264l-29 148a28 28 0 0 1-27 22H180a28 28 0 0 1-27-22l-29-148Z" />
+    <path d="M180 224l42-86h68l42 86" />
+    <path d="M196 280v64" />
+    <path d="M256 280v64" />
+    <path d="M316 280v64" />
   </g>
-  <circle cx="372" cy="144" r="34" fill="#a7f3d0" />
-  <path d="M358 144l10 10 20-20" fill="none" stroke="#146c43" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="378" cy="368" r="56" fill="#007AFF" fill-opacity="0.72" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="8" />
+  <path d="M352 368l18 18 34-36" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
 </svg>

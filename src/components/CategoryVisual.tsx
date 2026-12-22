@@ -28,7 +28,7 @@ export function CategoryVisual({
 
   return (
     <div
-      className={`relative aspect-square w-full rounded-[18px] bg-white/70 dark:bg-white/[0.06] border border-white/80 dark:border-white/[0.12] shadow-[0_4px_14px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] group-hover:border-[#007AFF]/45 dark:group-hover:border-[#0A84FF]/60 overflow-hidden flex items-center justify-center transition-colors duration-150 ${className}`}
+      className={`relative aspect-square w-full rounded-[18px] bg-white/70 dark:bg-white/[0.06] border border-white/80 dark:border-white/[0.12] shadow-[0_4px_14px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] group-hover:border-[#0066E6]/45 dark:group-hover:border-[#0A84FF]/60 overflow-hidden flex items-center justify-center transition-colors duration-150 ${className}`}
     >
       {itemVisualId ? (
         <PopularItemVectorArtwork itemVisualId={itemVisualId} />
@@ -304,8 +304,8 @@ function CategoryVectorArtwork({ categoryId }: { categoryId: string }) {
     default:
       return (
         <svg viewBox="0 0 120 120" className="w-3/4 h-3/4" aria-hidden="true">
-          <rect x="26" y="34" width="68" height="58" rx="10" fill="#146c43" opacity="0.16" />
-          <rect x="36" y="44" width="48" height="38" rx="6" fill="#146c43" opacity="0.35" />
+          <rect x="26" y="34" width="68" height="58" rx="10" fill="#007AFF" opacity="0.16" />
+          <rect x="36" y="44" width="48" height="38" rx="6" fill="#007AFF" opacity="0.35" />
         </svg>
       );
   }

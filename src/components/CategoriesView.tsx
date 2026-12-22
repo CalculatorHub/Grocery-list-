@@ -97,7 +97,7 @@ const CatalogProductRow = memo(function CatalogProductRow({
   const visual = getItemVisual(category, item.en);
 
   return (
-    <div className="group ios-glass rounded-[20px] p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 hover:border-[#007AFF]/45 dark:hover:border-[#0A84FF]/55 transition-colors">
+    <div className="group ios-glass ios-glass-hover rounded-[20px] p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 hover:border-[#0066E6]/45 dark:hover:border-[#78C0FF]/45 transition-colors">
       <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
         <div className="w-12 h-12 shrink-0">
           <CategoryVisual
@@ -110,15 +110,15 @@ const CatalogProductRow = memo(function CatalogProductRow({
           />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm sm:text-[15px] font-semibold text-[#111827] dark:text-[#F5F5F7] leading-snug break-words">
+          <p className="text-sm sm:text-[15px] font-semibold text-[#0E1525] dark:text-[#F6F8FC] leading-snug break-words">
             {lang === 'te' ? item.te : item.en}
           </p>
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5A6070] dark:text-[#A1A7B5] mt-0.5">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#465066] dark:text-[#B4BDD0] mt-0.5">
             <span className="break-words">{lang === 'te' ? item.en : item.te}</span>
             {item.estPrice ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono font-semibold text-[#005EC4] dark:text-[#5CB0FF] tabular-nums shrink-0">
+                <span className="font-mono font-semibold text-[#0052B8] dark:text-[#78C0FF] tabular-nums shrink-0">
                   ₹{item.estPrice}
                 </span>
               </>
@@ -126,7 +126,7 @@ const CatalogProductRow = memo(function CatalogProductRow({
             {existingQty && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-[#1F7A34] dark:text-[#30D158] font-semibold shrink-0 inline-flex items-center gap-0.5">
+                <span className="font-mono text-[#166A2D] dark:text-[#6EE792] font-semibold shrink-0 inline-flex items-center gap-0.5">
                   <Check className="w-3 h-3" aria-hidden="true" />
                   {existingQty}
                 </span>
@@ -142,7 +142,7 @@ const CatalogProductRow = memo(function CatalogProductRow({
           aria-label={lang === 'te' ? `${item.te} పరిమాణం` : `Quantity for ${item.en}`}
           value={currentQty}
           onChange={(e) => onQtyChange(itemKey, e.target.value)}
-          className="min-h-[44px] flex-1 sm:flex-initial sm:max-w-[110px] rounded-[14px] ios-glass-input font-mono text-xs font-medium px-2.5 text-[#111827] dark:text-[#F5F5F7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
+          className="min-h-[44px] flex-1 sm:flex-initial sm:max-w-[110px] rounded-[14px] ios-glass-input font-mono text-xs font-medium px-2.5 text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
         >
           {options.map((opt) => (
             <option key={opt} value={opt} className="bg-white dark:bg-[#1C1C1E]">
@@ -172,9 +172,9 @@ const CatalogProductRow = memo(function CatalogProductRow({
               onClearQty(itemKey);
             }
           }}
-          className={`min-h-[44px] px-4 rounded-full font-semibold text-xs sm:text-sm transition-all active:scale-[0.97] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] ${
+          className={`min-h-[44px] px-4 rounded-full font-semibold text-xs sm:text-sm transition-all active:scale-[0.97] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] ${
             existingQty
-              ? 'bg-[#34C759]/16 text-[#1F7A34] border border-[#34C759]/30 hover:bg-[#34C759]/24 dark:bg-[#30D158]/20 dark:text-[#30D158]'
+              ? 'bg-[#34C759]/16 text-[#166A2D] border border-[#34C759]/30 hover:bg-[#34C759]/24 dark:bg-[#30D158]/20 dark:text-[#6EE792]'
               : 'ios-btn-primary'
           }`}
         >
@@ -312,7 +312,7 @@ export function CategoriesView({
       {/* Clean Frosted Search Bar */}
       <div className="relative">
         <Search
-          className="w-4 h-4 text-[#007AFF] dark:text-[#5CB0FF] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+          className="w-4 h-4 text-[#007AFF] dark:text-[#78C0FF] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
           aria-hidden="true"
         />
         <input
@@ -326,14 +326,14 @@ export function CategoriesView({
               : 'Search groceries... (Rice, Milk, Oil, Dal)'
           }
           aria-label={lang === 'te' ? 'సరుకులు వెతకండి' : 'Search groceries'}
-          className="w-full min-h-[48px] pl-11 pr-11 rounded-full ios-glass text-[#111827] dark:text-[#F5F5F7] placeholder:text-[#5A6070] dark:placeholder:text-[#A1A7B5] text-sm focus:outline-none focus:border-[#007AFF] dark:focus:border-[#0A84FF] transition-colors"
+          className="w-full min-h-[48px] pl-11 pr-11 rounded-full ios-glass text-[#0E1525] dark:text-[#F6F8FC] placeholder:text-[#465066] dark:placeholder:text-[#A1A7B5] text-sm focus:outline-none focus:border-[#007AFF] dark:focus:border-[#0A84FF] transition-colors"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => onSearchChange('')}
             aria-label={lang === 'te' ? 'శోధన క్లియర్' : 'Clear search'}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] rounded-full inline-flex items-center justify-center text-[#5A6070] dark:text-[#A1A7B5] hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] rounded-full inline-flex items-center justify-center text-[#465066] dark:text-[#B4BDD0] hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -343,7 +343,7 @@ export function CategoriesView({
       {/* Inline Search Results when user types a query */}
       {normalizedQuery ? (
         <section className="flex flex-col gap-3">
-          <p className="text-xs sm:text-sm font-semibold text-[#5A6070] dark:text-[#A1A7B5] tabular-nums">
+          <p className="text-xs sm:text-sm font-semibold text-[#465066] dark:text-[#B4BDD0] tabular-nums">
             {lang === 'te'
               ? `"${searchQuery}" కోసం ${searchResults.length} ఫలితాలు`
               : `${searchResults.length} results for "${searchQuery}"`}
@@ -351,7 +351,7 @@ export function CategoriesView({
 
           {searchResults.length === 0 ? (
             <div className="ios-glass rounded-[24px] py-10 px-6 text-center flex flex-col items-center gap-3">
-              <p className="text-sm sm:text-base font-semibold text-[#111827] dark:text-[#F5F5F7]">
+              <p className="text-sm sm:text-base font-semibold text-[#0E1525] dark:text-[#F6F8FC]">
                 {lang === 'te'
                   ? 'ఈ పేరుతో సరుకులు కనుగొనబడలేదు.'
                   : 'No matching groceries found.'}
@@ -395,13 +395,13 @@ export function CategoriesView({
           {/* Inline Categories Grid directly on Home Screen */}
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#F5F5F7]">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#0E1525] dark:text-[#F6F8FC]">
                 {lang === 'te' ? 'సరుకుల కేటగిరీలు' : 'Grocery Categories'}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowAllCategories((prev) => !prev)}
-                className="min-h-[40px] px-3 rounded-full text-xs sm:text-sm font-semibold text-[#005EC4] dark:text-[#5CB0FF] hover:bg-[#007AFF]/10 inline-flex items-center gap-1 transition-colors"
+                className="min-h-[40px] px-3 rounded-full text-xs sm:text-sm font-semibold text-[#0052B8] dark:text-[#78C0FF] hover:bg-[#007AFF]/10 inline-flex items-center gap-1 transition-colors"
               >
                 <span>
                   {showAllCategories
@@ -424,7 +424,7 @@ export function CategoriesView({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => onSelectCategory(isSelected ? null : cat.id)}
-                    className={`group flex flex-col items-center text-center gap-1.5 rounded-[20px] p-1.5 transition-all duration-150 active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] border ${
+                    className={`group flex flex-col items-center text-center gap-1.5 rounded-[20px] p-1.5 transition-all duration-150 active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] border ${
                       isSelected
                         ? 'ios-glass-tint'
                         : 'bg-transparent border-transparent hover:bg-white/45 dark:hover:bg-white/[0.05]'
@@ -445,8 +445,8 @@ export function CategoriesView({
                       <p
                         className={`text-xs font-semibold leading-tight line-clamp-2 ${
                           isSelected
-                            ? 'text-[#005EC4] dark:text-[#5CB0FF]'
-                            : 'text-[#111827] dark:text-[#F5F5F7]'
+                            ? 'text-[#0052B8] dark:text-[#78C0FF]'
+                            : 'text-[#0E1525] dark:text-[#F6F8FC]'
                         }`}
                       >
                         {lang === 'te' ? cat.te : cat.en}
@@ -460,7 +460,7 @@ export function CategoriesView({
                 <button
                   type="button"
                   onClick={() => setShowAllCategories(true)}
-                  className="group flex flex-col items-center text-center gap-1.5 rounded-[20px] p-1.5 border border-transparent hover:bg-white/45 dark:hover:bg-white/[0.05] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
+                  className="group flex flex-col items-center text-center gap-1.5 rounded-[20px] p-1.5 border border-transparent hover:bg-white/45 dark:hover:bg-white/[0.05] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
                 >
                   <div className="aspect-square w-full rounded-[18px] ios-glass flex items-center justify-center">
                     <div className="grid grid-cols-2 gap-1.5" aria-hidden="true">
@@ -470,7 +470,7 @@ export function CategoriesView({
                       <span className="w-2.5 h-2.5 rounded-full bg-[#007AFF] dark:bg-[#0A84FF]" />
                     </div>
                   </div>
-                  <p className="text-xs font-semibold text-[#005EC4] dark:text-[#5CB0FF] leading-tight">
+                  <p className="text-xs font-semibold text-[#0052B8] dark:text-[#78C0FF] leading-tight">
                     {lang === 'te' ? `మరిన్ని (+${CATALOG.length - 7})` : `More (+${CATALOG.length - 7})`}
                   </p>
                 </button>
@@ -496,10 +496,10 @@ export function CategoriesView({
                     />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-base sm:text-lg font-bold text-[#111827] dark:text-[#F5F5F7] break-words leading-snug">
+                    <h3 className="text-base sm:text-lg font-bold text-[#0E1525] dark:text-[#F6F8FC] break-words leading-snug">
                       {lang === 'te' ? activeCategory.te : activeCategory.en}
                     </h3>
-                    <p className="text-xs text-[#5A6070] dark:text-[#A1A7B5] tabular-nums">
+                    <p className="text-xs text-[#465066] dark:text-[#B4BDD0] tabular-nums">
                       {activeCategory.items.length}{' '}
                       {lang === 'te' ? 'రకాల సరుకులు' : 'items available'}
                     </p>
@@ -519,7 +519,7 @@ export function CategoriesView({
                     type="button"
                     onClick={() => onSelectCategory(null)}
                     aria-label={lang === 'te' ? 'మూసివేయండి' : 'Close category'}
-                    className="min-w-[44px] min-h-[44px] rounded-full ios-btn-glass text-[#5A6070] dark:text-[#A1A7B5] inline-flex items-center justify-center hover:text-[#111827] dark:hover:text-white"
+                    className="min-w-[44px] min-h-[44px] rounded-full ios-btn-glass text-[#465066] dark:text-[#B4BDD0] inline-flex items-center justify-center hover:text-[#0E1525] dark:hover:text-white"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -555,14 +555,14 @@ export function CategoriesView({
           {/* Popular Items Showcase */}
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#F5F5F7]">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#0E1525] dark:text-[#F6F8FC]">
                 {lang === 'te' ? 'ప్రముఖ సరుకులు' : 'Popular Items'}
               </h2>
               {!activeCategory && (
                 <button
                   type="button"
                   onClick={() => onSelectCategory('fruits-veggies')}
-                  className="min-h-[40px] px-3 rounded-full text-xs sm:text-sm font-semibold text-[#005EC4] dark:text-[#5CB0FF] hover:bg-[#007AFF]/10 transition-colors"
+                  className="min-h-[40px] px-3 rounded-full text-xs sm:text-sm font-semibold text-[#0052B8] dark:text-[#78C0FF] hover:bg-[#007AFF]/10 transition-colors"
                 >
                   {lang === 'te' ? 'అన్నీ చూడండి' : 'Browse All'}
                 </button>
@@ -578,7 +578,7 @@ export function CategoriesView({
                 return (
                   <div
                     key={`pop-${category.id}-${item.en}`}
-                    className="group snap-start w-[164px] sm:w-[174px] shrink-0 ios-glass rounded-[22px] p-2.5 flex flex-col gap-2 hover:border-[#007AFF]/45 dark:hover:border-[#0A84FF]/55 transition-colors"
+                    className="group snap-start w-[164px] sm:w-[174px] shrink-0 ios-glass rounded-[22px] p-2.5 flex flex-col gap-2 hover:border-[#0066E6]/45 dark:hover:border-[#78C0FF]/45 transition-colors"
                   >
                     <button
                       type="button"
@@ -596,15 +596,15 @@ export function CategoriesView({
                     </button>
                     <div className="min-w-0 flex-1 flex flex-col justify-between gap-1.5 px-0.5">
                       <div>
-                        <p className="text-xs sm:text-[13px] font-semibold text-[#111827] dark:text-[#F5F5F7] leading-snug line-clamp-2 break-words min-h-[2.25rem]">
+                        <p className="text-xs sm:text-[13px] font-semibold text-[#0E1525] dark:text-[#F6F8FC] leading-snug line-clamp-2 break-words min-h-[2.25rem]">
                           {lang === 'te' ? item.te : item.en}
                         </p>
-                        <p className="text-xs text-[#5A6070] dark:text-[#A1A7B5] break-words mt-0.5">
+                        <p className="text-xs text-[#465066] dark:text-[#B4BDD0] break-words mt-0.5">
                           {item.defaultQty}
                         </p>
                       </div>
                       <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <span className="font-mono text-[13px] font-bold text-[#111827] dark:text-[#F5F5F7] tabular-nums">
+                        <span className="font-mono text-[13px] font-bold text-[#0E1525] dark:text-[#F6F8FC] tabular-nums">
                           ₹{item.estPrice || 0}
                         </span>
                         <button
@@ -625,7 +625,7 @@ export function CategoriesView({
                           }
                           className={`min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center transition-all active:scale-95 ${
                             existing
-                              ? 'bg-[#34C759]/18 text-[#1F7A34] border border-[#34C759]/35 dark:bg-[#30D158]/22 dark:text-[#30D158]'
+                              ? 'bg-[#34C759]/18 text-[#166A2D] border border-[#34C759]/35 dark:bg-[#30D158]/22 dark:text-[#6EE792]'
                               : 'ios-btn-primary'
                           }`}
                         >
@@ -647,10 +647,10 @@ export function CategoriesView({
           {recentlyPurchasedItems.length > 0 && (
             <section className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#F5F5F7]">
+                <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#0E1525] dark:text-[#F6F8FC]">
                   {lang === 'te' ? 'ఇటీవల కొనుగోలు చేసినవి' : 'Recently Purchased'}
                 </h2>
-                <span className="text-xs font-semibold text-[#005EC4] dark:text-[#5CB0FF] tabular-nums">
+                <span className="text-xs font-semibold text-[#0052B8] dark:text-[#78C0FF] tabular-nums">
                   {recentlyPurchasedItems.length}{' '}
                   {lang === 'te' ? 'వస్తువులు' : 'items'}
                 </span>
@@ -679,10 +679,10 @@ export function CategoriesView({
                           />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#F5F5F7] break-words leading-snug">
+                          <p className="text-xs sm:text-sm font-semibold text-[#0E1525] dark:text-[#F6F8FC] break-words leading-snug">
                             {lang === 'te' ? item.te || item.en : item.en || item.te}
                           </p>
-                          <p className="text-xs text-[#5A6070] dark:text-[#A1A7B5] tabular-nums break-words mt-0.5">
+                          <p className="text-xs text-[#465066] dark:text-[#B4BDD0] tabular-nums break-words mt-0.5">
                             {item.qty}
                             {item.price > 0 ? ` · ₹${item.price}` : ''}
                           </p>
@@ -693,7 +693,7 @@ export function CategoriesView({
                         onClick={() =>
                           onAddItem(item.te, item.en, item.qty, item.price || 0, item.cat)
                         }
-                        className="min-h-[44px] px-3.5 rounded-full ios-btn-glass text-[#005EC4] dark:text-[#5CB0FF] text-xs font-semibold shrink-0 transition-all active:scale-95 hover:border-[#007AFF]/40"
+                        className="min-h-[44px] px-3.5 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs font-semibold shrink-0 transition-all active:scale-95 hover:border-[#0066E6]/40"
                       >
                         {lang === 'te' ? '+ మళ్లీ' : '+ Re-add'}
                       </button>

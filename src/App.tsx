@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AppFooter } from './components/AppFooter';
+import { BrandLogo } from './components/BrandLogo';
 import { CustomItemModal } from './components/CustomItemModal';
 import { HistoryView } from './components/HistoryView';
 import { HomeView } from './components/HomeView';
@@ -1357,26 +1358,11 @@ export default function App() {
       <div
         role="status"
         aria-live="polite"
-        className="ios-ambient-bg min-h-screen flex flex-col text-[#111827] dark:text-[#F5F5F7]"
+        className="ios-ambient-bg min-h-screen flex flex-col text-[#0E1525] dark:text-[#F6F8FC]"
       >
         <div className="flex-1 flex flex-col items-center justify-center gap-5 p-6">
-          <div className="w-16 h-16 rounded-[22px] bg-gradient-to-br from-[#007AFF] via-[#0A84FF] to-[#5E5CE6] text-white flex items-center justify-center shadow-[0_14px_30px_rgba(0,122,255,0.32),inset_0_1px_0_rgba(255,255,255,0.4)]">
-            <svg
-              viewBox="0 0 24 24"
-              className="w-8 h-8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="9" cy="20" r="1.3" />
-              <circle cx="17" cy="20" r="1.3" />
-              <path d="M2.5 4h3l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.4-1.1L21 8H7" />
-            </svg>
-          </div>
-          <div className="flex items-center gap-2.5 text-sm font-semibold text-[#111827] dark:text-[#F5F5F7]">
+          <BrandLogo size="xl" />
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-[#0E1525] dark:text-[#F6F8FC]">
             <span
               className="w-4 h-4 rounded-full border-2 border-[#007AFF] dark:border-[#0A84FF] border-t-transparent animate-spin"
               aria-hidden="true"
@@ -1413,7 +1399,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-full bg-[#1C1C1E]/88 dark:bg-white/90 text-white dark:text-[#111827] backdrop-blur-xl border border-white/15 dark:border-black/10 text-sm font-medium shadow-xl text-center"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-full bg-[#1C1C1E]/88 dark:bg-white/90 text-white dark:text-[#0E1525] backdrop-blur-xl border border-white/15 dark:border-black/10 text-sm font-medium shadow-xl text-center"
           >
             {toastMessage}
           </div>
@@ -1424,7 +1410,7 @@ export default function App() {
 
   return (
     <>
-      <div className="no-print ios-ambient-bg min-h-screen flex flex-col text-[#111827] dark:text-[#F5F5F7]">
+      <div className="no-print ios-ambient-bg min-h-screen flex flex-col text-[#0E1525] dark:text-[#F6F8FC]">
         {/* Slim Sticky Frosted Liquid Glass Header */}
         <header className="sticky top-0 z-30 h-14 ios-glass-header">
           <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
@@ -1436,24 +1422,9 @@ export default function App() {
                 setSelectedCategoryId(null);
                 setSearchQuery('');
               }}
-              className="inline-flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-[#111827] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] rounded-xl"
+              className="inline-flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-[#0E1525] dark:text-[#F6F8FC] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] rounded-xl"
             >
-              <span className="w-8 h-8 rounded-[10px] bg-gradient-to-br from-[#007AFF] via-[#0A84FF] to-[#5E5CE6] text-white inline-flex items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(0,122,255,0.28),inset_0_1px_0_rgba(255,255,255,0.4)]">
-                <svg
-                  viewBox="0 0 24 24"
-                  className="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="9" cy="20" r="1.3" />
-                  <circle cx="17" cy="20" r="1.3" />
-                  <path d="M2.5 4h3l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.4-1.1L21 8H7" />
-                </svg>
-              </span>
+              <BrandLogo size="sm" />
               <span>{lang === 'te' ? 'మన కిరాణా' : 'Mana Grocery'}</span>
             </button>
 
@@ -1463,9 +1434,9 @@ export default function App() {
                 type="button"
                 onClick={handleToggleLanguage}
                 aria-label="Toggle language between Telugu and English"
-                className="min-h-[38px] px-3 rounded-full ios-btn-glass text-xs font-semibold text-[#111827] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 hover:border-[#007AFF]/40 dark:hover:border-[#0A84FF]/50 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
+                className="min-h-[38px] px-3 rounded-full ios-btn-glass text-xs font-semibold text-[#0E1525] dark:text-[#F6F8FC] inline-flex items-center gap-1.5 hover:border-[#0066E6]/40 dark:hover:border-[#78C0FF]/45 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
               >
-                <Languages className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#5CB0FF]" aria-hidden="true" />
+                <Languages className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#78C0FF]" aria-hidden="true" />
                 <span id="lang-toggle-label">
                   {lang === 'te' ? 'తెలుగు / EN' : 'English / తెలుగు'}
                 </span>
@@ -1475,12 +1446,12 @@ export default function App() {
                 type="button"
                 onClick={() => setIsDark((prev) => !prev)}
                 aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-                className="min-w-[38px] min-h-[38px] rounded-full ios-btn-glass text-[#111827] dark:text-[#F5F5F7] inline-flex items-center justify-center hover:border-[#007AFF]/40 dark:hover:border-[#0A84FF]/50 transition-all shrink-0 active:scale-[0.97]"
+                className="min-w-[38px] min-h-[38px] rounded-full ios-btn-glass text-[#0E1525] dark:text-[#F6F8FC] inline-flex items-center justify-center hover:border-[#0066E6]/40 dark:hover:border-[#78C0FF]/45 transition-all shrink-0 active:scale-[0.97]"
               >
                 {isDark ? (
                   <Sun className="w-4 h-4 text-[#FF9F0A]" aria-hidden="true" />
                 ) : (
-                  <Moon className="w-4 h-4 text-[#007AFF]" aria-hidden="true" />
+                  <Moon className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF]" aria-hidden="true" />
                 )}
               </button>
             </div>
@@ -1488,15 +1459,15 @@ export default function App() {
         </header>
 
         {/* Main Workspace */}
-        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-4 pb-8 flex flex-col gap-4">
+        <main className="flex-1 max-w-5xl w-full mx-auto px-3.5 sm:px-6 pt-3 sm:pt-4 pb-6 flex flex-col gap-3.5">
           {/* Contextual Screen Title (skipped on Home & Profile since they render dedicated headers) */}
           {activeTab !== 'home' && activeTab !== 'profile' && (
             <section className="flex items-center justify-between gap-3 border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
               <div className="min-w-0">
-                <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[#111827] dark:text-[#F5F5F7] break-words leading-tight">
+                <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[#0E1525] dark:text-[#F6F8FC] break-words leading-tight">
                   {pageHeading}
                 </h1>
-                <p className="text-xs sm:text-[13px] text-[#5A6070] dark:text-[#A1A7B5] mt-0.5 tabular-nums break-words">
+                <p className="text-xs sm:text-[13px] text-[#465066] dark:text-[#B4BDD0] mt-0.5 tabular-nums break-words">
                   {activeSharedList
                     ? activeSharedList.title
                     : formatMonthLabel(monthKey, lang)}{' '}
@@ -1528,7 +1499,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void validateUserSession({ retryTransient: true })}
-                  className="shrink-0 px-3 py-1.5 rounded-full bg-[#C93400] dark:bg-[#FF9F0A] text-white dark:text-[#111827] text-xs font-bold hover:opacity-90"
+                  className="shrink-0 px-3 py-1.5 rounded-full bg-[#C93400] dark:bg-[#FF9F0A] text-white dark:text-[#0E1525] text-xs font-bold hover:opacity-90"
                 >
                   {lang === 'te' ? 'మళ్లీ ప్రయత్నించండి' : 'Retry'}
                 </button>
@@ -1550,7 +1521,7 @@ export default function App() {
           {/* Pending Invite Banner if signed out */}
           {pendingInvite && !user && (
             <div className="rounded-[22px] ios-glass-tint p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-sm font-semibold text-[#005EC4] dark:text-[#5CB0FF]">
+              <p className="text-sm font-semibold text-[#0052B8] dark:text-[#78C0FF]">
                 {lang === 'te'
                   ? 'కుటుంబ సభ్యుల లైవ్ కిరాణా జాబితాలో చేరడానికి Google తో సైన్ ఇన్ చేయండి.'
                   : 'Sign in with Google to open and sync the shared family grocery checklist.'}
@@ -1571,8 +1542,8 @@ export default function App() {
               role="status"
               className={`rounded-[20px] backdrop-blur-xl border p-3.5 flex items-start justify-between gap-3 text-xs sm:text-sm ${
                 sharedListNotice.type === 'error'
-                  ? 'bg-[#FF3B30]/12 border-[#FF3B30]/30 text-[#B91C1C] dark:text-[#FF8A80]'
-                  : 'ios-glass-tint text-[#005EC4] dark:text-[#5CB0FF]'
+                  ? 'ios-badge-danger border backdrop-blur-md'
+                  : 'ios-glass-tint text-[#0052B8] dark:text-[#78C0FF]'
               }`}
             >
               <p className="font-medium leading-relaxed break-words">{sharedListNotice.message}</p>
@@ -1722,7 +1693,7 @@ export default function App() {
           )}
         </main>
 
-        <AppFooter className="mb-[calc(5.6rem+env(safe-area-inset-bottom))]" />
+        <AppFooter className="mb-[calc(5.2rem+env(safe-area-inset-bottom))]" />
 
         {/* Floating iPhone Liquid Glass Bottom Dock */}
         <nav
@@ -1755,17 +1726,17 @@ export default function App() {
                       setSearchQuery('');
                     }
                   }}
-                  className={`min-h-[48px] w-full rounded-[22px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-all duration-150 active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] ${
+                  className={`min-h-[48px] w-full rounded-[22px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 text-xs sm:text-xs font-semibold transition-all duration-150 active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] ${
                     active
-                      ? 'bg-[#007AFF]/14 text-[#005EC4] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:bg-[#0A84FF]/24 dark:text-[#66B5FF] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
-                      : 'text-[#4A5060] dark:text-[#A8AEBD] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                      ? 'bg-[#0072F5]/14 text-[#0052B8] shadow-[0_2px_10px_rgba(0,102,230,0.12),inset_0_1px_0_rgba(255,255,255,0.75)] dark:bg-[#1C8EFF]/26 dark:text-[#8CCBFF] dark:shadow-[0_2px_12px_rgba(28,142,255,0.20),inset_0_1px_0_rgba(255,255,255,0.22)]'
+                      : 'text-[#465066] dark:text-[#B4BDD0] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                   }`}
                 >
                   <span className="relative inline-flex shrink-0">
                     <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
                     {id === 'list' && items.length > 0 && (
                       <span
-                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#007AFF] text-white dark:bg-[#0A84FF] text-[9px] font-bold inline-flex items-center justify-center tabular-nums shadow-sm"
+                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#007AFF] text-white dark:bg-[#0A84FF] text-[10px] font-bold inline-flex items-center justify-center tabular-nums shadow-sm"
                         aria-hidden="true"
                       >
                         {items.length > 99 ? '99+' : items.length}
@@ -1866,7 +1837,7 @@ export default function App() {
             id="toast"
             role="status"
             aria-live="polite"
-            className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-full bg-[#1C1C1E]/88 dark:bg-white/92 text-white dark:text-[#111827] backdrop-blur-xl border border-white/15 dark:border-black/10 text-sm font-medium shadow-xl text-center"
+            className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-5 py-3 rounded-full bg-[#1C1C1E]/88 dark:bg-white/92 text-white dark:text-[#0E1525] backdrop-blur-xl border border-white/15 dark:border-black/10 text-sm font-medium shadow-xl text-center"
           >
             {toastMessage}
           </div>
