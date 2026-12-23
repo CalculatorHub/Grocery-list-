@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isKvConfigured, kvGetJson, kvSetJson } from './kv.ts';
 
 export interface NotificationPrefs {
   updates: boolean;
@@ -327,6 +328,8 @@ export interface DatabaseState {
 const LOCAL_DATA_DIR = path.resolve(process.cwd(), '.data');
 const SERVERLESS_TMP_DIR = path.join(os.tmpdir(), 'managrocery-data');
 const IS_SERVERLESS_RUNTIME = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const KV_DB_KEY = 'managrocery:db:v1';
+const KV_SYNC_TTL_MS = 2000;
 
 let activeDataDir = IS_SERVERLESS_RUNTIME ? SERVERLESS_TMP_DIR : LOCAL_DATA_DIR;
 
@@ -334,7 +337,8 @@ function getDbFilePath(): string {
   return path.join(activeDataDir, 'managrocery-db.json');
 }
 
-export function getDbStorageMode(): 'local-disk' | 'serverless-tmp' {
+export function getDbStorageMode(): 'vercel-kv' | 'local-disk' | 'serverless-tmp' {
+  if (isKvConfigured()) return 'vercel-kv';
   return activeDataDir === SERVERLESS_TMP_DIR ? 'serverless-tmp' : 'local-disk';
 }
 
@@ -525,6 +529,108 @@ function createDefaultState(): DatabaseState {
 }
 
 let cachedState: DatabaseState | null = null;
+let lastKvHydratedAt = 0;
+let pendingKvSave: Promise<void> = Promise.resolve();
+
+function normalizeDbState(parsed: Partial<DatabaseState>): DatabaseState {
+  const defaults = createDefaultState();
+  return {
+    ...defaults,
+    ...parsed,
+    users: Array.isArray(parsed.users) ? parsed.users : [],
+    adminAccount: parsed.adminAccount || null,
+    resetChallenges: Array.isArray(parsed.resetChallenges) ? parsed.resetChallenges : [],
+    adminResetChallenges: Array.isArray(parsed.adminResetChallenges)
+      ? parsed.adminResetChallenges
+      : [],
+    adminPinChallenges: Array.isArray(parsed.adminPinChallenges)
+      ? parsed.adminPinChallenges
+      : [],
+    usedAdminChallengeJtis: Array.isArray(parsed.usedAdminChallengeJtis)
+      ? parsed.usedAdminChallengeJtis
+      : [],
+    revokedAdminTokenHashes: Array.isArray(parsed.revokedAdminTokenHashes)
+      ? parsed.revokedAdminTokenHashes
+      : [],
+    revokedUserTokenHashes: Array.isArray(parsed.revokedUserTokenHashes)
+      ? parsed.revokedUserTokenHashes
+      : [],
+    revokedUserVersions:
+      parsed.revokedUserVersions && typeof parsed.revokedUserVersions === 'object'
+        ? parsed.revokedUserVersions
+        : {},
+    adminLockout: parsed.adminLockout
+      ? {
+          failedAttempts: Number(parsed.adminLockout.failedAttempts) || 0,
+          windowStartAt: Number(parsed.adminLockout.windowStartAt) || 0,
+          lockedUntil: Number(parsed.adminLockout.lockedUntil) || 0,
+        }
+      : defaults.adminLockout,
+    sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+    userLists:
+      parsed.userLists && typeof parsed.userLists === 'object' ? parsed.userLists : {},
+    releaseConfig: parsed.releaseConfig
+      ? { ...defaults.releaseConfig, ...parsed.releaseConfig }
+      : defaults.releaseConfig,
+    deviceReports:
+      parsed.deviceReports && typeof parsed.deviceReports === 'object'
+        ? parsed.deviceReports
+        : {},
+    downloadStats: parsed.downloadStats
+      ? {
+          totalDownloads: parsed.downloadStats.totalDownloads || 0,
+          pwaInstalls: parsed.downloadStats.pwaInstalls || 0,
+          apkDownloads: parsed.downloadStats.apkDownloads || 0,
+          records: parsed.downloadStats.records || {},
+        }
+      : defaults.downloadStats,
+    notificationsFeed: Array.isArray(parsed.notificationsFeed)
+      ? parsed.notificationsFeed
+      : defaults.notificationsFeed,
+    loginActivity: Array.isArray(parsed.loginActivity) ? parsed.loginActivity : [],
+    userActivities: Array.isArray(parsed.userActivities) ? parsed.userActivities : [],
+    securityEvents: Array.isArray(parsed.securityEvents) ? parsed.securityEvents : [],
+    adminAuditLogs: Array.isArray(parsed.adminAuditLogs) ? parsed.adminAuditLogs : [],
+    vaultSecrets:
+      Array.isArray(parsed.vaultSecrets) && parsed.vaultSecrets.length > 0
+        ? parsed.vaultSecrets.filter((s) => !(s.id === 'push-webhook-key' && !s.configured))
+        : defaults.vaultSecrets,
+    systemSettings: parsed.systemSettings
+      ? { ...defaults.systemSettings, ...parsed.systemSettings }
+      : defaults.systemSettings,
+  };
+}
+
+export async function ensureDbLoaded(): Promise<DatabaseState> {
+  if (isKvConfigured()) {
+    const now = Date.now();
+    if (!cachedState || now - lastKvHydratedAt > KV_SYNC_TTL_MS) {
+      try {
+        await pendingKvSave;
+        const remote = await kvGetJson<Partial<DatabaseState>>(KV_DB_KEY);
+        if (remote) {
+          cachedState = normalizeDbState(remote);
+        } else if (!cachedState) {
+          cachedState = loadDb();
+          await kvSetJson(KV_DB_KEY, cachedState);
+        }
+        lastKvHydratedAt = Date.now();
+        return cachedState;
+      } catch (error) {
+        console.error('Failed to hydrate DB from KV, using local cache/disk:', error);
+      }
+    }
+  }
+  return loadDb();
+}
+
+export async function flushPendingDbSave(): Promise<void> {
+  try {
+    await pendingKvSave;
+  } catch (error) {
+    console.error('Failed to flush pending KV save:', error);
+  }
+}
 
 export function loadDb(): DatabaseState {
   if (cachedState) return cachedState;
@@ -533,72 +639,7 @@ export function loadDb(): DatabaseState {
     if (fs.existsSync(dbFile)) {
       const raw = fs.readFileSync(dbFile, 'utf8');
       const parsed = JSON.parse(raw) as Partial<DatabaseState>;
-      const defaults = createDefaultState();
-      cachedState = {
-        ...defaults,
-        ...parsed,
-        users: Array.isArray(parsed.users) ? parsed.users : [],
-        adminAccount: parsed.adminAccount || null,
-        resetChallenges: Array.isArray(parsed.resetChallenges) ? parsed.resetChallenges : [],
-        adminResetChallenges: Array.isArray(parsed.adminResetChallenges)
-          ? parsed.adminResetChallenges
-          : [],
-        adminPinChallenges: Array.isArray(parsed.adminPinChallenges)
-          ? parsed.adminPinChallenges
-          : [],
-        usedAdminChallengeJtis: Array.isArray(parsed.usedAdminChallengeJtis)
-          ? parsed.usedAdminChallengeJtis
-          : [],
-        revokedAdminTokenHashes: Array.isArray(parsed.revokedAdminTokenHashes)
-          ? parsed.revokedAdminTokenHashes
-          : [],
-        revokedUserTokenHashes: Array.isArray(parsed.revokedUserTokenHashes)
-          ? parsed.revokedUserTokenHashes
-          : [],
-        revokedUserVersions:
-          parsed.revokedUserVersions && typeof parsed.revokedUserVersions === 'object'
-            ? parsed.revokedUserVersions
-            : {},
-        adminLockout: parsed.adminLockout
-          ? {
-              failedAttempts: Number(parsed.adminLockout.failedAttempts) || 0,
-              windowStartAt: Number(parsed.adminLockout.windowStartAt) || 0,
-              lockedUntil: Number(parsed.adminLockout.lockedUntil) || 0,
-            }
-          : defaults.adminLockout,
-        sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
-        userLists:
-          parsed.userLists && typeof parsed.userLists === 'object' ? parsed.userLists : {},
-        releaseConfig: parsed.releaseConfig
-          ? { ...defaults.releaseConfig, ...parsed.releaseConfig }
-          : defaults.releaseConfig,
-        deviceReports:
-          parsed.deviceReports && typeof parsed.deviceReports === 'object'
-            ? parsed.deviceReports
-            : {},
-        downloadStats: parsed.downloadStats
-          ? {
-              totalDownloads: parsed.downloadStats.totalDownloads || 0,
-              pwaInstalls: parsed.downloadStats.pwaInstalls || 0,
-              apkDownloads: parsed.downloadStats.apkDownloads || 0,
-              records: parsed.downloadStats.records || {},
-            }
-          : defaults.downloadStats,
-        notificationsFeed: Array.isArray(parsed.notificationsFeed)
-          ? parsed.notificationsFeed
-          : defaults.notificationsFeed,
-        loginActivity: Array.isArray(parsed.loginActivity) ? parsed.loginActivity : [],
-        userActivities: Array.isArray(parsed.userActivities) ? parsed.userActivities : [],
-        securityEvents: Array.isArray(parsed.securityEvents) ? parsed.securityEvents : [],
-        adminAuditLogs: Array.isArray(parsed.adminAuditLogs) ? parsed.adminAuditLogs : [],
-        vaultSecrets:
-          Array.isArray(parsed.vaultSecrets) && parsed.vaultSecrets.length > 0
-            ? parsed.vaultSecrets.filter((s) => !(s.id === 'push-webhook-key' && !s.configured))
-            : defaults.vaultSecrets,
-        systemSettings: parsed.systemSettings
-          ? { ...defaults.systemSettings, ...parsed.systemSettings }
-          : defaults.systemSettings,
-      };
+      cachedState = normalizeDbState(parsed);
       return cachedState;
     }
   } catch (error) {
@@ -611,6 +652,17 @@ export function loadDb(): DatabaseState {
 
 export function saveDb(state: DatabaseState): void {
   cachedState = state;
+  if (isKvConfigured()) {
+    lastKvHydratedAt = Date.now();
+    pendingKvSave = pendingKvSave
+      .then(() => kvSetJson(KV_DB_KEY, state))
+      .catch((error) => {
+        console.error('Failed to persist DB state to KV:', error);
+      });
+    if (IS_SERVERLESS_RUNTIME) {
+      return;
+    }
+  }
   const writeToDir = (dir: string) => {
     fs.mkdirSync(dir, { recursive: true });
     const dbFile = path.join(dir, 'managrocery-db.json');

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
+import { isKvConfigured, kvCheckRateLimit } from './kv.ts';
 
 const FALLBACK_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
@@ -337,7 +338,7 @@ export function encryptVaultSecret(plain: string): {
   };
 }
 
-// Sliding-window rate limiter
+// Sliding-window rate limiter (in-memory fallback + distributed KV when configured)
 const rateBuckets = new Map<string, number[]>();
 
 export function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
@@ -351,6 +352,21 @@ export function checkRateLimit(key: string, maxRequests: number, windowMs: numbe
   active.push(now);
   rateBuckets.set(key, active);
   return true;
+}
+
+export async function checkRateLimitAsync(
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): Promise<boolean> {
+  if (isKvConfigured()) {
+    try {
+      return await kvCheckRateLimit(key, maxRequests, windowMs);
+    } catch (error) {
+      console.error('KV rate-limit check failed, falling back to in-memory:', error);
+    }
+  }
+  return checkRateLimit(key, maxRequests, windowMs);
 }
 
 // Cryptographic Firebase Google ID Token RS256 verification (for optional Admin MFA)
