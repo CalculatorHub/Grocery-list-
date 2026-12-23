@@ -13,7 +13,7 @@ export function AppFooter({ className = '' }: AppFooterProps) {
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-center text-center">
         <p className="text-xs font-medium text-[#465066] dark:text-[#B4BDD0] leading-relaxed tracking-[0.01em] break-words">
           © {currentYear}{' '}
-          <span className="font-semibold text-[#0052B8] dark:text-[#78C0FF]">patelvamshi</span>. All
+          <span className="font-semibold text-[#157A33] dark:text-[#5CE087]">patelvamshi</span>. All
           Rights Reserved.
         </p>
       </div>

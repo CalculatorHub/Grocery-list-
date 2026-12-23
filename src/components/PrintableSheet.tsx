@@ -29,9 +29,9 @@ export function PrintableSheet({
 
   return (
     <div className="hidden print-only bg-white text-[#111827] p-2">
-      <div className="flex items-start justify-between border-b-2 border-[#007AFF] pb-3 mb-4">
+      <div className="flex items-start justify-between border-b-2 border-[#16A34A] pb-3 mb-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#005EC4]">
+          <h1 className="text-2xl font-bold text-[#157A33]">
             Mana Grocery — మన సరుకుల జాబితా
           </h1>
           <p className="text-sm text-[#5A6070] mt-0.5">
@@ -70,18 +70,18 @@ export function PrintableSheet({
 
       <table className="w-full border-collapse text-left text-xs">
         <thead>
-          <tr className="bg-[#007AFF] text-white">
-            <th className="p-2 border border-[#007AFF] w-10">Tick</th>
-            <th className="p-2 border border-[#007AFF]">Category</th>
-            <th className="p-2 border border-[#007AFF]">Product</th>
-            <th className="p-2 border border-[#007AFF] w-24">Quantity</th>
-            <th className="p-2 border border-[#007AFF] w-20">Est. ₹</th>
-            <th className="p-2 border border-[#007AFF] w-24">Status</th>
+          <tr className="bg-[#16A34A] text-white">
+            <th className="p-2 border border-[#16A34A] w-10">Tick</th>
+            <th className="p-2 border border-[#16A34A]">Category</th>
+            <th className="p-2 border border-[#16A34A]">Product</th>
+            <th className="p-2 border border-[#16A34A] w-24">Quantity</th>
+            <th className="p-2 border border-[#16A34A] w-20">Est. ₹</th>
+            <th className="p-2 border border-[#16A34A] w-24">Status</th>
           </tr>
         </thead>
         <tbody>
           {sorted.map((item) => (
-            <tr key={item.id} className={item.purchased ? 'bg-[#EAF4FF]' : ''}>
+            <tr key={item.id} className={item.purchased ? 'bg-[#E8F8EE]' : ''}>
               <td className="p-2 border border-[#DCE2EC] text-center font-mono text-sm">
                 {item.purchased ? '☑' : '☐'}
               </td>

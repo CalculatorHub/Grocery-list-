@@ -228,7 +228,7 @@ export function CustomItemModal({
                 value={te}
                 onChange={(e) => setTe(e.target.value)}
                 placeholder="ఉదా: పల్లీలు"
-                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3.5 text-sm font-normal text-[#0E1525] dark:text-[#F6F8FC] placeholder:text-[#465066] dark:placeholder:text-[#A1A7B5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3.5 text-sm font-normal text-[#0E1525] dark:text-[#F6F8FC] placeholder:text-[#465066] dark:placeholder:text-[#A1A7B5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
               />
             </label>
 
@@ -242,7 +242,7 @@ export function CustomItemModal({
                 value={en}
                 onChange={(e) => setEn(e.target.value)}
                 placeholder="e.g. Groundnuts"
-                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3.5 text-sm font-normal text-[#0E1525] dark:text-[#F6F8FC] placeholder:text-[#465066] dark:placeholder:text-[#A1A7B5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3.5 text-sm font-normal text-[#0E1525] dark:text-[#F6F8FC] placeholder:text-[#465066] dark:placeholder:text-[#A1A7B5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
               />
             </label>
           </div>
@@ -264,14 +264,14 @@ export function CustomItemModal({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="1"
-                className="col-span-2 min-h-[44px] rounded-[14px] ios-glass-input px-3.5 font-mono text-sm font-semibold text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+                className="col-span-2 min-h-[44px] rounded-[14px] ios-glass-input px-3.5 font-mono text-sm font-semibold text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
               />
               <select
                 id="c-qty-unit"
                 aria-label={lang === 'te' ? 'కొలత యూనిట్' : 'Measurement unit'}
                 value={unit}
                 onChange={(e) => setUnit(e.target.value as MeasurementUnit)}
-                className="col-span-3 min-h-[44px] rounded-[14px] ios-glass-input px-3 text-sm font-semibold text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+                className="col-span-3 min-h-[44px] rounded-[14px] ios-glass-input px-3 text-sm font-semibold text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
               >
                 {UNITS.map((u) => (
                   <option key={u.id} value={u.id} className="bg-white dark:bg-[#1C1C1E]">
@@ -296,8 +296,8 @@ export function CustomItemModal({
                     }}
                     className={`min-h-[34px] px-3 rounded-full font-mono text-xs font-semibold border transition-all ${
                       isSelected
-                        ? 'ios-glass-tint text-[#0052B8] dark:text-[#78C0FF]'
-                        : 'ios-btn-glass text-[#465066] dark:text-[#B4BDD0] hover:border-[#0066E6]/40'
+                        ? 'ios-glass-tint text-[#157A33] dark:text-[#5CE087]'
+                        : 'ios-btn-glass text-[#465066] dark:text-[#B4BDD0] hover:border-[#16883B]/40'
                     }`}
                   >
                     {preset}
@@ -313,7 +313,7 @@ export function CustomItemModal({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3 text-sm font-normal text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3 text-sm font-normal text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
               >
                 <option value="Custom" className="bg-white dark:bg-[#1C1C1E]">
                   {lang === 'te' ? 'ఇతర సరుకులు (Custom)' : 'Custom'}
@@ -336,14 +336,14 @@ export function CustomItemModal({
                 value={priceInput}
                 onChange={(e) => setPriceInput(e.target.value)}
                 placeholder="₹ 100"
-                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3.5 font-mono text-sm font-normal text-[#0E1525] dark:text-[#F6F8FC] placeholder:text-[#465066] dark:placeholder:text-[#A1A7B5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+                className="w-full min-h-[44px] rounded-[14px] ios-glass-input px-3.5 font-mono text-sm font-normal text-[#0E1525] dark:text-[#F6F8FC] placeholder:text-[#465066] dark:placeholder:text-[#A1A7B5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
               />
             </label>
           </div>
 
           <button
             type="submit"
-            className="mt-1 w-full min-h-[48px] rounded-full ios-btn-primary font-bold text-[15px] transition-transform active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+            className="mt-1 w-full min-h-[48px] rounded-full ios-btn-primary font-bold text-[15px] transition-transform active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
           >
             {isEditing
               ? lang === 'te'

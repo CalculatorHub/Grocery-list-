@@ -139,7 +139,7 @@ export function PWAInstallButton({
         disabled={isWorking}
         onClick={() => void handleClick()}
         aria-busy={isWorking}
-        className="min-h-[44px] sm:min-h-[42px] px-4 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all disabled:opacity-70"
+        className="min-h-[44px] sm:min-h-[42px] px-4 rounded-full ios-btn-glass text-[#157A33] dark:text-[#5CE087] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all disabled:opacity-70"
       >
         {isWorking ? (
           <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -174,7 +174,7 @@ export function PWAInstallButton({
             <div className="w-10 h-1 rounded-full bg-black/20 dark:bg-white/25 mx-auto -mt-1 sm:hidden" />
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 rounded-[14px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#0052B8] dark:text-[#78C0FF] inline-flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-[14px] bg-[#16A34A]/14 dark:bg-[#28C75E]/22 text-[#157A33] dark:text-[#5CE087] inline-flex items-center justify-center shrink-0">
                   <Smartphone className="w-5 h-5" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
@@ -236,7 +236,7 @@ export function PWAInstallButton({
 
             {isIOS ? (
               <div className="rounded-[18px] ios-glass p-4 text-sm text-[#0E1525] dark:text-[#F6F8FC] space-y-2">
-                <p className="font-semibold text-[#0052B8] dark:text-[#78C0FF]">
+                <p className="font-semibold text-[#157A33] dark:text-[#5CE087]">
                   {lang === 'te' ? 'iPhone / iPad Safari సూచనలు:' : 'iPhone / iPad (Safari):'}
                 </p>
                 <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-[#465066] dark:text-[#B4BDD0]">
@@ -277,7 +277,7 @@ export function PWAInstallButton({
               </div>
             ) : isAndroidWebView ? (
               <div className="rounded-[18px] ios-glass p-4 text-sm text-[#0E1525] dark:text-[#F6F8FC] space-y-2">
-                <p className="font-semibold text-[#0052B8] dark:text-[#78C0FF]">
+                <p className="font-semibold text-[#157A33] dark:text-[#5CE087]">
                   {lang === 'te' ? 'Android యాప్ / వెబ్‌వ్యూ:' : 'Android In-App Browser:'}
                 </p>
                 <p className="text-xs sm:text-sm text-[#465066] dark:text-[#B4BDD0]">
@@ -288,7 +288,7 @@ export function PWAInstallButton({
               </div>
             ) : (
               <div className="rounded-[18px] ios-glass p-4 text-sm text-[#0E1525] dark:text-[#F6F8FC] space-y-2">
-                <p className="font-semibold text-[#0052B8] dark:text-[#78C0FF]">
+                <p className="font-semibold text-[#157A33] dark:text-[#5CE087]">
                   {lang === 'te' ? 'Android Chrome / Desktop:' : 'Chrome / Edge / Desktop:'}
                 </p>
                 <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-[#465066] dark:text-[#B4BDD0]">
@@ -325,7 +325,7 @@ export function PWAInstallButton({
 
             {safeApkUrl && (
               <div className="rounded-[18px] ios-glass-tint p-3.5 flex flex-col gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#0052B8] dark:text-[#78C0FF]">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#157A33] dark:text-[#5CE087]">
                   <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{lang === 'te' ? 'Android APK డౌన్‌లోడ్' : 'Direct Android APK Download'}</span>
                 </div>

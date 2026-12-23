@@ -28,7 +28,7 @@ export function CategoryVisual({
 
   return (
     <div
-      className={`relative aspect-square w-full rounded-[18px] bg-white/70 dark:bg-white/[0.06] border border-white/80 dark:border-white/[0.12] shadow-[0_4px_14px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] group-hover:border-[#0066E6]/45 dark:group-hover:border-[#0A84FF]/60 overflow-hidden flex items-center justify-center transition-colors duration-150 ${className}`}
+      className={`relative aspect-square w-full rounded-[18px] bg-white/70 dark:bg-white/[0.06] border border-white/80 dark:border-white/[0.12] shadow-[0_4px_14px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] group-hover:border-[#16883B]/45 dark:group-hover:border-[#28C75E]/60 overflow-hidden flex items-center justify-center transition-colors duration-150 ${className}`}
     >
       {itemVisualId ? (
         <PopularItemVectorArtwork itemVisualId={itemVisualId} />
@@ -202,8 +202,8 @@ function CategoryVectorArtwork({ categoryId }: { categoryId: string }) {
       return (
         <svg viewBox="0 0 120 120" className="w-4/5 h-4/5" aria-hidden="true">
           {/* Biscuit pack */}
-          <rect x="20" y="34" width="44" height="56" rx="6" fill="#2563eb" />
-          <rect x="25" y="42" width="34" height="28" rx="3" fill="#eff6ff" />
+          <rect x="20" y="34" width="44" height="56" rx="6" fill="#16A34A" />
+          <rect x="25" y="42" width="34" height="28" rx="3" fill="#ECFDF5" />
           {/* Stacked cookies */}
           <circle cx="76" cy="74" r="20" fill="#d97706" />
           <circle cx="76" cy="74" r="17" fill="#f59e0b" />
@@ -294,7 +294,7 @@ function CategoryVectorArtwork({ categoryId }: { categoryId: string }) {
           <rect x="34" y="23" width="8" height="5" rx="1" fill="#a16207" />
           <rect x="30" y="58" width="16" height="22" rx="2" fill="#fefce8" />
           {/* Pasta box */}
-          <rect x="56" y="40" width="36" height="56" rx="4" fill="#1e40af" />
+          <rect x="56" y="40" width="36" height="56" rx="4" fill="#166534" />
           <rect x="62" y="52" width="24" height="26" rx="3" fill="#fef3c7" />
           <rect x="65" y="58" width="18" height="4" rx="2" fill="#f59e0b" transform="rotate(-18 74 60)" />
           <rect x="65" y="68" width="18" height="4" rx="2" fill="#f59e0b" transform="rotate(14 74 70)" />
@@ -304,8 +304,8 @@ function CategoryVectorArtwork({ categoryId }: { categoryId: string }) {
     default:
       return (
         <svg viewBox="0 0 120 120" className="w-3/4 h-3/4" aria-hidden="true">
-          <rect x="26" y="34" width="68" height="58" rx="10" fill="#007AFF" opacity="0.16" />
-          <rect x="36" y="44" width="48" height="38" rx="6" fill="#007AFF" opacity="0.35" />
+          <rect x="26" y="34" width="68" height="58" rx="10" fill="#16A34A" opacity="0.16" />
+          <rect x="36" y="44" width="48" height="38" rx="6" fill="#16A34A" opacity="0.35" />
         </svg>
       );
   }

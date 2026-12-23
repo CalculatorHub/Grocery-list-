@@ -51,7 +51,7 @@ export function HomeView({
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
           <div className="min-w-0 flex-1 flex flex-col gap-2">
             <div>
-              <p className="text-xs font-semibold text-[#0052B8] dark:text-[#78C0FF]">
+              <p className="text-xs font-semibold text-[#157A33] dark:text-[#5CE087]">
                 {formatMonthLabel(monthKey, lang)}
               </p>
               <h1 className="text-[22px] sm:text-[28px] font-bold tracking-tight text-[#0E1525] dark:text-[#F6F8FC] mt-0.5 leading-tight">
@@ -74,7 +74,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={onOpenCustomModal}
-                className="min-h-[44px] px-4 rounded-full ios-btn-primary text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+                className="min-h-[44px] px-4 rounded-full ios-btn-primary text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
               >
                 <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                 <span>{lang === 'te' ? 'వస్తువు జోడించండి' : 'Add Item'}</span>
@@ -83,7 +83,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={onGoToList}
-                className="min-h-[44px] px-4 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+                className="min-h-[44px] px-4 rounded-full ios-btn-glass text-[#157A33] dark:text-[#5CE087] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
               >
                 <span>{lang === 'te' ? 'నా సరుకుల జాబితా' : 'My Grocery List'}</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -109,7 +109,7 @@ export function HomeView({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <ShoppingBasket className="w-10 h-10 text-[#0066E6] dark:text-[#78C0FF]" aria-hidden="true" />
+              <ShoppingBasket className="w-10 h-10 text-[#16883B] dark:text-[#5CE087]" aria-hidden="true" />
             )}
           </div>
         </div>
@@ -121,10 +121,10 @@ export function HomeView({
           <button
             type="button"
             onClick={onGoToList}
-            className="text-left ios-glass ios-glass-hover rounded-[20px] p-2.5 sm:p-3.5 flex flex-col gap-1.5 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+            className="text-left ios-glass ios-glass-hover rounded-[20px] p-2.5 sm:p-3.5 flex flex-col gap-1.5 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
           >
             <div className="flex items-center justify-between gap-1.5">
-              <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-[10px] bg-[#0072F5]/14 dark:bg-[#1C8EFF]/22 text-[#0052B8] dark:text-[#78C0FF] inline-flex items-center justify-center shrink-0">
+              <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-[10px] bg-[#189942]/14 dark:bg-[#24B856]/22 text-[#157A33] dark:text-[#5CE087] inline-flex items-center justify-center shrink-0">
                 <ShoppingBasket className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
               </span>
               <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-[#0E1525] dark:text-[#F6F8FC]">

@@ -75,7 +75,7 @@ export function UpdateSystemModal({
               <span className="block text-[#465066] dark:text-[#B4BDD0]">
                 {lang === 'te' ? 'కొత్త వెర్షన్' : 'Latest Version'}
               </span>
-              <strong className="font-mono text-sm text-[#0052B8] dark:text-[#78C0FF]">
+              <strong className="font-mono text-sm text-[#157A33] dark:text-[#5CE087]">
                 v{versionInfo.latestVersion}
               </strong>
             </div>
@@ -123,7 +123,7 @@ export function UpdateSystemModal({
                 href={versionInfo.apkDownloadUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[42px] w-full px-4 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs font-semibold inline-flex items-center justify-center gap-2"
+                className="min-h-[42px] w-full px-4 rounded-full ios-btn-glass text-[#157A33] dark:text-[#5CE087] text-xs font-semibold inline-flex items-center justify-center gap-2"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>Android APK (v{versionInfo.latestVersion})</span>
@@ -135,7 +135,7 @@ export function UpdateSystemModal({
                 href={versionInfo.iosStoreUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[42px] w-full px-4 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs font-semibold inline-flex items-center justify-center gap-2"
+                className="min-h-[42px] w-full px-4 rounded-full ios-btn-glass text-[#157A33] dark:text-[#5CE087] text-xs font-semibold inline-flex items-center justify-center gap-2"
               >
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
                 <span>iOS App Store (v{versionInfo.latestVersion})</span>
@@ -222,7 +222,7 @@ export function UpdateSystemModal({
             href={versionInfo.apkDownloadUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[42px] px-3.5 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs font-semibold inline-flex items-center gap-1.5"
+            className="min-h-[42px] px-3.5 rounded-full ios-btn-glass text-[#157A33] dark:text-[#5CE087] text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
             <span>Android APK</span>

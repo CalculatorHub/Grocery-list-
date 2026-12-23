@@ -118,7 +118,7 @@ export function HistoryView({
       <section className="ios-glass rounded-[24px] p-4 sm:p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-[12px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#0052B8] dark:text-[#78C0FF] inline-flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-[12px] bg-[#16A34A]/14 dark:bg-[#28C75E]/22 text-[#157A33] dark:text-[#5CE087] inline-flex items-center justify-center shrink-0">
               <HistoryIcon className="w-5 h-5" aria-hidden="true" />
             </span>
             <div>
@@ -187,7 +187,7 @@ export function HistoryView({
       {/* Monthly Lists Section */}
       {section === 'lists' && !loadingCloud && monthSummaries.length === 0 ? (
         <div className="ios-glass rounded-[26px] py-12 px-6 text-center flex flex-col items-center gap-4">
-          <span className="w-14 h-14 rounded-[18px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#0052B8] dark:text-[#78C0FF] inline-flex items-center justify-center">
+          <span className="w-14 h-14 rounded-[18px] bg-[#16A34A]/14 dark:bg-[#28C75E]/22 text-[#157A33] dark:text-[#5CE087] inline-flex items-center justify-center">
             <Calendar className="w-7 h-7" aria-hidden="true" />
           </span>
           <div className="max-w-sm">
@@ -229,7 +229,7 @@ export function HistoryView({
                         : `${m.purchasedCount} of ${m.items.length} purchased`}
                     </p>
                   </div>
-                  <span className="font-mono tabular-nums text-sm font-bold text-[#0052B8] dark:text-[#78C0FF]">
+                  <span className="font-mono tabular-nums text-sm font-bold text-[#157A33] dark:text-[#5CE087]">
                     ₹{m.totalEstimatedCost.toLocaleString('en-IN')}
                   </span>
                 </div>
@@ -244,7 +244,7 @@ export function HistoryView({
                 <button
                   type="button"
                   onClick={() => onOpenMonthInList(m.monthKey)}
-                  className="min-h-[44px] px-4 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start hover:border-[#0066E6]/40"
+                  className="min-h-[44px] px-4 rounded-full ios-btn-glass text-[#157A33] dark:text-[#5CE087] text-xs font-semibold inline-flex items-center justify-center gap-1.5 self-start hover:border-[#16883B]/40"
                 >
                   <span>{lang === 'te' ? 'నా సరుకుల జాబితాలో తెరువు' : 'Open in My List'}</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -280,7 +280,7 @@ export function HistoryView({
               className="ios-glass rounded-[22px] p-4 flex flex-col gap-3"
             >
               <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-2.5">
-                <span className="text-sm font-bold text-[#0052B8] dark:text-[#78C0FF]">
+                <span className="text-sm font-bold text-[#157A33] dark:text-[#5CE087]">
                   {formatMonthLabel(m.monthKey, lang)}
                 </span>
                 <span className="text-xs font-semibold text-[#465066] dark:text-[#B4BDD0] inline-flex items-center gap-1 tabular-nums">
@@ -311,7 +311,7 @@ export function HistoryView({
                       onClick={() =>
                         onReAddItem(item.te, item.en, item.qty, item.price || 0, item.cat)
                       }
-                      className="min-h-[44px] px-3.5 rounded-full ios-btn-glass text-[#0052B8] dark:text-[#78C0FF] text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:border-[#0066E6]/40"
+                      className="min-h-[44px] px-3.5 rounded-full ios-btn-glass text-[#157A33] dark:text-[#5CE087] text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:border-[#16883B]/40"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{lang === 'te' ? 'మళ్లీ జోడించు' : 'Re-add'}</span>

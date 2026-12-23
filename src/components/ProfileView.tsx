@@ -572,10 +572,10 @@ export function ProfileView({
           type="button"
           onClick={onToggleLang}
           aria-label={lang === 'te' ? 'భాష మార్చండి' : 'Switch language'}
-          className="w-full min-h-[54px] py-2 flex items-center justify-between gap-3 text-left hover:opacity-85 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] rounded-[14px]"
+          className="w-full min-h-[54px] py-2 flex items-center justify-between gap-3 text-left hover:opacity-85 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087] rounded-[14px]"
         >
           <span className="inline-flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-[10px] bg-[#007AFF] text-white inline-flex items-center justify-center shadow-xs shrink-0">
+            <span className="w-8 h-8 rounded-[10px] bg-[#16A34A] text-white inline-flex items-center justify-center shadow-xs shrink-0">
               <Globe className="w-[18px] h-[18px]" aria-hidden="true" />
             </span>
             <span className="text-sm font-medium text-[#0E1525] dark:text-[#F6F8FC] break-words">
@@ -590,7 +590,7 @@ export function ProfileView({
           role="switch"
           aria-checked={isDark}
           onClick={onToggleDark}
-          className="w-full min-h-[54px] py-2 flex items-center justify-between gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] rounded-[14px]"
+          className="w-full min-h-[54px] py-2 flex items-center justify-between gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087] rounded-[14px]"
         >
           <span className="inline-flex items-center gap-3 min-w-0">
             {isDark ? (
@@ -598,7 +598,7 @@ export function ProfileView({
                 <Sun className="w-[18px] h-[18px]" aria-hidden="true" />
               </span>
             ) : (
-              <span className="w-8 h-8 rounded-[10px] bg-[#5856D6] text-white inline-flex items-center justify-center shadow-xs shrink-0">
+              <span className="w-8 h-8 rounded-[10px] bg-[#0D9488] text-white inline-flex items-center justify-center shadow-xs shrink-0">
                 <Moon className="w-[18px] h-[18px]" aria-hidden="true" />
               </span>
             )}
@@ -629,7 +629,7 @@ export function ProfileView({
       {showNotifications && (
         <div className="flex flex-col gap-2 pt-3 mt-1 border-t border-black/[0.06] dark:border-white/[0.08] text-xs">
           <div className="flex items-center gap-1.5 font-semibold text-[#465066] dark:text-[#B4BDD0]">
-            <Bell className="w-3.5 h-3.5 text-[#0052B8] dark:text-[#78C0FF]" aria-hidden="true" />
+            <Bell className="w-3.5 h-3.5 text-[#157A33] dark:text-[#5CE087]" aria-hidden="true" />
             <span>{lang === 'te' ? 'నోటిఫికేషన్లు' : 'Notifications'}</span>
           </div>
 
@@ -641,7 +641,7 @@ export function ProfileView({
               type="checkbox"
               checked={notificationPrefs.updates}
               onChange={() => void handleTogglePref('updates')}
-              className="w-4 h-4 accent-[#007AFF]"
+              className="w-4 h-4 accent-[#16A34A]"
             />
           </label>
 
@@ -654,7 +654,7 @@ export function ProfileView({
               checked={pushActuallyActive}
               disabled={pushPermState === 'unsupported'}
               onChange={() => void handleTogglePref('pushEnabled')}
-              className="w-4 h-4 accent-[#007AFF] disabled:opacity-50"
+              className="w-4 h-4 accent-[#16A34A] disabled:opacity-50"
             />
           </label>
         </div>
@@ -675,7 +675,7 @@ export function ProfileView({
 
         <div className="flex items-center justify-between gap-3 min-h-[44px]">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-[10px] bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#0052B8] dark:text-[#78C0FF] inline-flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-[10px] bg-[#16A34A]/14 dark:bg-[#28C75E]/22 text-[#157A33] dark:text-[#5CE087] inline-flex items-center justify-center shrink-0">
               <Info className="w-[18px] h-[18px]" aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -708,7 +708,7 @@ export function ProfileView({
             type="button"
             disabled={isChecking || isUpdatingApp}
             onClick={() => void onCheckUpdates()}
-            className="min-h-[44px] px-3 rounded-full text-xs sm:text-sm font-semibold text-[#0052B8] dark:text-[#78C0FF] hover:bg-[#007AFF]/10 inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-3 rounded-full text-xs sm:text-sm font-semibold text-[#157A33] dark:text-[#5CE087] hover:bg-[#16A34A]/10 inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
           >
             {isChecking && <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
             <span>{lang === 'te' ? 'అప్‌డేట్ తనిఖీ' : 'Check for updates'}</span>
@@ -792,7 +792,7 @@ export function ProfileView({
         <button
           type="button"
           onClick={onOpenAdminAccess}
-          className="min-h-[44px] px-4 rounded-full ios-btn-glass text-xs font-semibold text-[#0E1525] dark:text-[#F6F8FC] hover:text-[#0052B8] dark:hover:text-[#5CB0FF] inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF]"
+          className="min-h-[44px] px-4 rounded-full ios-btn-glass text-xs font-semibold text-[#0E1525] dark:text-[#F6F8FC] hover:text-[#157A33] dark:hover:text-[#4ADE80] inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
         >
           <span>{lang === 'te' ? 'అడ్మిన్ యాక్సెస్' : 'Admin Access'}</span>
           <ChevronRight className="w-3.5 h-3.5 text-[#465066] dark:text-[#B4BDD0]" aria-hidden="true" />
@@ -837,9 +837,9 @@ export function ProfileView({
                   setErrorMsg(null);
                   setSuccessMsg(null);
                 }}
-                className={`min-h-[48px] px-3 text-sm font-semibold border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] ${
+                className={`min-h-[48px] px-3 text-sm font-semibold border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087] ${
                   authMode === 'login' || authMode === 'forgot'
-                    ? 'border-[#007AFF] dark:border-[#0A84FF] text-[#0052B8] dark:text-[#78C0FF]'
+                    ? 'border-[#16A34A] dark:border-[#28C75E] text-[#157A33] dark:text-[#5CE087]'
                     : 'border-transparent text-[#465066] dark:text-[#B4BDD0] hover:text-[#0E1525] dark:hover:text-[#F5F5F7]'
                 }`}
               >
@@ -854,9 +854,9 @@ export function ProfileView({
                   setErrorMsg(null);
                   setSuccessMsg(null);
                 }}
-                className={`min-h-[48px] px-3 text-sm font-semibold border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] ${
+                className={`min-h-[48px] px-3 text-sm font-semibold border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087] ${
                   authMode === 'register'
-                    ? 'border-[#007AFF] dark:border-[#0A84FF] text-[#0052B8] dark:text-[#78C0FF]'
+                    ? 'border-[#16A34A] dark:border-[#28C75E] text-[#157A33] dark:text-[#5CE087]'
                     : 'border-transparent text-[#465066] dark:text-[#B4BDD0] hover:text-[#0E1525] dark:hover:text-[#F5F5F7]'
                 }`}
               >
@@ -933,7 +933,7 @@ export function ProfileView({
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                      className="w-4 h-4 accent-[#007AFF] rounded"
+                      className="w-4 h-4 accent-[#16A34A] rounded"
                     />
                     <span className="font-medium">
                       {lang === 'te' ? 'ఈ డివైజ్‌లో నన్ను గుర్తుంచుకో' : 'Remember me on this device'}
@@ -949,7 +949,7 @@ export function ProfileView({
                       setSuccessMsg(null);
                       setForgotResult(null);
                     }}
-                    className="min-h-[44px] px-1 font-semibold text-[#0052B8] dark:text-[#78C0FF] hover:underline"
+                    className="min-h-[44px] px-1 font-semibold text-[#157A33] dark:text-[#5CE087] hover:underline"
                   >
                     {lang === 'te' ? 'పాస్‌వర్డ్ మర్చిపోయారా?' : 'Forgot password?'}
                   </button>
@@ -986,7 +986,7 @@ export function ProfileView({
                     {lang === 'te' ? 'పూర్తి పేరు' : 'Full Name'}
                   </span>
                   <div className="relative">
-                    <UserIcon className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <UserIcon className="w-4 h-4 text-[#157A33] dark:text-[#5CE087] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       required
@@ -1004,7 +1004,7 @@ export function ProfileView({
                     {lang === 'te' ? 'ఇమెయిల్' : 'Email Address'}
                   </span>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-[#157A33] dark:text-[#5CE087] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="email"
                       required
@@ -1021,7 +1021,7 @@ export function ProfileView({
                     {lang === 'te' ? 'పాస్‌వర్డ్' : 'Password'}
                   </span>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#157A33] dark:text-[#5CE087] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showRegPw ? 'text' : 'password'}
                       required
@@ -1069,7 +1069,7 @@ export function ProfileView({
                     {lang === 'te' ? 'పాస్‌వర్డ్ నిర్ధారించండి' : 'Confirm Password'}
                   </span>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#157A33] dark:text-[#5CE087] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showRegPw ? 'text' : 'password'}
                       required
@@ -1118,7 +1118,7 @@ export function ProfileView({
                     {lang === 'te' ? 'నమోదిత ఇమెయిల్' : 'Registered Email Address'}
                   </span>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-[#157A33] dark:text-[#5CE087] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="email"
                       required
@@ -1145,7 +1145,7 @@ export function ProfileView({
                 </button>
 
                 {forgotResult && (
-                  <div className="rounded-[16px] ios-glass-tint p-3.5 text-xs text-[#0052B8] dark:text-[#78C0FF]">
+                  <div className="rounded-[16px] ios-glass-tint p-3.5 text-xs text-[#157A33] dark:text-[#5CE087]">
                     <p>{forgotResult.message}</p>
                   </div>
                 )}
@@ -1156,7 +1156,7 @@ export function ProfileView({
                     setAuthMode('login');
                     setErrorMsg(null);
                   }}
-                  className="min-h-[44px] text-xs font-semibold text-[#465066] dark:text-[#B4BDD0] hover:text-[#0052B8] dark:hover:text-[#5CB0FF] text-center"
+                  className="min-h-[44px] text-xs font-semibold text-[#465066] dark:text-[#B4BDD0] hover:text-[#157A33] dark:hover:text-[#4ADE80] text-center"
                 >
                   {lang === 'te' ? '← లాగిన్‌కు తిరిగి వెళ్ళండి' : '← Back to Login'}
                 </button>
@@ -1179,7 +1179,7 @@ export function ProfileView({
                     {lang === 'te' ? 'కొత్త పాస్‌వర్డ్' : 'New Password'}
                   </span>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#157A33] dark:text-[#5CE087] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showResetPw ? 'text' : 'password'}
                       required
@@ -1251,7 +1251,7 @@ export function ProfileView({
                     setAuthMode('login');
                     setErrorMsg(null);
                   }}
-                  className="min-h-[44px] text-xs font-semibold text-[#465066] dark:text-[#B4BDD0] hover:text-[#0052B8] text-center"
+                  className="min-h-[44px] text-xs font-semibold text-[#465066] dark:text-[#B4BDD0] hover:text-[#157A33] text-center"
                 >
                   {lang === 'te' ? 'రద్దు చేసి లాగిన్‌కు వెళ్ళండి' : 'Cancel & Return to Login'}
                 </button>
@@ -1285,7 +1285,7 @@ export function ProfileView({
   return (
     <section className="max-w-xl mx-auto w-full flex flex-col gap-4 pb-6">
       {/* User Name & Registered Email Card */}
-      <div className="rounded-[28px] bg-gradient-to-br from-[#007AFF] via-[#0A84FF] to-[#5856D6] dark:from-[#0A84FF]/35 dark:via-[#5E5CE6]/28 dark:to-[#1C1C2E]/85 dark:border dark:border-white/15 dark:backdrop-blur-2xl text-white p-5 flex items-center justify-between gap-3.5 shadow-[0_12px_32px_rgba(0,122,255,0.22)]">
+      <div className="rounded-[28px] bg-gradient-to-br from-[#16A34A] via-[#28C75E] to-[#0D9488] dark:from-[#28C75E]/35 dark:via-[#14B8A6]/28 dark:to-[#1C1C2E]/85 dark:border dark:border-white/15 dark:backdrop-blur-2xl text-white p-5 flex items-center justify-between gap-3.5 shadow-[0_12px_32px_rgba(22,163,74,0.22)]">
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
           {user.avatarUrl && !avatarImgFailed ? (
             <img
@@ -1297,7 +1297,7 @@ export function ProfileView({
               className="w-14 h-14 sm:w-16 sm:h-16 rounded-[20px] object-cover border-2 border-white/45 bg-white/15 shrink-0"
             />
           ) : (
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-[20px] bg-white/95 dark:bg-[#0A84FF] text-[#0052B8] dark:text-white font-extrabold text-xl inline-flex items-center justify-center shrink-0 shadow-sm">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-[20px] bg-white/95 dark:bg-[#28C75E] text-[#157A33] dark:text-white font-extrabold text-xl inline-flex items-center justify-center shrink-0 shadow-sm">
               {avatarInitials || 'MG'}
             </div>
           )}
@@ -1338,7 +1338,7 @@ export function ProfileView({
             setSuccessMsg(null);
             setConfirmDeleteOpen(false);
           }}
-          className="self-start min-h-[40px] px-4 rounded-full ios-btn-glass text-xs font-semibold text-[#0052B8] dark:text-[#78C0FF] inline-flex items-center gap-1.5"
+          className="self-start min-h-[40px] px-4 rounded-full ios-btn-glass text-xs font-semibold text-[#157A33] dark:text-[#5CE087] inline-flex items-center gap-1.5"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>{lang === 'te' ? 'ప్రొఫైల్‌కు తిరిగి వెళ్ళండి' : 'Back to Profile'}</span>
@@ -1373,13 +1373,13 @@ export function ProfileView({
                     id: 'edit',
                     label: lang === 'te' ? 'ప్రొఫైల్ సమాచారం సవరించండి' : 'Edit Profile',
                     Icon: UserIcon,
-                    tint: 'bg-[#007AFF]',
+                    tint: 'bg-[#16A34A]',
                   },
                   {
                     id: 'password',
                     label: lang === 'te' ? 'పాస్‌వర్డ్ మార్చండి' : 'Change Password',
                     Icon: KeyRound,
-                    tint: 'bg-[#5856D6]',
+                    tint: 'bg-[#0D9488]',
                   },
                   {
                     id: 'privacy',
@@ -1463,12 +1463,12 @@ export function ProfileView({
                 className="w-16 h-16 rounded-[20px] object-cover border border-white/40"
               />
             ) : (
-              <div className="w-16 h-16 rounded-[20px] bg-[#007AFF]/14 text-[#0052B8] dark:text-[#78C0FF] font-bold text-lg inline-flex items-center justify-center">
+              <div className="w-16 h-16 rounded-[20px] bg-[#16A34A]/14 text-[#157A33] dark:text-[#5CE087] font-bold text-lg inline-flex items-center justify-center">
                 {avatarInitials || 'MG'}
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              <label className="min-h-[42px] px-4 rounded-full ios-btn-glass text-xs font-semibold text-[#0052B8] dark:text-[#78C0FF] inline-flex items-center gap-1.5 cursor-pointer">
+              <label className="min-h-[42px] px-4 rounded-full ios-btn-glass text-xs font-semibold text-[#157A33] dark:text-[#5CE087] inline-flex items-center gap-1.5 cursor-pointer">
                 <Camera className="w-3.5 h-3.5" />
                 <span>{lang === 'te' ? 'ఫోటో అప్‌లోడ్' : 'Upload Photo'}</span>
                 <input
@@ -1632,7 +1632,7 @@ export function ProfileView({
       {subTab === 'privacy' && (
         <div className="rounded-[26px] ios-glass p-5 flex flex-col gap-3 text-xs sm:text-sm text-[#465066] dark:text-[#B4BDD0] leading-relaxed">
           <h3 className="text-base font-bold text-[#0E1525] dark:text-[#F6F8FC] inline-flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF]" />
+            <FileText className="w-4 h-4 text-[#157A33] dark:text-[#5CE087]" />
             <span>
               {lang === 'te' ? 'మన కిరాణా గోప్యతా విధానం' : 'Mana Grocery Privacy Policy'}
             </span>

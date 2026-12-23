@@ -1364,7 +1364,7 @@ export default function App() {
           <BrandLogo size="xl" />
           <div className="flex items-center gap-2.5 text-sm font-semibold text-[#0E1525] dark:text-[#F6F8FC]">
             <span
-              className="w-4 h-4 rounded-full border-2 border-[#007AFF] dark:border-[#0A84FF] border-t-transparent animate-spin"
+              className="w-4 h-4 rounded-full border-2 border-[#16A34A] dark:border-[#28C75E] border-t-transparent animate-spin"
               aria-hidden="true"
             />
             <span>
@@ -1422,7 +1422,7 @@ export default function App() {
                 setSelectedCategoryId(null);
                 setSearchQuery('');
               }}
-              className="inline-flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-[#0E1525] dark:text-[#F6F8FC] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] rounded-xl"
+              className="inline-flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-[#0E1525] dark:text-[#F6F8FC] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087] rounded-xl"
             >
               <BrandLogo size="sm" />
               <span>{lang === 'te' ? 'మన కిరాణా' : 'Mana Grocery'}</span>
@@ -1434,9 +1434,9 @@ export default function App() {
                 type="button"
                 onClick={handleToggleLanguage}
                 aria-label="Toggle language between Telugu and English"
-                className="min-h-[38px] px-3 rounded-full ios-btn-glass text-xs font-semibold text-[#0E1525] dark:text-[#F6F8FC] inline-flex items-center gap-1.5 hover:border-[#0066E6]/40 dark:hover:border-[#78C0FF]/45 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
+                className="min-h-[38px] px-3 rounded-full ios-btn-glass text-xs font-semibold text-[#0E1525] dark:text-[#F6F8FC] inline-flex items-center gap-1.5 hover:border-[#16883B]/40 dark:hover:border-[#5CE087]/45 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
               >
-                <Languages className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#78C0FF]" aria-hidden="true" />
+                <Languages className="w-3.5 h-3.5 text-[#16A34A] dark:text-[#5CE087]" aria-hidden="true" />
                 <span id="lang-toggle-label">
                   {lang === 'te' ? 'తెలుగు / EN' : 'English / తెలుగు'}
                 </span>
@@ -1446,12 +1446,12 @@ export default function App() {
                 type="button"
                 onClick={() => setIsDark((prev) => !prev)}
                 aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-                className="min-w-[38px] min-h-[38px] rounded-full ios-btn-glass text-[#0E1525] dark:text-[#F6F8FC] inline-flex items-center justify-center hover:border-[#0066E6]/40 dark:hover:border-[#78C0FF]/45 transition-all shrink-0 active:scale-[0.97]"
+                className="min-w-[38px] min-h-[38px] rounded-full ios-btn-glass text-[#0E1525] dark:text-[#F6F8FC] inline-flex items-center justify-center hover:border-[#16883B]/40 dark:hover:border-[#5CE087]/45 transition-all shrink-0 active:scale-[0.97]"
               >
                 {isDark ? (
                   <Sun className="w-4 h-4 text-[#FF9F0A]" aria-hidden="true" />
                 ) : (
-                  <Moon className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF]" aria-hidden="true" />
+                  <Moon className="w-4 h-4 text-[#157A33] dark:text-[#5CE087]" aria-hidden="true" />
                 )}
               </button>
             </div>
@@ -1521,7 +1521,7 @@ export default function App() {
           {/* Pending Invite Banner if signed out */}
           {pendingInvite && !user && (
             <div className="rounded-[22px] ios-glass-tint p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-sm font-semibold text-[#0052B8] dark:text-[#78C0FF]">
+              <p className="text-sm font-semibold text-[#157A33] dark:text-[#5CE087]">
                 {lang === 'te'
                   ? 'కుటుంబ సభ్యుల లైవ్ కిరాణా జాబితాలో చేరడానికి Google తో సైన్ ఇన్ చేయండి.'
                   : 'Sign in with Google to open and sync the shared family grocery checklist.'}
@@ -1543,7 +1543,7 @@ export default function App() {
               className={`rounded-[20px] backdrop-blur-xl border p-3.5 flex items-start justify-between gap-3 text-xs sm:text-sm ${
                 sharedListNotice.type === 'error'
                   ? 'ios-badge-danger border backdrop-blur-md'
-                  : 'ios-glass-tint text-[#0052B8] dark:text-[#78C0FF]'
+                  : 'ios-glass-tint text-[#157A33] dark:text-[#5CE087]'
               }`}
             >
               <p className="font-medium leading-relaxed break-words">{sharedListNotice.message}</p>
@@ -1726,9 +1726,9 @@ export default function App() {
                       setSearchQuery('');
                     }
                   }}
-                  className={`min-h-[48px] w-full rounded-[22px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 text-xs sm:text-xs font-semibold transition-all duration-150 active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] ${
+                  className={`min-h-[48px] w-full rounded-[22px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 text-xs sm:text-xs font-semibold transition-all duration-150 active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087] ${
                     active
-                      ? 'bg-[#0072F5]/14 text-[#0052B8] shadow-[0_2px_10px_rgba(0,102,230,0.12),inset_0_1px_0_rgba(255,255,255,0.75)] dark:bg-[#1C8EFF]/26 dark:text-[#8CCBFF] dark:shadow-[0_2px_12px_rgba(28,142,255,0.20),inset_0_1px_0_rgba(255,255,255,0.22)]'
+                      ? 'bg-[#189942]/14 text-[#157A33] shadow-[0_2px_10px_rgba(22,136,59,0.12),inset_0_1px_0_rgba(255,255,255,0.75)] dark:bg-[#24B856]/26 dark:text-[#86EFAC] dark:shadow-[0_2px_12px_rgba(36,184,86,0.20),inset_0_1px_0_rgba(255,255,255,0.22)]'
                       : 'text-[#465066] dark:text-[#B4BDD0] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                   }`}
                 >
@@ -1736,7 +1736,7 @@ export default function App() {
                     <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
                     {id === 'list' && items.length > 0 && (
                       <span
-                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#007AFF] text-white dark:bg-[#0A84FF] text-[10px] font-bold inline-flex items-center justify-center tabular-nums shadow-sm"
+                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#16A34A] text-white dark:bg-[#28C75E] text-[10px] font-bold inline-flex items-center justify-center tabular-nums shadow-sm"
                         aria-hidden="true"
                       >
                         {items.length > 99 ? '99+' : items.length}

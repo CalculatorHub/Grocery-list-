@@ -21,7 +21,7 @@ export function BrandLogo({ size = 'sm', className = '' }: BrandLogoProps) {
 
   return (
     <span
-      className={`${SIZE_CLASSES[size]} relative inline-flex items-center justify-center shrink-0 overflow-hidden bg-gradient-to-br from-[#007AFF] via-[#0A84FF] to-[#5856D6] shadow-[0_6px_16px_rgba(0,122,255,0.28),inset_0_1px_0_rgba(255,255,255,0.45)] border border-white/35 dark:border-white/25 ${className}`}
+      className={`${SIZE_CLASSES[size]} relative inline-flex items-center justify-center shrink-0 overflow-hidden bg-gradient-to-br from-[#16A34A] via-[#28C75E] to-[#0D9488] shadow-[0_6px_16px_rgba(22,163,74,0.28),inset_0_1px_0_rgba(255,255,255,0.45)] border border-white/35 dark:border-white/25 ${className}`}
     >
       {!failed ? (
         <img

@@ -34,7 +34,7 @@ export function ShoppingModeView({
         <div className="max-w-3xl mx-auto flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h1 className="text-lg sm:text-xl font-bold text-[#0052B8] dark:text-[#78C0FF]">
+              <h1 className="text-lg sm:text-xl font-bold text-[#157A33] dark:text-[#5CE087]">
                 {lang === 'te' ? 'షాపింగ్ మోడ్' : 'Shopping Mode'}
               </h1>
               <p className="text-xs sm:text-sm text-[#465066] dark:text-[#B4BDD0] tabular-nums">
@@ -47,7 +47,7 @@ export function ShoppingModeView({
             <button
               type="button"
               onClick={onExit}
-              className="min-h-[44px] px-4 rounded-full ios-btn-glass text-sm font-bold text-[#0E1525] dark:text-[#F6F8FC] inline-flex items-center gap-2 hover:border-[#0066E6]/40 whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-4 rounded-full ios-btn-glass text-sm font-bold text-[#0E1525] dark:text-[#F6F8FC] inline-flex items-center gap-2 hover:border-[#16883B]/40 whitespace-nowrap shrink-0"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
               <span>{lang === 'te' ? 'బయటకు వెళ్ళు' : 'Exit'}</span>
@@ -63,7 +63,7 @@ export function ShoppingModeView({
                 />
               </div>
             </div>
-            <span className="font-mono text-sm font-bold tabular-nums text-[#0052B8] dark:text-[#78C0FF] shrink-0">
+            <span className="font-mono text-sm font-bold tabular-nums text-[#157A33] dark:text-[#5CE087] shrink-0">
               {progress}%
             </span>
             <button
@@ -111,7 +111,7 @@ export function ShoppingModeView({
               role="checkbox"
               aria-checked={item.purchased}
               onClick={() => onTogglePurchased(item.id)}
-              className={`w-full text-left rounded-[22px] border p-4 sm:p-5 flex items-center gap-3.5 sm:gap-4 transition-all active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0072F5] dark:focus-visible:ring-[#78C0FF] ${
+              className={`w-full text-left rounded-[22px] border p-4 sm:p-5 flex items-center gap-3.5 sm:gap-4 transition-all active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087] ${
                 item.purchased
                   ? 'bg-[#34C759]/14 dark:bg-[#30D158]/18 border-[#34C759]/35 dark:border-[#30D158]/40 backdrop-blur-lg'
                   : 'ios-glass'
@@ -145,7 +145,7 @@ export function ShoppingModeView({
               </div>
 
               <div className="text-right shrink-0">
-                <span className="inline-block font-mono text-base sm:text-lg font-bold text-[#0052B8] dark:text-[#78C0FF] tabular-nums">
+                <span className="inline-block font-mono text-base sm:text-lg font-bold text-[#157A33] dark:text-[#5CE087] tabular-nums">
                   {item.qty}
                 </span>
                 {item.price > 0 && (

@@ -769,7 +769,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
         <div className="flex-1 flex flex-col justify-center items-center p-4">
           <div className="w-full max-w-md rounded-[30px] ios-glass-strong overflow-hidden">
           {/* Header with Mana Grocery Logo */}
-          <div className="bg-gradient-to-br from-[#007AFF] via-[#0A84FF] to-[#5856D6] text-white px-6 py-5 flex items-center justify-between">
+          <div className="bg-gradient-to-br from-[#16A34A] via-[#28C75E] to-[#0D9488] text-white px-6 py-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <BrandLogo size="lg" />
               <div>
@@ -893,7 +893,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     Admin Email
                   </span>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-[#157A33] dark:text-[#5CE087] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="email"
                       name="mg_admin_email"
@@ -917,7 +917,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     Admin Password
                   </span>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#157A33] dark:text-[#5CE087] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type={showAdminPw ? 'text' : 'password'}
                       name="mg_admin_secret"
@@ -941,7 +941,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                       type="button"
                       aria-label={showAdminPw ? 'Hide password' : 'Show password'}
                       onClick={() => setShowAdminPw((v) => !v)}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#465066] dark:text-[#B4BDD0] hover:text-[#0052B8]"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-[#465066] dark:text-[#B4BDD0] hover:text-[#157A33]"
                     >
                       {showAdminPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -970,7 +970,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                       setForgotEmailInput(adminEmailInput);
                       setAdminGateStep('forgot');
                     }}
-                    className="text-xs font-semibold text-[#0052B8] dark:text-[#78C0FF] hover:underline"
+                    className="text-xs font-semibold text-[#157A33] dark:text-[#5CE087] hover:underline"
                   >
                     Forgot Password?
                   </button>
@@ -1029,14 +1029,14 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                         aria-hidden="true"
                         className={`w-11 h-12 rounded-[14px] border-2 flex items-center justify-center transition-all ${
                           filled
-                            ? 'border-[#007AFF] bg-[#007AFF]/12 dark:bg-[#0A84FF]/20 dark:border-[#0A84FF]'
+                            ? 'border-[#16A34A] bg-[#16A34A]/12 dark:bg-[#28C75E]/20 dark:border-[#28C75E]'
                             : active
-                            ? 'border-[#007AFF]/70 bg-white/80 dark:bg-white/10'
+                            ? 'border-[#16A34A]/70 bg-white/80 dark:bg-white/10'
                             : 'border-black/10 dark:border-white/15 ios-glass-input'
                         }`}
                       >
                         {filled ? (
-                          <span className="w-3 h-3 rounded-full bg-[#007AFF] dark:bg-[#5CB0FF]" />
+                          <span className="w-3 h-3 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]" />
                         ) : (
                           <span className="w-2 h-0.5 rounded-full bg-black/20 dark:bg-white/25" />
                         )}
@@ -1105,7 +1105,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                       setPinChallengeToken('');
                       setAdminGateStep('login');
                     }}
-                    className="font-semibold text-[#465066] dark:text-[#B4BDD0] hover:text-[#0052B8]"
+                    className="font-semibold text-[#465066] dark:text-[#B4BDD0] hover:text-[#157A33]"
                   >
                     ← Back to Admin Login
                   </button>
@@ -1113,7 +1113,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     type="button"
                     disabled={authBusy}
                     onClick={() => void handlePinRecovery()}
-                    className="font-semibold text-[#0052B8] dark:text-[#78C0FF] hover:underline"
+                    className="font-semibold text-[#157A33] dark:text-[#5CE087] hover:underline"
                   >
                     Backup PIN Recovery
                   </button>
@@ -1155,7 +1155,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     setAuthNotice(null);
                     setAdminGateStep('login');
                   }}
-                  className="text-xs font-semibold text-[#465066] dark:text-[#B4BDD0] hover:text-[#0052B8] text-center"
+                  className="text-xs font-semibold text-[#465066] dark:text-[#B4BDD0] hover:text-[#157A33] text-center"
                 >
                   ← Back to Admin Login
                 </button>
@@ -1279,7 +1279,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                 }}
                 className={`min-h-[42px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-2.5 whitespace-nowrap transition-all ${
                   active
-                    ? 'bg-[#0072F5]/14 dark:bg-[#1C8EFF]/24 text-[#0052B8] dark:text-[#8CCBFF] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                    ? 'bg-[#189942]/14 dark:bg-[#24B856]/24 text-[#157A33] dark:text-[#86EFAC] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
                     : 'text-[#465066] dark:text-[#B4BDD0] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                 }`}
               >
@@ -1384,7 +1384,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
             <div className="rounded-2xl ios-glass p-5 flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold inline-flex items-center gap-2">
-                  <Rocket className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF]" />
+                  <Rocket className="w-4 h-4 text-[#157A33] dark:text-[#5CE087]" />
                   <span>Release & Deployment Versioning</span>
                 </h3>
                 <SecurityBadge
@@ -1395,7 +1395,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div className="rounded-xl bg-white/55 dark:bg-white/[0.05] border border-black/[0.06] dark:border-white/[0.10] p-3">
                   <span className="block text-[#465066] dark:text-[#B4BDD0]">Web App Version</span>
-                  <strong className="font-mono text-sm text-[#0052B8] dark:text-[#78C0FF]">
+                  <strong className="font-mono text-sm text-[#157A33] dark:text-[#5CE087]">
                     v{ov.currentApplicationVersion}
                   </strong>
                 </div>
@@ -1434,7 +1434,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     {Object.entries(dashboard.tracker.versionDistribution).map(([ver, count]) => (
                       <div key={ver} className="flex items-center justify-between">
                         <span className="font-mono font-semibold">v{ver}</span>
-                        <span className="px-2 py-0.5 rounded-md bg-[#0072F5]/12 dark:bg-[#1C8EFF]/20 text-[#0052B8] dark:text-[#78C0FF] font-bold">
+                        <span className="px-2 py-0.5 rounded-md bg-[#189942]/12 dark:bg-[#24B856]/20 text-[#157A33] dark:text-[#5CE087] font-bold">
                           {count} device(s)
                         </span>
                       </div>
@@ -1468,7 +1468,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     {Object.entries(installChannelCounts).map(([channel, count]) => (
                       <div key={channel} className="flex items-center justify-between">
                         <span className="font-semibold">{channel}</span>
-                        <span className="px-2 py-0.5 rounded-md bg-[#0072F5]/12 dark:bg-[#1C8EFF]/20 text-[#0052B8] dark:text-[#78C0FF] font-mono font-bold">
+                        <span className="px-2 py-0.5 rounded-md bg-[#189942]/12 dark:bg-[#24B856]/20 text-[#157A33] dark:text-[#5CE087] font-mono font-bold">
                           {count}
                         </span>
                       </div>
@@ -1481,7 +1481,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
             {/* Application Installations & Tracked Check-Ins */}
             <div className="rounded-2xl ios-glass p-5 overflow-x-auto">
               <h3 className="text-sm font-bold mb-3 inline-flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF]" />
+                <Smartphone className="w-4 h-4 text-[#157A33] dark:text-[#5CE087]" />
                 <span>Application Tracker — Tracked Devices ({dashboard.tracker.trackedDevices.length})</span>
               </h3>
               <table className="w-full text-left text-xs border-collapse">
@@ -1613,7 +1613,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                         }}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors ${
                           versionFilter === ver
-                            ? 'border-[#005EC4] bg-[#0072F5]/12 dark:bg-[#1C8EFF]/20 text-[#0052B8] dark:text-[#78C0FF] font-bold'
+                            ? 'border-[#157A33] bg-[#189942]/12 dark:bg-[#24B856]/20 text-[#157A33] dark:text-[#5CE087] font-bold'
                             : 'border-black/[0.07] dark:border-white/[0.12] hover:bg-[#F5F6FA] dark:hover:bg-[#191E29]'
                         }`}
                       >
@@ -1804,7 +1804,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     {/* Structured Registration, Session, Device & Version Metadata */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
                       <div className="rounded-xl border border-black/[0.07] dark:border-white/[0.12] p-4">
-                        <h4 className="font-bold text-sm text-[#007AFF] dark:text-[#78C0FF] mb-3">
+                        <h4 className="font-bold text-sm text-[#16A34A] dark:text-[#5CE087] mb-3">
                           Registration & Session Identity
                         </h4>
                         <dl className="divide-y divide-[#EDF0F5] dark:divide-[#212736]">
@@ -1844,7 +1844,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
 
                       <div className="rounded-xl border border-black/[0.07] dark:border-white/[0.12] p-4 flex flex-col justify-between gap-4">
                         <div>
-                          <h4 className="font-bold text-sm text-[#007AFF] dark:text-[#78C0FF] mb-3">
+                          <h4 className="font-bold text-sm text-[#16A34A] dark:text-[#5CE087] mb-3">
                             App Version, Device & Security Metrics
                           </h4>
                           <dl className="divide-y divide-[#EDF0F5] dark:divide-[#212736]">
@@ -1916,7 +1916,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                         className="rounded-xl border border-black/[0.07] dark:border-white/[0.12] p-4 flex flex-col gap-3"
                       >
                         <h4 className="text-sm font-bold inline-flex items-center gap-1.5">
-                          <Edit3 className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF]" />
+                          <Edit3 className="w-4 h-4 text-[#157A33] dark:text-[#5CE087]" />
                           <span>Edit User Details</span>
                         </h4>
                         <input
@@ -2061,7 +2061,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       <div className="rounded-xl border border-black/[0.07] dark:border-white/[0.12] p-4">
                         <h4 className="text-sm font-bold mb-3 inline-flex items-center gap-2">
-                          <History className="w-4 h-4 text-[#0052B8] dark:text-[#78C0FF]" />
+                          <History className="w-4 h-4 text-[#157A33] dark:text-[#5CE087]" />
                           <span>App Version History</span>
                         </h4>
                         {selectedUser.versionHistory.length === 0 ? (
@@ -2074,7 +2074,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                                 className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF1F6] dark:border-[#1E2433] pb-2"
                               >
                                 <div>
-                                  <span className="font-mono font-bold text-[#007AFF] dark:text-[#78C0FF]">
+                                  <span className="font-mono font-bold text-[#16A34A] dark:text-[#5CE087]">
                                     v{vh.version}
                                   </span>
                                   <span className="ml-2 text-[#4A5262] dark:text-[#B5BCC9]">
@@ -2326,7 +2326,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                                   setUpdateFilter('all');
                                   setUsersPage(1);
                                 }}
-                                className="mt-2 px-3 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.12] text-xs font-semibold text-[#0052B8] dark:text-[#78C0FF]"
+                                className="mt-2 px-3 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.12] text-xs font-semibold text-[#157A33] dark:text-[#5CE087]"
                               >
                                 Reset Filters
                               </button>
@@ -2379,7 +2379,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                               <button
                                 type="button"
                                 onClick={() => setSelectedUserId(u.id)}
-                                className="min-h-[32px] px-3 rounded-lg bg-[#0072F5]/12 dark:bg-[#1C8EFF]/20 text-[#0052B8] dark:text-[#78C0FF] font-semibold"
+                                className="min-h-[32px] px-3 rounded-lg bg-[#189942]/12 dark:bg-[#24B856]/20 text-[#157A33] dark:text-[#5CE087] font-semibold"
                               >
                                 View Profile
                               </button>
@@ -2645,7 +2645,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                     onChange={(e) =>
                       setReleaseForm((p) => ({ ...p, publishNotification: e.target.checked }))
                     }
-                    className="w-4 h-4 accent-[#007AFF]"
+                    className="w-4 h-4 accent-[#16A34A]"
                   />
                   <span>Broadcast Update Notification</span>
                 </label>
@@ -2694,7 +2694,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                 <tbody>
                   {usersNotUpdated.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-5 text-center text-[#0052B8] dark:text-[#78C0FF] font-semibold">
+                      <td colSpan={5} className="py-5 text-center text-[#157A33] dark:text-[#5CE087] font-semibold">
                         All registered users are running the latest version!
                       </td>
                     </tr>
@@ -2708,7 +2708,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                               setSection('users');
                               setSelectedUserId(u.id);
                             }}
-                            className="font-semibold text-[#0052B8] dark:text-[#78C0FF] hover:underline text-left"
+                            className="font-semibold text-[#157A33] dark:text-[#5CE087] hover:underline text-left"
                           >
                             {u.name} ({u.email})
                           </button>
@@ -2947,7 +2947,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
               <div className="rounded-2xl ios-glass p-4 space-y-1">
                 <span className="text-[#465066] dark:text-[#B4BDD0]">Authorized Administrator</span>
                 <p className="text-sm font-bold">{authStatus.adminProfile?.name}</p>
-                <p className="font-mono text-[#0052B8] dark:text-[#78C0FF]">
+                <p className="font-mono text-[#157A33] dark:text-[#5CE087]">
                   {authStatus.adminProfile?.email}
                 </p>
               </div>
@@ -3021,7 +3021,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                             <button
                               type="button"
                               onClick={() => setSecretInputId(sec.id)}
-                              className="px-2.5 py-1 rounded-lg border border-[#0072F5]/30 dark:border-[#78C0FF]/35 text-[#0052B8] dark:text-[#78C0FF] font-semibold"
+                              className="px-2.5 py-1 rounded-lg border border-[#189942]/30 dark:border-[#5CE087]/35 text-[#157A33] dark:text-[#5CE087] font-semibold"
                             >
                               Rotate Key
                             </button>
@@ -3121,7 +3121,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                   className="rounded-xl border border-black/[0.07] dark:border-white/[0.12] p-3 flex items-start justify-between gap-3 text-xs"
                 >
                   <div>
-                    <span className="font-mono uppercase text-xs px-2 py-0.5 rounded bg-[#EAF4FF] text-[#0052B8] dark:text-[#78C0FF] font-bold">
+                    <span className="font-mono uppercase text-xs px-2 py-0.5 rounded bg-[#E8F8EE] text-[#157A33] dark:text-[#5CE087] font-bold">
                       {ev.type.replace(/_/g, ' ')}
                     </span>
                     <p className="font-bold mt-1">{ev.title}</p>
@@ -3280,7 +3280,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                   onChange={(e) =>
                     setSettingsForm((p) => ({ ...p, enforceHttpsInProd: e.target.checked }))
                   }
-                  className="w-4 h-4 accent-[#007AFF]"
+                  className="w-4 h-4 accent-[#16A34A]"
                 />
                 <span>Enforce HTTPS & HSTS Security Headers in Production</span>
               </label>
@@ -3292,7 +3292,7 @@ export function AdminDashboardView({ onExitAdmin }: AdminDashboardViewProps = {}
                   onChange={(e) =>
                     setSettingsForm((p) => ({ ...p, enableUsageTelemetry: e.target.checked }))
                   }
-                  className="w-4 h-4 accent-[#007AFF]"
+                  className="w-4 h-4 accent-[#16A34A]"
                 />
                 <span>Collect Anonymous App Version & Device Compatibility Telemetry</span>
               </label>

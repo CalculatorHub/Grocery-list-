@@ -33,7 +33,7 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="min-h-screen flex items-center justify-center ios-ambient-bg p-6 text-[#111827] dark:text-[#F5F5F7]">
           <div className="max-w-md w-full rounded-[28px] ios-glass-strong p-6 text-center flex flex-col gap-4">
-            <h2 className="text-lg font-bold tracking-tight text-[#005EC4] dark:text-[#5CB0FF]">
+            <h2 className="text-lg font-bold tracking-tight text-[#157A33] dark:text-[#4ADE80]">
               Something went wrong · ఏదో లోపం జరిగింది
             </h2>
             <p className="text-sm text-[#5A6070] dark:text-[#A1A7B5]">
