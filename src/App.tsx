@@ -592,7 +592,7 @@ export default function App() {
     setActiveSharedList(null);
     setLiveItems([]);
     setSharedMembers([]);
-    if (auth.currentUser) {
+    if (auth?.currentUser) {
       await signOut(auth).catch(() => {});
     }
 
@@ -614,6 +614,10 @@ export default function App() {
 
   // Auth listener
   useEffect(() => {
+    if (!auth) {
+      setAuthReady(true);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
@@ -1221,6 +1225,14 @@ export default function App() {
 
   // Firebase Auth & Sync Handlers
   const handleSignInGoogle = async () => {
+    if (!auth || !googleProvider) {
+      showToast(
+        lang === 'te'
+          ? 'Firebase సెటప్ చేయబడలేదు (VITE_FIREBASE_API_KEY అవసరం).'
+          : 'Google Sign-In is not configured (VITE_FIREBASE_API_KEY missing).'
+      );
+      return;
+    }
     setIsBusySync(true);
     try {
       await signInWithPopup(auth, googleProvider);
@@ -1234,7 +1246,9 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    if (auth) {
+      await signOut(auth);
+    }
     showToast(lang === 'te' ? 'సైన్ అవుట్ అయ్యారు' : 'Signed out');
   };
 
