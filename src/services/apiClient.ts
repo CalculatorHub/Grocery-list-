@@ -194,9 +194,9 @@ export async function registerUser(body: {
   password: string;
   confirmPassword: string;
   loginMethod?: string;
-}): Promise<{ token: string; user: UserAccountProfile }> {
+}): Promise<{ token?: string; user: UserAccountProfile }> {
   const device = detectClientDeviceDetails();
-  const res = await apiFetch<{ token: string; user: UserAccountProfile }>('/api/auth/register', {
+  const res = await apiFetch<{ token?: string; user: UserAccountProfile }>('/api/auth/register', {
     method: 'POST',
     body: JSON.stringify({
       ...body,
@@ -205,7 +205,10 @@ export async function registerUser(body: {
       ...device,
     }),
   });
-  setInMemoryAuthToken(res.token);
+  setInMemoryAuthToken(res.token ?? null);
+  if (!res.token) {
+    markUserCookieSessionActive(true);
+  }
   return res;
 }
 
@@ -214,9 +217,9 @@ export async function loginUser(body: {
   password: string;
   rememberMe: boolean;
   loginMethod?: string;
-}): Promise<{ token: string; user: UserAccountProfile }> {
+}): Promise<{ token?: string; user: UserAccountProfile }> {
   const device = detectClientDeviceDetails();
-  const res = await apiFetch<{ token: string; user: UserAccountProfile }>('/api/auth/login', {
+  const res = await apiFetch<{ token?: string; user: UserAccountProfile }>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({
       ...body,
@@ -225,7 +228,10 @@ export async function loginUser(body: {
       ...device,
     }),
   });
-  setInMemoryAuthToken(res.token);
+  setInMemoryAuthToken(res.token ?? null);
+  if (!res.token) {
+    markUserCookieSessionActive(true);
+  }
   return res;
 }
 
@@ -659,19 +665,19 @@ export async function adminVerifyPin(body: {
   challengeToken: string;
 }): Promise<{
   ok: boolean;
-  token: string;
+  token?: string;
   adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean };
 }> {
   const device = detectClientDeviceDetails();
   const res = await apiFetch<{
     ok: boolean;
-    token: string;
+    token?: string;
     adminProfile: { id: string; name: string; email: string; mfaEnabled: boolean };
   }>('/api/admin/auth/verify-pin', {
     method: 'POST',
     body: JSON.stringify({ ...body, ...device }),
   });
-  setInMemoryAdminToken(res.token);
+  setInMemoryAdminToken(res.token ?? null);
   return res;
 }
 

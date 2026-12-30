@@ -17,7 +17,7 @@ on:
           - major
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: auto-version-${{ github.ref }}
@@ -26,6 +26,8 @@ concurrency:
 jobs:
   bump-and-tag:
     name: Increment Version & Tag Release
+    permissions:
+      contents: write
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.actor != 'github-actions[bot]' &&
@@ -35,22 +37,34 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
-      - name: Install dependencies
+      - name: Install dependencies (lockfile enforced)
         run: |
           if [ -f package-lock.json ]; then
             npm ci --ignore-scripts
+          elif [ -f bun.lock ] || [ -f bun.lockb ]; then
+            npm install -g bun
+            bun install --frozen-lockfile --ignore-scripts
           else
-            npm install --no-package-lock --no-audit --no-fund --ignore-scripts
+            echo "::error::No lockfile (package-lock.json or bun.lock) found. Commit a lockfile for reproducible builds."
+            exit 1
+          fi
+
+      - name: Run dependency security audit
+        run: |
+          if [ -f package-lock.json ]; then
+            npm audit --audit-level=high
+          elif command -v bun >/dev/null 2>&1; then
+            bun audit --audit-level=high
           fi
 
       - name: Verify TypeScript types

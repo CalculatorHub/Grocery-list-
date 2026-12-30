@@ -5,6 +5,12 @@ import bcrypt from 'bcryptjs';
 import { isKvConfigured, kvCheckRateLimit } from './kv.ts';
 
 const FALLBACK_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+let warnedShortSessionSecret = false;
+let warnedMissingVaultKey = false;
+
+export function isProductionRuntime(): boolean {
+  return process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+}
 
 export function isSessionSecretFromEnv(): boolean {
   const configured = process.env.SESSION_SECRET?.trim();
@@ -51,25 +57,18 @@ export function getConfiguredAdminMfaKey(): string {
 export function getSessionSecret(): string {
   const configured = process.env.SESSION_SECRET?.trim();
   if (configured && configured.length >= 16) {
+    if (configured.length < 32 && !warnedShortSessionSecret) {
+      warnedShortSessionSecret = true;
+      console.warn(
+        '[security] SESSION_SECRET is shorter than 32 characters; use at least 32 random bytes in production.'
+      );
+    }
     return configured;
   }
-  // Derive a deterministic key across serverless instances from configured server-only env secrets
-  const envEmail = getAdminEmail();
-  const envPw = getConfiguredAdminPassword() || getConfiguredAdminPasswordHash();
-  const envPin = getConfiguredAdminPin() || getConfiguredAdminPinHash();
-  if (envEmail && envPw && envPin) {
-    return crypto
-      .createHmac('sha256', 'mana-grocery-serverless-session-key-v1')
-      .update(
-        [
-          envEmail,
-          envPw,
-          envPin,
-          process.env.VERCEL_PROJECT_ID || '',
-          process.env.VERCEL_ORG_ID || '',
-        ].join('|')
-      )
-      .digest('hex');
+  if (isProductionRuntime()) {
+    throw new Error(
+      'SESSION_SECRET environment variable must be set (>= 16 chars, recommended >= 32 chars) in production.'
+    );
   }
   return FALLBACK_SESSION_SECRET;
 }
@@ -114,6 +113,19 @@ export function verifyPasswordBcrypt(plain: string, hash: string): boolean {
   if (!plain || !hash) return false;
   try {
     return bcrypt.compareSync(plain, hash);
+  } catch {
+    return false;
+  }
+}
+
+export async function hashPasswordBcryptAsync(plain: string): Promise<string> {
+  return bcrypt.hash(plain, 12);
+}
+
+export async function verifyPasswordBcryptAsync(plain: string, hash: string): Promise<boolean> {
+  if (!plain || !hash) return false;
+  try {
+    return await bcrypt.compare(plain, hash);
   } catch {
     return false;
   }
@@ -318,14 +330,44 @@ export function maskIpAddress(ip: string): string {
   return clean;
 }
 
+export function maskEmailForLog(email: string | undefined | null): string {
+  const clean = sanitizeText(email, 160).toLowerCase();
+  const atIdx = clean.indexOf('@');
+  if (atIdx <= 0) return 'unknown';
+  const local = clean.slice(0, atIdx);
+  const domain = clean.slice(atIdx + 1);
+  if (!domain) return 'unknown';
+  const prefix = local.length <= 2 ? local[0] : local.slice(0, 2);
+  return `${prefix}***@${domain}`;
+}
+
+export function getActiveVaultKeyVersion(): string {
+  const custom = process.env.VAULT_MASTER_KEY?.trim();
+  return custom && custom.length >= 16 ? 'v2-master' : 'v2-derived';
+}
+
 function deriveVaultKey(): Buffer {
-  return crypto.createHash('sha256').update(getSessionSecret()).digest();
+  const master = process.env.VAULT_MASTER_KEY?.trim();
+  if (master && master.length >= 16) {
+    return crypto.createHash('sha256').update(`mana-grocery-vault-master-v2|${master}`).digest();
+  }
+  if (!warnedMissingVaultKey) {
+    warnedMissingVaultKey = true;
+    console.warn(
+      '[security] VAULT_MASTER_KEY is unset; deriving domain-separated vault key from SESSION_SECRET.'
+    );
+  }
+  return crypto
+    .createHmac('sha256', getSessionSecret())
+    .update('mana-grocery-vault-encryption-key-v2')
+    .digest();
 }
 
 export function encryptVaultSecret(plain: string): {
   cipher: string;
   iv: string;
   authTag: string;
+  keyVersion: string;
 } {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', deriveVaultKey(), iv);
@@ -335,14 +377,41 @@ export function encryptVaultSecret(plain: string): {
     cipher: encrypted.toString('base64'),
     iv: iv.toString('base64'),
     authTag: authTag.toString('base64'),
+    keyVersion: getActiveVaultKeyVersion(),
   };
 }
 
 // Sliding-window rate limiter (in-memory fallback + distributed KV when configured)
 const rateBuckets = new Map<string, number[]>();
+const MAX_RATE_BUCKET_KEYS = 10000;
+const RATE_BUCKET_SWEEP_THRESHOLD = 2000;
+
+function pruneRateBuckets(now: number, windowMs: number): void {
+  const maxAge = Math.max(windowMs, 15 * 60 * 1000);
+  for (const [k, timestamps] of rateBuckets.entries()) {
+    const active = timestamps.filter((ts) => now - ts < maxAge);
+    if (active.length === 0) {
+      rateBuckets.delete(k);
+    } else if (active.length !== timestamps.length) {
+      rateBuckets.set(k, active);
+    }
+  }
+  if (rateBuckets.size > MAX_RATE_BUCKET_KEYS) {
+    const overflow = rateBuckets.size - MAX_RATE_BUCKET_KEYS;
+    let removed = 0;
+    for (const k of rateBuckets.keys()) {
+      rateBuckets.delete(k);
+      removed += 1;
+      if (removed >= overflow) break;
+    }
+  }
+}
 
 export function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
+  if (rateBuckets.size > RATE_BUCKET_SWEEP_THRESHOLD) {
+    pruneRateBuckets(now, windowMs);
+  }
   const existing = rateBuckets.get(key) || [];
   const active = existing.filter((ts) => now - ts < windowMs);
   if (active.length >= maxRequests) {
