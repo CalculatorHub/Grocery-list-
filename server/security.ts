@@ -66,9 +66,22 @@ export function getSessionSecret(): string {
     return configured;
   }
   if (isProductionRuntime()) {
-    throw new Error(
-      'SESSION_SECRET environment variable must be set (>= 16 chars, recommended >= 32 chars) in production.'
-    );
+    if (!warnedShortSessionSecret) {
+      warnedShortSessionSecret = true;
+      console.warn(
+        '[security] SESSION_SECRET is not set (>= 16 chars). Using a derived fallback secret; set SESSION_SECRET (>= 32 random chars) in your production environment variables.'
+      );
+    }
+    const envEmail = getAdminEmail();
+    const envPw = getConfiguredAdminPassword() || getConfiguredAdminPasswordHash();
+    const envPin = getConfiguredAdminPin() || getConfiguredAdminPinHash();
+    const vercelSeed = `${process.env.VERCEL_PROJECT_ID || ''}|${process.env.VERCEL_ORG_ID || ''}|${process.env.VERCEL_URL || ''}`;
+    if (envEmail || envPw || envPin || vercelSeed !== '||') {
+      return crypto
+        .createHmac('sha256', 'mana-grocery-serverless-session-key-v1')
+        .update([envEmail, envPw, envPin, vercelSeed].join('|'))
+        .digest('hex');
+    }
   }
   return FALLBACK_SESSION_SECRET;
 }
