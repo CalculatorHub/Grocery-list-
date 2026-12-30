@@ -1,15 +1,15 @@
 {
-  "version": "2.1.11",
-  "latestVersion": "2.1.11",
-  "previousVersion": "2.1.10",
+  "version": "2.1.12",
+  "latestVersion": "2.1.12",
+  "previousVersion": "2.1.11",
   "minimumSupportedVersion": "2.0.0",
   "androidApkVersion": "2.0.1",
-  "buildNumber": 12,
-  "commit": "a5e1ad5",
-  "releaseDate": "2026-12-30T11:36:16.992Z",
+  "buildNumber": 13,
+  "commit": "70d3fb0",
+  "releaseDate": "2026-12-30T11:42:43.664Z",
   "deploymentStatus": "deployed",
   "releaseNotes": "Two-step Admin login with 6-digit Authentication PIN, automatic version management, simplified User Profile, and live PWA & WebView updates.",
   "releaseNotesTe": "రెండు-దశల అడ్మిన్ లాగిన్ (6-అంకెల PIN), ఆటోమేటిక్ వెర్షన్ మేనేజ్‌మెంట్ మరియు లైవ్ అప్‌డేట్ సపోర్ట్.",
   "apkDownloadUrl": "",
-  "updateMessage": "Mana Grocery v2.1.11 is now available."
+  "updateMessage": "Mana Grocery v2.1.12 is now available."
 }
