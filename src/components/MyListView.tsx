@@ -217,7 +217,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
             }
             value={item.qty}
             onChange={(e) => onUpdateQty(item.id, e.target.value)}
-            className="h-9 max-w-[96px] bg-transparent font-mono text-xs font-semibold text-center text-[#0E1525] dark:text-[#F6F8FC] px-1 focus:outline-none"
+            className="h-9 leading-none py-0 max-w-[96px] bg-transparent font-mono text-xs font-semibold text-center text-[#0E1525] dark:text-[#F6F8FC] px-1 focus:outline-none"
           >
             {unitList.map((u) => (
               <option key={u} value={u} className="bg-white dark:bg-[#1C1C1E]">

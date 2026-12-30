@@ -1750,7 +1750,7 @@ export default function App() {
                     <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
                     {id === 'list' && items.length > 0 && (
                       <span
-                        className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#16A34A] text-white dark:bg-[#28C75E] text-[10px] font-bold inline-flex items-center justify-center tabular-nums shadow-sm"
+                        className="pointer-events-none absolute -top-2 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-[#16A34A] text-white dark:bg-[#28C75E] text-[10px] font-bold inline-flex items-center justify-center tabular-nums shadow-sm"
                         aria-hidden="true"
                       >
                         {items.length > 99 ? '99+' : items.length}

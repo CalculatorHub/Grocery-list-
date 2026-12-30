@@ -176,7 +176,9 @@ export function UpdateSystemModal({
               v{versionInfo.installedVersion}
             </span>
             <span className="px-2.5 py-1 rounded-full bg-[#FF9500] text-white font-bold">
-              v{versionInfo.latestVersion}
+              {versionInfo.latestVersion === versionInfo.installedVersion
+                ? (lang === 'te' ? 'కొత్త బిల్డ్ సిద్ధం' : 'Refresh ready')
+                : `v${versionInfo.latestVersion}`}
             </span>
           </div>
         </div>

@@ -2675,7 +2675,7 @@ export function createApiApp(): express.Express {
     return lockedNow;
   };
 
-  app.get('/api/admin/auth/diagnostics', (_req, res) => {
+  app.get('/api/admin/auth/diagnostics', requireAdmin, (_req, res) => {
     res.json({
       ok: true,
       ...getAdminEnvDiagnostics(),
@@ -2705,7 +2705,7 @@ export function createApiApp(): express.Express {
       adminProfile,
       pinRequired: true,
       smtpConfigured,
-      diagnostics: getAdminEnvDiagnostics(),
+      ...(authenticated ? { diagnostics: getAdminEnvDiagnostics() } : {}),
     });
   });
 
@@ -2777,9 +2777,7 @@ export function createApiApp(): express.Express {
       });
       saveDb(db);
       res.status(503).json({
-        error: 'Administrator authentication is not configured on this server. Configure ADMIN_EMAIL, ADMIN_PASSWORD, and ADMIN_PIN in server environment secrets.',
-        missing,
-        diagnostics: getAdminEnvDiagnostics(),
+        error: 'Administrator authentication is not configured on this server.',
       });
       return;
     }
