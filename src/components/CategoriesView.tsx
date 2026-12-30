@@ -142,7 +142,7 @@ const CatalogProductRow = memo(function CatalogProductRow({
           aria-label={lang === 'te' ? `${item.te} పరిమాణం` : `Quantity for ${item.en}`}
           value={currentQty}
           onChange={(e) => onQtyChange(itemKey, e.target.value)}
-          className="min-h-[44px] flex-1 sm:flex-initial sm:max-w-[110px] rounded-[14px] ios-glass-input font-mono text-xs font-medium px-2.5 text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
+          className="min-h-[44px] flex-1 sm:flex-initial sm:max-w-[116px] rounded-[14px] ios-glass-input font-mono text-xs font-medium px-2.5 py-2.5 text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087] cursor-pointer"
         >
           {options.map((opt) => (
             <option key={opt} value={opt} className="bg-white dark:bg-[#1C1C1E]">

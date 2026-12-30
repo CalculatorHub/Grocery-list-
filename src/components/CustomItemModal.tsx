@@ -41,7 +41,8 @@ function formatQty(amount: string, unit: MeasurementUnit): string {
   const num = Number(amount);
   if (unit === 'pieces' && num === 1) return '1 piece';
   if (unit === 'packets' && num === 1) return '1 packet';
-  return `${amount} ${unit}`;
+  const normalizedUnit = unit === 'g' ? 'gm' : unit;
+  return `${amount} ${normalizedUnit}`;
 }
 
 interface CustomItemModalProps {
@@ -271,7 +272,7 @@ export function CustomItemModal({
                 aria-label={lang === 'te' ? 'కొలత యూనిట్' : 'Measurement unit'}
                 value={unit}
                 onChange={(e) => setUnit(e.target.value as MeasurementUnit)}
-                className="col-span-3 min-h-[44px] rounded-[14px] ios-glass-input px-3 text-sm font-semibold text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
+                className="col-span-3 min-h-[44px] py-2 rounded-[14px] ios-glass-input px-3 text-sm font-semibold text-[#0E1525] dark:text-[#F6F8FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#189942] dark:focus-visible:ring-[#5CE087]"
               >
                 {UNITS.map((u) => (
                   <option key={u.id} value={u.id} className="bg-white dark:bg-[#1C1C1E]">

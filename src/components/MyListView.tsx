@@ -217,7 +217,7 @@ const GroceryItemRow = memo(function GroceryItemRow({
             }
             value={item.qty}
             onChange={(e) => onUpdateQty(item.id, e.target.value)}
-            className="h-9 leading-none py-0 max-w-[96px] bg-transparent font-mono text-xs font-semibold text-center text-[#0E1525] dark:text-[#F6F8FC] px-1 focus:outline-none"
+            className="h-9 max-w-[104px] bg-transparent font-mono text-xs font-semibold text-center text-[#0E1525] dark:text-[#F6F8FC] px-1.5 py-2 focus:outline-none cursor-pointer"
           >
             {unitList.map((u) => (
               <option key={u} value={u} className="bg-white dark:bg-[#1C1C1E]">
@@ -384,7 +384,7 @@ export function MyListView({
   const ringOffset = ringCircumference - (ringValue / 100) * ringCircumference;
 
   return (
-    <div className="flex flex-col gap-5 pb-16">
+    <div className="flex flex-col gap-5 pb-28">
       {/* Shared List Recovery / Revoked / Expired Notice */}
       {sharedListNotice && (
         <div
