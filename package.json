@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "sync": "powershell -ExecutionPolicy Bypass -File scripts/sync-from-github.ps1"
+    "sync": "node scripts/sync-repo.mjs"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

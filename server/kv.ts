@@ -3,22 +3,72 @@ export interface KvConfig {
   token: string;
 }
 
+let warnedInvalidKvUrl = false;
+
+function validatePublicKvHttpsUrl(rawUrl: string): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!host || !host.includes('.')) return null;
+    const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (ipv4Match) {
+      const a = Number(ipv4Match[1]);
+      const b = Number(ipv4Match[2]);
+      if (
+        a === 0 ||
+        a === 10 ||
+        a === 127 ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168)
+      ) {
+        return null;
+      }
+    }
+    if (
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host === '::1' ||
+      host.startsWith('fe80:') ||
+      host.startsWith('fc') ||
+      host.startsWith('fd')
+    ) {
+      return null;
+    }
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}
+
 export function getKvConfig(): KvConfig | null {
-  const url = (
+  const rawUrl = (
     process.env.KV_REST_API_URL ||
     process.env.UPSTASH_REDIS_REST_URL ||
     ''
-  )
-    .trim()
-    .replace(/\/+$/, '');
+  ).trim();
   const token = (
     process.env.KV_REST_API_TOKEN ||
     process.env.UPSTASH_REDIS_REST_TOKEN ||
     ''
   ).trim();
 
-  if (!url || !token) return null;
-  return { url, token };
+  if (!rawUrl || !token) return null;
+
+  const validatedUrl = validatePublicKvHttpsUrl(rawUrl);
+  if (!validatedUrl) {
+    if (!warnedInvalidKvUrl) {
+      warnedInvalidKvUrl = true;
+      console.warn(
+        '[KV] Ignoring invalid KV_REST_API_URL / UPSTASH_REDIS_REST_URL (must be a public https:// URL). Falling back to local storage.'
+      );
+    }
+    return null;
+  }
+
+  return { url: validatedUrl, token };
 }
 
 export function isKvConfigured(): boolean {
