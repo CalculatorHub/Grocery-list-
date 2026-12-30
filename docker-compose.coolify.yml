@@ -1,0 +1,33 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      SESSION_SECRET: "${SESSION_SECRET}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD}"
+      ADMIN_PIN: "${ADMIN_PIN}"
+      POCKETBASE_URL: "${POCKETBASE_URL:-http://pocketbase:8090}"
+      POCKETBASE_ADMIN_TOKEN: "${POCKETBASE_ADMIN_TOKEN:-}"
+      VITE_AUTH_PROVIDER: "${VITE_AUTH_PROVIDER:-better-auth}"
+      VITE_BETTER_AUTH_URL: "${VITE_BETTER_AUTH_URL:-}"
+      VITE_UMAMI_SCRIPT_URL: "${VITE_UMAMI_SCRIPT_URL:-}"
+      VITE_UMAMI_WEBSITE_ID: "${VITE_UMAMI_WEBSITE_ID:-}"
+      VITE_GLITCHTIP_DSN: "${VITE_GLITCHTIP_DSN:-}"
+    depends_on:
+      - pocketbase
+
+  pocketbase:
+    image: ghcr.io/muchobien/pocketbase:latest
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    volumes:
+      - pocketbase_data:/pb_data
+
+volumes:
+  pocketbase_data:
