@@ -6,6 +6,7 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 import pkg from './package.json' with { type: 'json' };
+import dyadComponentTagger from '@dyad-sh/react-vite-component-tagger';
 
 function readAuthoritativeVersionMeta() {
   try {
@@ -53,7 +54,7 @@ export default defineConfig(() => {
       'import.meta.env.VITE_APP_COMMIT': JSON.stringify(versionMeta.commit),
       'import.meta.env.VITE_APP_RELEASE_DATE': JSON.stringify(versionMeta.releaseDate),
     },
-    plugins: [
+    plugins: [dyadComponentTagger(), 
       react(),
       tailwindcss(),
       VitePWA({
